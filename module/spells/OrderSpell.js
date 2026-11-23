@@ -10,6 +10,7 @@ import { buildSpellDeliveryPipeline } from "../mechanics/OrderDeliveryPipeline.j
 import { applySpellEffects } from "./OrderSpellEffects.js";
 import { isNaturalTwenty, isNaturalOne, critFailTagHtml } from "../core/dice.js";
 import { manaOverflowStage } from "../mechanics/OrderMagicFatigue.js";
+import { findTemplates } from "../combat/OrderTemplateUtils.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -221,7 +222,8 @@ async function runSingleSpellPipelineStep({
     rollFormulaValue = 0,
     impactFormulaRaw = "",
     impactFormulaValue = null,
-    pipelineContinuation = null
+    pipelineContinuation = null,
+    existingTemplateId = null
 } = {}) {
     const normalizedStep = String(step || "").trim().toLowerCase();
     if (!normalizedStep || normalizedStep === "defensive-reaction") {
@@ -296,7 +298,8 @@ async function runSingleSpellPipelineStep({
             rollFormulaRaw,
             rollFormulaValue,
             pipelineMode: true,
-            pipelineContinuation
+            pipelineContinuation,
+            existingTemplateId
         }));
     }
 
@@ -348,6 +351,10 @@ async function runSpellPipelineContinuationFromMessage(message) {
     const continuationForMessage = rest.length
         ? buildSpellContinuationForMessage(continuation, rest)
         : null;
+    // Область предыдущего этапа (AoE) — следующий этап берёт цели из неё, а не ставит вторую
+    const existingTemplateId = continuation.templateId
+        ?? message?.getFlag?.("Order", "spellAoE")?.templateId
+        ?? null;
 
     return await runSingleSpellPipelineStep({
         step,
@@ -362,7 +369,8 @@ async function runSpellPipelineContinuationFromMessage(message) {
         rollFormulaValue: Number(continuation.rollFormulaValue ?? 0) || 0,
         impactFormulaRaw: String(continuation.impactFormulaRaw || ""),
         impactFormulaValue: continuation.impactFormulaValue == null ? null : (Number(continuation.impactFormulaValue ?? 0) || 0),
-        pipelineContinuation: continuationForMessage
+        pipelineContinuation: continuationForMessage,
+        existingTemplateId
     });
 }
 
@@ -559,16 +567,10 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
 
     const s = getSystem(spellItem);
     const usageCost = Number(s.UsageCost ?? 0) || 0;
+    const stageTwoStep = getSpellStageTwoStep(buildSpellDeliveryPipeline(s));
 
-    const ok = await confirmOverFatigue({ actor, usageCost, spellName: spellItem.name });
-    D("confirmOverFatigue result", ok);
-    if (!ok) {
-        D("castSpellInteractive RETURN null (over-fatigue cancelled)");
-        return null;
-    }
-
-    if (!ok) return null;
-
+    const optionStyle = "display:flex; align-items:center; gap:6px; margin-top:8px;";
+    const hintStyle = "font-size:11px; opacity:0.75; margin:2px 0 0 22px;";
     const content = `
     <form class="order-spell-cast">
       <div class="form-group">
@@ -578,6 +580,15 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
       <div style="font-size:12px; opacity:0.85; margin-top:6px;">
         Стоимость применения (МУ): <strong>${usageCost}</strong>
       </div>
+      ${usageCost ? `
+      <label class="order-cast-option" style="${optionStyle}">
+        <input type="checkbox" id="spellNoCost" /> Без траты МУ
+      </label>` : ""}
+      ${stageTwoStep ? `
+      <label class="order-cast-option" style="${optionStyle}">
+        <input type="checkbox" id="spellStageTwo" /> Сразу ко 2-му этапу: <strong>${escapeHtml(getSpellDeliveryStepLabel(stageTwoStep))}</strong>
+      </label>
+      <p class="order-cast-hint" style="${hintStyle}">Без каста и без МУ. Цели берутся из области этого заклинания, которая уже стоит на сцене (если её нет — поставите новую).</p>` : ""}
     </form>
   `;
 
@@ -595,6 +606,19 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
         const doCast = async (html, mode) => {
             started = true;
             const manualMod = Number(html.find("#spellManualMod").val() ?? 0) || 0;
+            const noCost = !!html.find("#spellNoCost").prop("checked");
+            const stageTwo = !!stageTwoStep && !!html.find("#spellStageTwo").prop("checked");
+
+            if (stageTwo) {
+                return castSpellStageTwo({ actor, spellItem, step: stageTwoStep, mode, manualMod, externalRollMod });
+            }
+
+            if (!noCost) {
+                const ok = await confirmOverFatigue({ actor, usageCost, spellName: spellItem.name });
+                D("confirmOverFatigue result", ok);
+                if (!ok) return null;
+            }
+            const spentCost = noCost ? 0 : usageCost;
 
             const selectedFormula = await chooseSpellRollFormula({ spellItem });
             const { impactFormulaRaw, impactValue } = await chooseSpellImpactFormula({ actor, spellItem });
@@ -607,8 +631,8 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
             const nat20 = isNaturalTwenty(roll);
             const nat1 = isNaturalOne(roll);
 
-            // МУ всегда списываем
-            await applyManaFatigueCost({ actor, usageCost });
+            // МУ списываем всегда, кроме «Без траты МУ»
+            await applyManaFatigueCost({ actor, usageCost: spentCost });
 
             // порог
             const threshold = Number(s.UsageThreshold);
@@ -735,7 +759,7 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
             <p><strong>Описание:</strong> ${s.Description || "Нет описания"}</p>
             <p><strong>Урон:</strong> ${s.Damage ?? "-"}</p>
             <p><strong>Дистанция:</strong> ${s.Range ?? "-"}</p>
-            <p><strong>Стоимость (МУ):</strong> ${usageCost}</p>
+            <p><strong>Стоимость (МУ):</strong> ${noCost && usageCost ? `0 (без траты, обычно ${usageCost})` : usageCost}</p>
             <p><strong>Магическая усталость:</strong> ${mfValue}${mfMax ? ` / ${mfMax}` : ""}</p>
             <p class="order-roll-flavor">${castFlavor}</p>
             <p><strong>Результат броска:</strong> ${roll.total}${outcomeText ? ` (${outcomeText})` : ""}${nat20 ? " <span style=\"color:#c00; font-weight:700;\">[КРИТ]</span>" : ""}${nat1 ? critFailTagHtml() : ""}</p>
@@ -758,7 +782,7 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
                                 spellId: spellItem.id,
                                 mode,
                                 manualMod,
-                                usageCost,
+                                usageCost: spentCost,
                                 total: roll.total,
                                 nat20,
                                 rollFormulaRaw: rollMeta.rollFormulaRaw,
@@ -778,7 +802,8 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
                 nat20,
                 rollMode: mode,
                 manualMod,
-                usageCost,
+                usageCost: spentCost,
+                noCost,
                 hasThreshold,
                 threshold: hasThreshold ? threshold : 0,
                 castFailed,
@@ -806,6 +831,110 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
     });
 }
 
+
+/* ------------------------------------------------------------------ 2-й этап без каста */
+
+/** Шаги, которым нужен итог броска каста (атака / защита от области). */
+const SPELL_STEPS_NEEDING_ROLL = new Set(["attack-ranged", "attack-melee", "aoe-template"]);
+const SPELL_STAGE_TWO_STEPS = new Set(["attack-ranged", "attack-melee", "save-check", "aoe-template", "mass-save-check"]);
+
+/** Второй шаг цепочки, если его можно запустить отдельно (иначе null). */
+function getSpellStageTwoStep(pipeline) {
+    const steps = Array.isArray(pipeline) ? pipeline : [];
+    if (steps.length < 2) return null;
+    if (steps[0] === "defensive-reaction") return null;
+    return SPELL_STAGE_TWO_STEPS.has(steps[1]) ? steps[1] : null;
+}
+
+/** Самая свежая область этого заклинания на сцене (AoE или зона). */
+function findSpellTemplateId(actor, spellItem) {
+    const spellId = String(spellItem?.id ?? "");
+    const actorId = String(actor?.id ?? "");
+    if (!spellId) return null;
+    const found = findTemplates((f) => String(f.fromSpell ?? "") === spellId
+        && (!f.fromSpellActorId || String(f.fromSpellActorId) === actorId));
+    return found[0]?.id ?? null;
+}
+
+/**
+ * «Сразу ко 2-му этапу»: заклинание уже применено раньше (например, горящее поле стоит),
+ * нужен только следующий шаг — без каста, без МУ и без второго шаблона.
+ * Бросок делается, только если шагу нужен итог атаки.
+ */
+async function castSpellStageTwo({ actor, spellItem, step, mode = "normal", manualMod = 0, externalRollMod = 0 }) {
+    const s = getSystem(spellItem);
+    const pipeline = buildSpellDeliveryPipeline(s);
+    const idx = pipeline.indexOf(step);
+    const rest = idx >= 0 ? pipeline.slice(idx + 1) : [];
+    const casterToken = actor.getActiveTokens?.()[0] ?? null;
+
+    const { impactFormulaRaw, impactValue } = await chooseSpellImpactFormula({ actor, spellItem });
+
+    let roll = null;
+    let rollSnapshot = null;
+    let rollMeta = { rollFormulaRaw: "", rollFormulaValue: 0, externalRollMod: 0 };
+    if (SPELL_STEPS_NEEDING_ROLL.has(step)) {
+        const selectedFormula = await chooseSpellRollFormula({ spellItem });
+        rollMeta = buildSpellCastRoll({ actor, spellItem, mode, manualMod, rollFormulaRaw: selectedFormula, externalRollMod });
+        roll = await new Roll(rollMeta.formula).roll();
+        rollSnapshot = await buildSpellRollSnapshot(roll);
+    }
+
+    const existingTemplateId = findSpellTemplateId(actor, spellItem);
+    if (step === "mass-save-check" && !existingTemplateId) {
+        ui.notifications?.info?.("Область этого заклинания на сцене не найдена — поставьте новую.");
+    }
+
+    const continuationBase = buildSpellContinuationBase({
+        actor,
+        spellItem,
+        rollMode: mode,
+        manualMod,
+        rollFormulaRaw: rollMeta.rollFormulaRaw,
+        rollFormulaValue: rollMeta.rollFormulaValue,
+        externalRollMod: Number(rollMeta.externalRollMod ?? 0) || 0,
+        impactFormulaRaw,
+        impactFormulaValue: impactValue,
+        rollSnapshot
+    });
+    const continuation = buildSpellContinuationForMessage(continuationBase, rest);
+    if (continuation && existingTemplateId) continuation.templateId = existingTemplateId;
+
+    const started = await runSingleSpellPipelineStep({
+        step,
+        actor,
+        casterToken,
+        spellItem,
+        roll,
+        rollSnapshot,
+        rollMode: mode,
+        manualMod,
+        rollFormulaRaw: rollMeta.rollFormulaRaw,
+        rollFormulaValue: rollMeta.rollFormulaValue,
+        impactFormulaRaw,
+        impactFormulaValue: impactValue,
+        pipelineContinuation: continuation,
+        existingTemplateId
+    });
+    if (!started) return null;
+
+    return {
+        roll,
+        total: Number(roll?.total ?? 0) || 0,
+        nat20: roll ? isNaturalTwenty(roll) : false,
+        rollMode: mode,
+        manualMod,
+        usageCost: 0,
+        noCost: true,
+        stageTwo: true,
+        hasThreshold: false,
+        threshold: 0,
+        castFailed: false,
+        delivery: step,
+        rollFormulaRaw: rollMeta.rollFormulaRaw,
+        rollFormulaValue: rollMeta.rollFormulaValue
+    };
+}
 
 async function confirmOverFatigue({ actor, usageCost, spellName }) {
     if (!usageCost) return true;

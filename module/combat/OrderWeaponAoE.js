@@ -11,7 +11,7 @@
  * Возвращает объект с targetTokenIds и templateId (если надо).
  */
 
-import { buildWeaponAoETemplateData, placeTemplateInteractively, waitForTemplateObject, getTokensInTemplate } from "./OrderTemplateUtils.js";
+import { buildWeaponAoETemplateData, placeTemplateInteractively, getTokensInPlacedTemplate, deleteTemplates } from "./OrderTemplateUtils.js";
 import { pickTargetsDialog } from "../apps/OrderMultiTargetPicker.js";
 
 const MASS_ATTACK_TAG_KEY = "массовая атака";
@@ -71,14 +71,11 @@ export async function collectWeaponAoETargetIds({
   if (!placedDoc) return { targetTokenIds: [], templateId: null };
 
   const templateId = placedDoc.id;
-  const templateObj = await waitForTemplateObject(templateId);
 
   const excludeTokenIds = [];
   if (excludeAttacker && attackerToken?.id) excludeTokenIds.push(String(attackerToken.id));
 
-  const tokensInArea = templateObj
-    ? getTokensInTemplate(templateObj, { excludeTokenIds })
-    : [];
+  const tokensInArea = getTokensInPlacedTemplate(placedDoc, { excludeTokenIds });
 
   const picked = await pickTargetsDialog({
     title: dialogTitle,
@@ -89,7 +86,7 @@ export async function collectWeaponAoETargetIds({
   // по умолчанию — удаляем шаблон после выбора целей
   if (deleteTemplateAfter && templateId) {
     try {
-      await canvas.scene.deleteEmbeddedDocuments("MeasuredTemplate", [templateId]);
+      await deleteTemplates([templateId]);
     } catch (e) {
       console.warn("OrderWeaponAoE | Failed to delete template", e);
     }

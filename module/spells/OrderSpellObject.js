@@ -5,10 +5,7 @@
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
 import { isNaturalTwenty, isNaturalOne, critFailTagHtml } from "../core/dice.js";
-
-/* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
-const MeasuredTemplate = foundry.canvas?.placeables?.MeasuredTemplate ?? globalThis.MeasuredTemplate;
-const MeasuredTemplateDocument = foundry.documents?.MeasuredTemplateDocument ?? globalThis.MeasuredTemplateDocument;
+import { placeTemplateInteractively, deleteTemplates, findTemplates, defaultRayWidth } from "../combat/OrderTemplateUtils.js";
 
 const FLAG_SCOPE = "Order";
 const FLAG_ZONE = "spellZone";
@@ -72,12 +69,6 @@ export async function startSpellCreateObjectWorkflow({ casterActor, casterToken,
         return;
     }
 
-    const templateData = buildTemplateDataFromSpell({ casterToken, spellItem });
-    const placed = await placeTemplateInteractively(templateData);
-    if (!placed) return;
-
-    const docId = placed.id;
-
     const durationRounds = parseDurationRounds(s.Duration);
 
     // привязка к бою (если есть и он на этой сцене)
@@ -87,29 +78,25 @@ export async function startSpellCreateObjectWorkflow({ casterActor, casterToken,
     const expiresRound = (inSameScene && durationRounds > 0) ? (startRound + durationRounds) : null;
     const combatId = inSameScene ? combat.id : null;
 
-    // Запишем флаги прямо в шаблон (чтобы чистка работала даже без чат-сообщения)
-    try {
-        await canvas.scene.updateEmbeddedDocuments("MeasuredTemplate", [{
-            _id: docId,
-            flags: {
-                [FLAG_SCOPE]: {
-                    zone: {
-                        casterActorId: casterActor?.id ?? null,
-                        casterTokenId: casterToken?.id ?? null,
-                        spellId: spellItem?.id ?? null,
-                        spellName: spellItem?.name ?? "Spell",
-                        durationRounds,
-                        combatId,
-                        startRound,
-                        expiresRound,
-                        deleteOnExpiry: true
-                    }
-                }
-            }
-        }]);
-    } catch (e) {
-        console.warn("OrderSpellZones | Failed to set flags on MeasuredTemplate", e);
-    }
+    // Флаги зоны кладём в шаблон до создания (чтобы чистка работала даже без чат-сообщения).
+    // Дописать их потом через updateEmbeddedDocuments("MeasuredTemplate") в v14 нельзя: ядро
+    // такие обновления пропускает.
+    const templateData = buildTemplateDataFromSpell({ casterToken, spellItem });
+    foundry.utils.setProperty(templateData, `flags.${FLAG_SCOPE}.zone`, {
+        casterActorId: casterActor?.id ?? null,
+        casterTokenId: casterToken?.id ?? null,
+        spellId: spellItem?.id ?? null,
+        spellName: spellItem?.name ?? "Spell",
+        durationRounds,
+        combatId,
+        startRound,
+        expiresRound,
+        deleteOnExpiry: true
+    });
+    const placed = await placeTemplateInteractively(templateData);
+    if (!placed) return;
+
+    const docId = placed.id;
 
     const nat20 = isNaturalTwenty(castRoll);
     const nat1 = isNaturalOne(castRoll);
@@ -206,7 +193,7 @@ async function gmDeleteZone({ messageId }) {
     const templateId = ctx.templateId;
     if (templateId) {
         try {
-            await scene.deleteEmbeddedDocuments("MeasuredTemplate", [templateId]);
+            await deleteTemplates([templateId], scene);
         } catch (e) {
             console.warn("OrderSpellZones | Failed to delete template", e);
         }
@@ -222,10 +209,10 @@ async function cleanupExpiredZones(combat) {
     if (!scene) return;
 
     const round = Number(combat.round ?? 0) || 0;
-    const templates = scene.templates?.contents ?? [];
+    const templates = findTemplates((flags) => !!flags.zone, scene);
 
     const expired = templates.filter(t => {
-        const f = t.getFlag(FLAG_SCOPE, "zone");
+        const f = t.flags?.[FLAG_SCOPE]?.zone;
         if (!f) return false;
         if (!f.deleteOnExpiry) return false;
         if (!f.durationRounds || f.durationRounds <= 0) return false;
@@ -237,23 +224,23 @@ async function cleanupExpiredZones(combat) {
     });
 
     if (!expired.length) return;
-    await scene.deleteEmbeddedDocuments("MeasuredTemplate", expired.map(t => t.id));
+    await deleteTemplates(expired.map(t => t.id), scene);
 }
 
 async function cleanupCombatZones(combat) {
     const scene = combat.scene ?? game.scenes.get(combat.sceneId) ?? canvas.scene;
     if (!scene) return;
 
-    const templates = scene.templates?.contents ?? [];
+    const templates = findTemplates((flags) => !!flags.zone, scene);
     const toDelete = templates.filter(t => {
-        const f = t.getFlag(FLAG_SCOPE, "zone");
+        const f = t.flags?.[FLAG_SCOPE]?.zone;
         if (!f) return false;
         if (!f.deleteOnExpiry) return false;
         return f.combatId === combat.id;
     });
 
     if (!toDelete.length) return;
-    await scene.deleteEmbeddedDocuments("MeasuredTemplate", toDelete.map(t => t.id));
+    await deleteTemplates(toDelete.map(t => t.id), scene);
 }
 
 /* ------------------------------- Placement -------------------------------- */
@@ -265,7 +252,7 @@ function buildTemplateDataFromSpell({ casterToken, spellItem }) {
     const distance = Number(s.AreaSize ?? 0) || 0;
 
     const angle = Number(s.AreaAngle ?? 90) || 90;
-    const width = Number(s.AreaWidth ?? 0) || 0;
+    const width = (Number(s.AreaWidth ?? 0) || 0) > 0 ? Number(s.AreaWidth) : defaultRayWidth();
 
     const center = casterToken?.center ?? { x: 0, y: 0 };
 
@@ -292,81 +279,6 @@ function mapShape(shape) {
     return "circle";
 }
 
-async function placeTemplateInteractively(templateData) {
-    const priorLayer = canvas.activeLayer;
-
-    const previewDoc = new MeasuredTemplateDocument(templateData, { parent: canvas.scene });
-    const previewObj = new MeasuredTemplate(previewDoc);
-    await previewObj.draw();
-
-    const layer = canvas.templates;
-    layer.activate();
-    layer.preview.addChild(previewObj);
-    previewObj.alpha = 0.6;
-
-    let resolve;
-    const promise = new Promise((res) => (resolve = res));
-    const wheelListenerOptions = { passive: false, capture: true };
-
-    const cleanup = () => {
-        canvas.stage.off("mousemove", onMove);
-        canvas.stage.off("mousedown", onMouseDown);
-        window.removeEventListener("keydown", onKeyDown);
-        (canvas.app.canvas ?? canvas.app.view).removeEventListener("wheel", onWheel, wheelListenerOptions);
-
-        try { layer.preview.removeChild(previewObj); } catch { }
-        try { previewObj.destroy({ children: true }); } catch { }
-
-        try { priorLayer?.activate?.(); } catch { }
-    };
-
-    const onMove = (event) => {
-        const pos = (event.getLocalPosition?.(canvas.stage) ?? event.data?.getLocalPosition?.(canvas.stage));
-        const { x: cx, y: cy } = canvas.grid.getCenterPoint({ x: pos.x, y: pos.y });
-        previewDoc.updateSource({ x: cx, y: cy });
-        previewObj.refresh();
-    };
-
-    const onWheel = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        event.stopImmediatePropagation?.();
-
-        const delta = event.deltaY < 0 ? 15 : -15;
-        const dir = Number(previewDoc.direction ?? 0) || 0;
-        previewDoc.updateSource({ direction: (dir + delta + 360) % 360 });
-        previewObj.refresh();
-    };
-
-    const confirm = async (event) => {
-        event.stopPropagation();
-        cleanup();
-        const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [previewDoc.toObject()]);
-        resolve(created?.[0] ?? null);
-    };
-
-    const cancel = (event) => {
-        if (event) event.stopPropagation();
-        cleanup();
-        resolve(null);
-    };
-
-    const onMouseDown = (event) => {
-        if ((event.button ?? event.data?.button) === 0) return confirm(event);
-        return cancel(event);
-    };
-
-    const onKeyDown = (ev) => {
-        if (ev.key === "Escape") cancel();
-    };
-
-    canvas.stage.on("mousemove", onMove);
-    canvas.stage.on("mousedown", onMouseDown);
-    window.addEventListener("keydown", onKeyDown);
-    (canvas.app.canvas ?? canvas.app.view).addEventListener("wheel", onWheel, wheelListenerOptions);
-
-    return promise;
-}
 
 /* ------------------------------- Helpers ---------------------------------- */
 

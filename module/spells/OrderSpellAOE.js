@@ -14,11 +14,10 @@ import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSu
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { placeTemplateInteractively, getTokensInPlacedTemplate, defaultRayWidth } from "../combat/OrderTemplateUtils.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
-const MeasuredTemplate = foundry.canvas?.placeables?.MeasuredTemplate ?? globalThis.MeasuredTemplate;
-const MeasuredTemplateDocument = foundry.documents?.MeasuredTemplateDocument ?? globalThis.MeasuredTemplateDocument;
 
 
 const FLAG_SCOPE = "Order";
@@ -93,8 +92,7 @@ export async function startSpellAoEWorkflow({
   }
 
   const docId = placed.id;
-  const templateObj = await waitForTemplateObject(docId);
-  const targetsInTemplate = templateObj ? getTokensInTemplate(templateObj) : [];
+  const targetsInTemplate = getTokensInPlacedTemplate(placed);
   const pickedTargetIds = await pickTargetsDialog({
     title: "Цели заклинания",
     initialTokens: targetsInTemplate,
@@ -199,7 +197,7 @@ export async function startSpellAoEWorkflow({
     flags: {
       Order: {
         [FLAG_AOE]: ctx,
-        ...(pipelineContinuation ? { pipelineContinuation } : {})
+        ...(pipelineContinuation ? { pipelineContinuation: { ...pipelineContinuation, templateId: docId } } : {})
       }
     }
   });
@@ -686,7 +684,7 @@ function buildTemplateDataFromSpell({ casterToken, spellItem }) {
   const gridAlignedRect = normalizedShape === "ray" && rawShape !== "wall";
 
   const angle = Number(s.AreaAngle ?? 90) || 90;
-  const width = Number(s.AreaWidth ?? 0) || 0;
+  const width = (Number(s.AreaWidth ?? 0) || 0) > 0 ? Number(s.AreaWidth) : defaultRayWidth();
 
   const center = casterToken?.center ?? { x: 0, y: 0 };
 
@@ -703,6 +701,7 @@ function buildTemplateDataFromSpell({ casterToken, spellItem }) {
     flags: {
       Order: {
         fromSpell: spellItem.id,
+        fromSpellActorId: casterToken?.actor?.id ?? spellItem?.parent?.id ?? null,
         templatePlacement: {
           gridAlignedRect
         }
@@ -734,200 +733,6 @@ function getAoEShapeLabel(shape) {
   if (shape === "ray") return "Прямоугольник";
   return shape;
 }
-
-function shouldGridAlignRectTemplate(docOrData) {
-  const t = String(docOrData?.t || "").trim().toLowerCase();
-  if (t !== "ray") return false;
-  return !!docOrData?.flags?.Order?.templatePlacement?.gridAlignedRect;
-}
-
-function getGridAlignedRectOrigin(anchor, directionDeg) {
-  const ax = Number(anchor?.x) || 0;
-  const ay = Number(anchor?.y) || 0;
-  const halfCell = (Number(canvas?.dimensions?.size) || 0) / 2;
-  if (!halfCell) return { x: ax, y: ay };
-
-  const dirRad = (normalizeDeg(directionDeg) * Math.PI) / 180;
-  const ux = Math.cos(dirRad);
-  const uy = Math.sin(dirRad);
-
-  return {
-    x: ax - ux * halfCell,
-    y: ay - uy * halfCell
-  };
-}
-
-function applyTemplateAnchor(previewDoc, anchor) {
-  if (!previewDoc) return;
-
-  const ax = Number(anchor?.x) || 0;
-  const ay = Number(anchor?.y) || 0;
-  if (shouldGridAlignRectTemplate(previewDoc)) {
-    const aligned = getGridAlignedRectOrigin(anchor, Number(previewDoc.direction) || 0);
-    previewDoc.updateSource({ x: aligned.x, y: aligned.y });
-    return;
-  }
-
-  previewDoc.updateSource({ x: ax, y: ay });
-}
-
-async function placeTemplateInteractively(templateData) {
-  // Запоминаем активный слой, чтобы вернуть управление
-  const priorLayer = canvas.activeLayer;
-
-  // Preview document/object
-  const previewDoc = new MeasuredTemplateDocument(templateData, { parent: canvas.scene });
-  const previewObj = new MeasuredTemplate(previewDoc);
-  await previewObj.draw();
-
-  // В Foundry v11 preview-контейнер у layer = canvas.templates.preview
-  const layer = canvas.templates;
-  layer.activate();
-  layer.preview.addChild(previewObj);
-  previewObj.alpha = 0.6;
-
-  let resolve;
-  const promise = new Promise((res) => (resolve = res));
-  const wheelListenerOptions = { passive: false, capture: true };
-  let anchor = {
-    x: Number(previewDoc.x) || 0,
-    y: Number(previewDoc.y) || 0
-  };
-  applyTemplateAnchor(previewDoc, anchor);
-  previewObj.refresh();
-
-  const cleanup = () => {
-    // снять листенеры
-    canvas.stage.off("mousemove", onMove);
-    canvas.stage.off("mousedown", onMouseDown);
-    window.removeEventListener("keydown", onKeyDown);
-    (canvas.app.canvas ?? canvas.app.view).removeEventListener("wheel", onWheel, wheelListenerOptions);
-
-    // убрать preview с контейнера
-    try { layer.preview.removeChild(previewObj); } catch { }
-    try { previewObj.destroy({ children: true }); } catch { }
-
-    // вернуть предыдущий слой
-    try { priorLayer?.activate?.(); } catch { }
-  };
-
-  const onMove = (event) => {
-    const pos = (event.getLocalPosition?.(canvas.stage) ?? event.data?.getLocalPosition?.(canvas.stage));
-    // Важно: для MeasuredTemplate в v11 корректнее работать от центра клетки
-    const { x: cx, y: cy } = canvas.grid.getCenterPoint({ x: pos.x, y: pos.y });
-    anchor = { x: cx, y: cy };
-    applyTemplateAnchor(previewDoc, anchor);
-    previewObj.refresh();
-
-  };
-
-  const onWheel = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation?.();
-
-    // rotate by 15 degrees
-    const delta = event.deltaY < 0 ? 15 : -15;
-    const dir = Number(previewDoc.direction ?? 0) || 0;
-    previewDoc.updateSource({ direction: (dir + delta + 360) % 360 });
-    applyTemplateAnchor(previewDoc, anchor);
-    previewObj.refresh();
-  };
-
-  const confirm = async (event) => {
-    event.stopPropagation();
-    cleanup();
-
-    // Создаём документ шаблона на сцене
-    const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [previewDoc.toObject()]);
-    resolve(created?.[0] ?? null);
-  };
-
-  const cancel = (event) => {
-    if (event) event.stopPropagation();
-    cleanup();
-    resolve(null);
-  };
-
-  const onMouseDown = (event) => {
-    // left click confirm, right click cancel
-    if ((event.button ?? event.data?.button) === 0) return confirm(event);
-    return cancel(event);
-  };
-
-  const onKeyDown = (ev) => {
-    if (ev.key === "Escape") cancel();
-  };
-
-  canvas.stage.on("mousemove", onMove);
-  canvas.stage.on("mousedown", onMouseDown);
-  window.addEventListener("keydown", onKeyDown);
-  (canvas.app.canvas ?? canvas.app.view).addEventListener("wheel", onWheel, wheelListenerOptions);
-
-  return promise;
-}
-
-
-function getTokensInTemplate(templateObj) {
-  const doc = templateObj.document;
-  if (!doc) return [];
-
-  const geom = getTemplateGeometry(doc);
-  dbg("Template geometry (computed):", geom);
-
-  const tokens = canvas.tokens.placeables ?? [];
-  const out = [];
-
-  for (const tok of tokens) {
-    const points = sampleTokenPoints(tok);
-
-    let hitPoint = null;
-    for (const p of points) {
-      if (templateContainsPoint(templateObj, geom, p.x, p.y)) {
-        hitPoint = p;
-        break;
-      }
-    }
-
-    dbg(`Token check: ${tok.name}`, {
-      tokenXY: { x: tok.x, y: tok.y, w: tok.w, h: tok.h },
-      center: tok.center,
-      hit: !!hitPoint,
-      hitPoint
-    });
-
-    if (hitPoint) out.push(tok);
-  }
-
-  return out;
-}
-
-
-
-
-function safeBounds(obj) {
-  try {
-    // PIXI bounds
-    const b = obj.getBounds?.();
-    if (b && Number.isFinite(b.x)) return { x: b.x, y: b.y, w: b.width, h: b.height };
-  } catch { }
-  try {
-    // some objects expose .bounds already
-    const b = obj.bounds;
-    if (b && Number.isFinite(b.x)) return { x: b.x, y: b.y, w: b.width, h: b.height };
-  } catch { }
-  return null;
-}
-
-function rectsOverlap(a, b) {
-  return !(
-    a.x + a.w < b.x ||
-    b.x + b.w < a.x ||
-    a.y + a.h < b.y ||
-    b.y + b.h < a.y
-  );
-}
-
 
 
 /* ----------------------------- Common helpers ----------------------------- */
@@ -1191,145 +996,5 @@ async function applyHeal(actor, amount, token = null) {
   const next = max > 0 ? Math.min(rawNext, max) : rawNext;
   await actor.update({ "system.Health.value": next });
   showHealthChangeText(token, Math.max(0, next - cur), { isHeal: true });
-}
-
-async function waitForTemplateObject(templateId, tries = 20, delayMs = 50) {
-  for (let i = 0; i < tries; i++) {
-    const obj = canvas.templates.placeables.find(t => t.document?.id === templateId);
-    if (obj) return obj;
-    await new Promise(r => setTimeout(r, delayMs));
-  }
-  return null;
-}
-
-function templateContainsPoint(templateObj, fallbackGeometry, x, y) {
-  // Foundry knows the exact rendered template geometry (grid type, direction,
-  // width, cone angle, etc.). Prefer its own point test instead of rebuilding
-  // the shape from legacy canvas.dimensions values. This is especially
-  // important on Foundry v14, where the grid API is the reliable source.
-  try {
-    if (typeof templateObj?.testPoint === "function") {
-      return !!templateObj.testPoint({ x, y });
-    }
-  } catch (e) {
-    console.warn("Order AoE | Native template point test failed, using fallback geometry", e);
-  }
-
-  return pointInTemplate(fallbackGeometry, x, y);
-}
-
-function getTemplateGeometry(doc) {
-  const t = String(doc.t || "circle");
-
-  // Конвертация "единиц сцены" в пиксели
-  const gridSize = Number(canvas.grid?.size ?? canvas.dimensions?.size) || 1;
-  const gridDistance = Number(canvas.grid?.distance ?? canvas.dimensions?.distance) || 1;
-  const unitsToPx = gridSize / gridDistance;
-
-  const origin = { x: Number(doc.x) || 0, y: Number(doc.y) || 0 };
-
-  const distanceUnits = Number(doc.distance) || 0;
-  const widthUnits = Number(doc.width) || 0;
-  const angleDeg = Number(doc.angle) || 0;
-  const directionDeg = normalizeDeg(Number(doc.direction) || 0);
-
-  const distancePx = distanceUnits * unitsToPx;
-  const widthPx = widthUnits * unitsToPx;
-
-  const dirRad = (directionDeg * Math.PI) / 180;
-  const ux = Math.cos(dirRad);
-  const uy = Math.sin(dirRad);
-
-  // перпендикуляр (для ray/rect)
-  const px = -uy;
-  const py = ux;
-
-  return {
-    t,
-    origin,
-    unitsToPx,
-    distanceUnits,
-    widthUnits,
-    distancePx,
-    widthPx,
-    angleDeg,
-    directionDeg,
-    ux, uy,
-    px, py
-  };
-}
-
-function pointInTemplate(g, x, y) {
-  const dx = x - g.origin.x;
-  const dy = y - g.origin.y;
-
-  // circle
-  if (g.t === "circle") {
-    const r2 = g.distancePx * g.distancePx;
-    return (dx * dx + dy * dy) <= r2;
-  }
-
-  // cone
-  if (g.t === "cone") {
-    const dist2 = dx * dx + dy * dy;
-    if (dist2 > g.distancePx * g.distancePx) return false;
-
-    const ang = normalizeDeg((Math.atan2(dy, dx) * 180) / Math.PI);
-    const delta = deltaAngleDeg(ang, g.directionDeg);
-    return delta <= (Number(g.angleDeg) || 90) / 2;
-  }
-
-  // ray/rect: считаем как прямоугольник вдоль direction
-  // localX вдоль направления, localY поперёк
-  const localX = dx * g.ux + dy * g.uy;
-  const localY = dx * g.px + dy * g.py;
-
-  const len = g.distancePx;
-  const halfW = (g.widthPx || (canvas.dimensions.size)) / 2; // fallback: 1 клетка
-
-  // Foundry ray/rect начинается от origin и идёт вперёд
-  return (localX >= 0 && localX <= len && Math.abs(localY) <= halfW);
-}
-
-function normalizeDeg(a) {
-  let x = Number(a) || 0;
-  x = x % 360;
-  if (x < 0) x += 360;
-  return x;
-}
-
-function deltaAngleDeg(a, b) {
-  // минимальная разница углов (0..180)
-  const d = Math.abs(normalizeDeg(a) - normalizeDeg(b));
-  return d > 180 ? 360 - d : d;
-}
-
-function sampleTokenPoints(tok) {
-  // Используем реальные пиксельные размеры токена на сцене
-  const x = Number(tok.x) || 0;
-  const y = Number(tok.y) || 0;
-  const w = Number(tok.w) || 0;
-  const h = Number(tok.h) || 0;
-
-  if (!w || !h) {
-    const c = tok.center ?? { x, y };
-    return [{ x: c.x, y: c.y }];
-  }
-
-  const pad = 2;
-  const x1 = x + pad;
-  const x2 = x + w / 2;
-  const x3 = x + w - pad;
-
-  const y1 = y + pad;
-  const y2 = y + h / 2;
-  const y3 = y + h - pad;
-
-  // 3x3 сетка точек (устойчиво к касанию)
-  return [
-    { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x3, y: y1 },
-    { x: x1, y: y2 }, { x: x2, y: y2 }, { x: x3, y: y2 },
-    { x: x1, y: y3 }, { x: x2, y: y3 }, { x: x3, y: y3 }
-  ];
 }
 

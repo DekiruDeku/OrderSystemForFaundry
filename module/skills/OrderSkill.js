@@ -11,6 +11,7 @@ import { startSkillMassSaveWorkflow } from "./OrderSkillMassSave.js";
 import { markSkillUsed } from "./OrderSkillCooldown.js";
 import { evaluateRollFormula, evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
 import { buildSkillDeliveryPipeline } from "../mechanics/OrderDeliveryPipeline.js";
+import { findTemplates } from "../combat/OrderTemplateUtils.js";
 import { buildConfiguredEffectsListHtml } from "../spells/OrderSpellEffects.js";
 import { isNaturalTwenty, isNaturalOne } from "../core/dice.js";
 
@@ -367,7 +368,8 @@ async function runSingleSkillPipelineStep({
   impactFormulaRaw = "",
   impactFormulaValue = null,
   pipeline = [],
-  pipelineContinuation = null
+  pipelineContinuation = null,
+  existingTemplateId = null
 } = {}) {
   const normalizedStep = String(step || "").trim().toLowerCase();
   if (!normalizedStep) return { started: false, defensiveResult: null };
@@ -433,7 +435,8 @@ async function runSingleSkillPipelineStep({
       casterToken,
       skillItem: effectiveSkillItem,
       pipelineMode: true,
-      pipelineContinuation
+      pipelineContinuation,
+      existingTemplateId
     });
     return { started: !!ok, defensiveResult: null };
   }
@@ -479,6 +482,10 @@ async function runSkillPipelineContinuationFromMessage(message) {
 
   const casterToken = actor.getActiveTokens?.()[0] ?? null;
   let remaining = Array.from(nextSteps);
+  // Область предыдущего этапа (AoE) — следующий этап берёт цели из неё, а не ставит вторую
+  const existingTemplateId = continuation.templateId
+    ?? message?.getFlag?.("Order", "skillAoE")?.templateId
+    ?? null;
   const rollSnapshot = continuation.rollSnapshot && typeof continuation.rollSnapshot === "object"
     ? continuation.rollSnapshot
     : null;
@@ -507,7 +514,8 @@ async function runSkillPipelineContinuationFromMessage(message) {
       impactFormulaRaw: String(continuation.impactFormulaRaw || ""),
       impactFormulaValue: continuation.impactFormulaValue == null ? null : (Number(continuation.impactFormulaValue ?? 0) || 0),
       pipeline: [step, ...rest],
-      pipelineContinuation: continuationForMessage
+      pipelineContinuation: continuationForMessage,
+      existingTemplateId
     });
 
     if (!started) return false;
@@ -597,6 +605,106 @@ function registerSkillPipelineUi() {
 }
 
 registerSkillPipelineUi();
+
+/* ------------------------------------------------------------------ 2-й этап без 1-го */
+
+const SKILL_STEPS_NEEDING_ROLL = new Set(["attack-ranged", "attack-melee", "aoe-template"]);
+const SKILL_STAGE_TWO_STEPS = new Set(["attack-ranged", "attack-melee", "save-check", "aoe-template", "mass-save-check"]);
+
+/** Второй шаг цепочки, если его можно запустить отдельно (иначе null). */
+function getSkillStageTwoStep(pipeline) {
+  const steps = Array.isArray(pipeline) ? pipeline : [];
+  if (steps.length < 2) return null;
+  if (steps[0] === "defensive-reaction") return null;
+  return SKILL_STAGE_TWO_STEPS.has(steps[1]) ? steps[1] : null;
+}
+
+/** Самая свежая область этого навыка на сцене. */
+function findSkillTemplateId(actor, skillItem) {
+  const skillId = String(skillItem?.id ?? "");
+  const actorId = String(actor?.id ?? "");
+  if (!skillId) return null;
+  const found = findTemplates((f) => String(f.skillAoETemplate?.skillId ?? "") === skillId
+    && (!f.skillAoETemplate?.casterActorId || String(f.skillAoETemplate.casterActorId) === actorId));
+  return found[0]?.id ?? null;
+}
+
+/**
+ * «Сразу ко 2-му этапу»: первый этап уже был (область стоит), нужен только следующий шаг —
+ * без отката и без второго шаблона. Бросок — только если шагу нужен итог атаки.
+ */
+async function useSkillStageTwo({ actor, skillItem, step, pipeline, mode = "normal", manualMod = 0, externalRollMod = 0 }) {
+  const idx = pipeline.indexOf(step);
+  const rest = idx >= 0 ? pipeline.slice(idx + 1) : [];
+  const casterToken = actor.getActiveTokens?.()[0] ?? null;
+
+  let roll = null;
+  let rollSnapshot = null;
+  let rollFormulaRaw = "";
+  let rollFormulaValue = 0;
+  if (SKILL_STEPS_NEEDING_ROLL.has(step)) {
+    const selectedFormula = await chooseSkillRollFormula({ skillItem });
+    rollFormulaRaw = sanitizeRollFormulaInput(selectedFormula);
+    const rolled = await rollSkillCheck({ actor, skillItem, mode, manualMod, rollFormulaRaw, externalRollMod });
+    roll = rolled.roll;
+    rollFormulaValue = rolled.rollFormulaValue;
+    rollSnapshot = await buildSkillRollSnapshot(roll);
+  }
+  const { impactFormulaRaw, impactValue } = await chooseSkillImpactFormula({ actor, skillItem });
+
+  const existingTemplateId = findSkillTemplateId(actor, skillItem);
+  if (step === "mass-save-check" && !existingTemplateId) {
+    ui.notifications?.info?.("Область этого навыка на сцене не найдена — поставьте новую.");
+  }
+
+  const continuationBase = buildSkillContinuationBase({
+    actor,
+    skillItem,
+    rollMode: mode,
+    manualMod,
+    rollFormulaRaw,
+    rollFormulaValue,
+    externalRollMod,
+    impactFormulaRaw,
+    impactFormulaValue: impactValue,
+    rollSnapshot
+  });
+  const continuation = buildSkillContinuationForMessage(continuationBase, rest);
+  if (continuation && existingTemplateId) continuation.templateId = existingTemplateId;
+
+  const { started } = await runSingleSkillPipelineStep({
+    step,
+    actor,
+    casterToken,
+    skillItem,
+    roll,
+    rollSnapshot,
+    rollMode: mode,
+    manualMod,
+    rollFormulaRaw,
+    rollFormulaValue,
+    externalRollMod,
+    impactFormulaRaw,
+    impactFormulaValue: impactValue,
+    pipeline: [step, ...rest],
+    pipelineContinuation: continuation,
+    existingTemplateId
+  });
+  if (!started) return null;
+
+  return {
+    roll,
+    total: Number(roll?.total ?? 0) || 0,
+    delivery: step,
+    characteristic: null,
+    rollMode: mode,
+    manualMod,
+    rollFormulaRaw,
+    rollFormulaValue,
+    pipeline,
+    stageTwo: true
+  };
+}
 
 /**
  * Main entry point for skill usage.
@@ -705,12 +813,23 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
     };
   }
 
+  const stageTwoStep = getSkillStageTwoStep(deliveryPipeline);
+  const optionStyle = "display:flex; align-items:center; gap:6px; margin-top:8px;";
+  const hintStyle = "font-size:11px; opacity:0.75; margin:2px 0 0 22px;";
   const content = `
     <form class="order-skill-use">
       <div class="form-group">
-        <label>\u0420\u0443\u0447\u043d\u043e\u0439 \u043c\u043e\u0434\u0438\u0444\u0438\u043a\u0430\u0442\u043e\u0440:</label>
+        <label>Ручной модификатор:</label>
         <input type="number" id="skillManualMod" value="0" />
       </div>
+      <label class="order-cast-option" style="${optionStyle}">
+        <input type="checkbox" id="skillNoCost" /> Без траты ресурсов (без отката)
+      </label>
+      ${stageTwoStep ? `
+      <label class="order-cast-option" style="${optionStyle}">
+        <input type="checkbox" id="skillStageTwo" /> Сразу ко 2-му этапу: <strong>${getSkillDeliveryStepLabel(stageTwoStep)}</strong>
+      </label>
+      <p class="order-cast-hint" style="${hintStyle}">Без первого этапа и без отката. Цели берутся из области этого навыка, которая уже стоит на сцене (если её нет — поставите новую).</p>` : ""}
     </form>
   `;
 
@@ -720,6 +839,13 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
     const doRoll = async (html, mode) => {
       started = true;
       const manualMod = Number(html.find("#skillManualMod").val() ?? 0) || 0;
+      const noCost = !!html.find("#skillNoCost").prop("checked");
+      const stageTwo = !!stageTwoStep && !!html.find("#skillStageTwo").prop("checked");
+
+      if (stageTwo) {
+        resolve(await useSkillStageTwo({ actor, skillItem, step: stageTwoStep, pipeline: deliveryPipeline, mode, manualMod, externalRollMod }));
+        return;
+      }
       const selectedFormula = await chooseSkillRollFormula({ skillItem });
       const rollFormulaRaw = sanitizeRollFormulaInput(selectedFormula);
       const { impactFormulaRaw, impactValue } = await chooseSkillImpactFormula({ actor, skillItem });
@@ -770,7 +896,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
         return;
       }
 
-      await markUsedOnce();
+      if (!noCost) await markUsedOnce();
 
       if (defensiveResult) {
         resolve(defensiveResult);

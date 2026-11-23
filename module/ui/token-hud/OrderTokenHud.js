@@ -776,9 +776,10 @@ function bindRoot(hud) {
   hud.addEventListener("input", (e) => {
     const el = e.target;
     if (!el.matches(".oth-inp")) return;
+    // цифры и + - * / (×, х, ÷ и запятая-дробь — как на клавиатуре); считает commitInp
     const raw = String(el.value ?? "");
-    const sign = raw.startsWith("-") ? "-" : raw.startsWith("+") ? "+" : "";
-    el.value = sign + raw.replace(/[^\d]/g, "");
+    const clean = raw.replace(/[×хx]/gi, "*").replace(/÷/g, "/").replace(/[^\d+\-*/., ]/g, "");
+    if (clean !== raw) el.value = clean;
   });
   hud.addEventListener("focusout", (e) => { if (e.target.matches(".oth-inp")) commitInp(e.target); });
   hud.addEventListener("wheel", onWheel, { passive: false });
@@ -887,7 +888,51 @@ function onWheel(e) {
   if (area) { area.scrollTop += e.deltaY; e.preventDefault(); }
 }
 
-/* --- ресурсы: «+N»/«-N» — относительно, без знака — абсолютно (паритет с _commitInp) --- */
+/**
+ * Значение поля ресурса:
+ *  «+N» / «-N» — относительно текущего (240 и «-20» → 220);
+ *  выражение без ведущего знака — считается: «140-12» → 128, «30+15-5» → 40, «12*3» → 36;
+ *  просто число — абсолютное значение.
+ * Итог округляется до целого. Неразборчивый ввод → null.
+ */
+export function parseResourceInput(raw, current) {
+  const text = String(raw ?? "").replace(/\s+/g, "").replace(/,/g, ".").replace(/[×хx]/gi, "*").replace(/÷/g, "/");
+  if (!text) return null;
+  const relative = /^[+-]/.test(text);
+  const value = evalArithmetic(relative ? `${Number(current) || 0}${text}` : text);
+  return Number.isFinite(value) ? Math.round(value) : null;
+}
+
+/* «a op b op c…» с приоритетом * и / над + и -. Без eval. */
+function evalArithmetic(expr) {
+  const tokens = String(expr).match(/\d+(?:\.\d+)?|[+\-*/]/g);
+  if (!tokens || tokens.join("") !== expr) return NaN;
+  let i = 0;
+  const factor = () => {
+    let sign = 1;
+    while (tokens[i] === "+" || tokens[i] === "-") { if (tokens[i] === "-") sign = -sign; i++; }
+    const n = Number(tokens[i++]);
+    return Number.isFinite(n) ? sign * n : NaN;
+  };
+  const term = () => {
+    let v = factor();
+    while (tokens[i] === "*" || tokens[i] === "/") {
+      const op = tokens[i++];
+      const r = factor();
+      v = op === "*" ? v * r : (r === 0 ? NaN : v / r);
+    }
+    return v;
+  };
+  let v = term();
+  while (tokens[i] === "+" || tokens[i] === "-") {
+    const op = tokens[i++];
+    const r = term();
+    v = op === "+" ? v + r : v - r;
+  }
+  return i === tokens.length ? v : NaN;
+}
+
+/* --- ресурсы: «+N»/«-N» — относительно, выражение «140-12» — считается, число — абсолютно --- */
 async function commitInp(inp, { force = false } = {}) {
   const a = S.a, f = inp?.dataset?.f;
   if (!f || !a) return;
@@ -895,11 +940,8 @@ async function commitInp(inp, { force = false } = {}) {
   if (inp.dataset.committing === "1") { inp.dataset.pending = "1"; return; }
   const key = inp.dataset.res;
   const current = num(a.system?.[key]?.value);
-  const raw = String(inp.value ?? "").trim();
-  const m = raw.match(/^([+-]?)(\d+)$/);
-  if (!m) { inp.value = String(int(inp.dataset.lastCommitted) ?? current); return; }
-  const v = Number(m[2]);
-  const next = m[1] ? current + (m[1] === "-" ? -v : v) : v;
+  const next = parseResourceInput(inp.value, current);
+  if (next === null) { inp.value = String(int(inp.dataset.lastCommitted) ?? current); return; }
   inp.value = String(next);
   if (!force && next === current) return;
   inp.dataset.committing = "1";

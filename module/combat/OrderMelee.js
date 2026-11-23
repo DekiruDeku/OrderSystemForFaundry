@@ -917,27 +917,13 @@ async function onDefenseClick(event) {
 
   if (defenseType === "preempt") {
     const meleeWeapons = (defenderActor.items ?? []).filter(i => i?.type === "meleeweapon");
-
-    if (!meleeWeapons.length) {
-      await emitToGM({
-        type: "RESOLVE_DEFENSE",
-        messageId,
-        defenderTokenId: isAoE ? defenderTokenId : undefined,
-        defenseType: "preempt",
-        defenderUserId: game.user.id,
-        preempt: {
-          weaponId: null,
-          characteristic: null,
-          rollMode: "dis",
-          applyModifiers: true,
-          customModifier: 0
-        }
-      });
-      return;
-    }
+    // Без ближнего оружия удар на опережение всё равно можно нанести — голыми руками
+    const unarmed = !meleeWeapons.length;
 
     let preemptWeapon = null;
-    if (meleeWeapons.length === 1) {
+    if (unarmed) {
+      preemptWeapon = null;
+    } else if (meleeWeapons.length === 1) {
       preemptWeapon = meleeWeapons[0];
     } else {
       preemptWeapon = await promptPickItem({
@@ -957,10 +943,13 @@ async function onDefenseClick(event) {
     if (!chosenChar) return;
 
     const cfg = await promptAttackRollSettings({
-      title: "Удар на опережение: настройка броска",
+      title: unarmed ? "Удар на опережение без оружия: настройка броска" : "Удар на опережение: настройка броска",
       defaultRollMode: "dis",
       defaultApplyModifiers: true,
-      defaultCustomModifier: 0
+      defaultCustomModifier: 0,
+      damageField: unarmed
+        ? { label: "Урон без оружия", value: 0, hint: "Ближнего оружия нет — удар наносится без него. Урон при попадании — это число." }
+        : null
     });
     if (!cfg) return;
 
@@ -972,6 +961,8 @@ async function onDefenseClick(event) {
       defenderUserId: game.user.id,
       preempt: {
         weaponId: preemptWeapon?.id ?? null,
+        unarmed,
+        unarmedDamage: unarmed ? (Number(cfg.damage) || 0) : null,
         characteristic: chosenChar,
         rollMode: cfg.rollMode,
         applyModifiers: cfg.applyModifiers,
@@ -1609,7 +1600,8 @@ async function promptAttackRollSettings({
   title,
   defaultRollMode = "normal",     // "normal" | "adv" | "dis"
   defaultApplyModifiers = true,   // true = "с активными эффектами"
-  defaultCustomModifier = 0
+  defaultCustomModifier = 0,
+  damageField = null              // { label, value, hint } — поле урона (удар без оружия)
 }) {
   return new Promise((resolve) => {
     let resolved = false;
@@ -1648,6 +1640,12 @@ async function promptAttackRollSettings({
           <label><strong>Ручной модификатор</strong> (число)</label>
           <input type="number" name="customMod" value="${Number(defaultCustomModifier) || 0}" step="1" style="width:100%;">
         </div>
+        ${damageField ? `
+        <div class="form-group">
+          <label><strong>${damageField.label ?? "Урон"}</strong></label>
+          <input type="number" name="damageValue" value="${Number(damageField.value) || 0}" min="0" step="1" style="width:100%;">
+        </div>
+        ${damageField.hint ? `<p style="font-size:11px; opacity:0.75; margin:2px 0 0;">${damageField.hint}</p>` : ""}` : ""}
       </form>
     `;
 
@@ -1661,9 +1659,12 @@ async function promptAttackRollSettings({
             const rollMode = html.find('input[name="rollMode"]:checked').val() || "normal";
             const applyModifiers = html.find('input[name="applyMods"]').is(":checked");
             const customModifier = Number(html.find('input[name="customMod"]').val()) || 0;
+            const damage = damageField
+              ? Math.max(0, Math.trunc(Number(html.find('input[name="damageValue"]').val()) || 0))
+              : null;
 
             resolved = true;
-            resolve({ rollMode, applyModifiers, customModifier });
+            resolve({ rollMode, applyModifiers, customModifier, damage });
           }
         },
         cancel: {
@@ -2018,9 +2019,12 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
   try {
     let meleeWeapon = null;
     if (preempt?.weaponId) meleeWeapon = defenderActor.items.get(preempt.weaponId);
-    if (!meleeWeapon) meleeWeapon = findEquippedMeleeWeapon(defenderActor);
+    const unarmed = !!preempt?.unarmed;
+    if (!meleeWeapon && !unarmed) meleeWeapon = findEquippedMeleeWeapon(defenderActor);
 
-    if (!meleeWeapon) {
+    // Старый формат запроса (без выбора характеристики) и без оружия — как раньше.
+    // Новый клиент присылает unarmed: true — тогда бросаем удар без оружия.
+    if (!meleeWeapon && !unarmed) {
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: defenderActor }),
         content: `<p><strong>${defenderToken?.name ?? defenderActor.name}</strong> пытался совершить <strong>Удар на опережение</strong>, но нет ближнего оружия (meleeweapon) в экипировке. Считается провалом.</p>`,
@@ -2052,7 +2056,7 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
     const preemptRoll = await rollActorAttackConfigured(defenderActor, {
       scene: "Удар на опережение",
       action: "Атака",
-      source: `Оружие: ${meleeWeapon?.name ?? "—"}`,
+      source: meleeWeapon ? `Оружие: ${meleeWeapon.name}` : "Без оружия",
       characteristicKey: preemptChar,
       rollMode: preempt?.rollMode ?? "dis",
       applyModifiers: preempt?.applyModifiers ?? true,
@@ -2084,7 +2088,7 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
         "flags.Order.attack.defenseType": "preempt",
         "flags.Order.attack.preemptTotal": preemptTotal,
         "flags.Order.attack.preemptChar": preemptChar,
-        "flags.Order.attack.preemptWeaponId": meleeWeapon.id,
+        "flags.Order.attack.preemptWeaponId": meleeWeapon?.id ?? null,
         "flags.Order.attack.preemptAutoFail": true,
         "flags.Order.attack.preemptNat1": preemptNat1,
 
@@ -2112,7 +2116,9 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
       return;
     }
 
-    const preemptBaseDamage = getWeaponBaseDamage(meleeWeapon, defenderActor);
+    const preemptBaseDamage = meleeWeapon
+      ? getWeaponBaseDamage(meleeWeapon, defenderActor)
+      : Math.max(0, Number(preempt?.unarmedDamage) || 0);
 
     await message.update({
       "flags.Order.attack.state": "awaitingPreemptDefense",
@@ -2120,7 +2126,8 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
       "flags.Order.attack.preemptTotal": preemptTotal,
       "flags.Order.attack.preemptNat20": preemptNat20,
       "flags.Order.attack.preemptChar": preemptChar,
-      "flags.Order.attack.preemptWeaponId": meleeWeapon.id,
+      "flags.Order.attack.preemptWeaponId": meleeWeapon?.id ?? null,
+      "flags.Order.attack.preemptUnarmed": !meleeWeapon,
       "flags.Order.attack.preemptDamage": preemptBaseDamage,
       "flags.Order.attack.preemptCriticalPossible": !!preemptNat20,
       "flags.Order.attack.preemptCriticalForced": false

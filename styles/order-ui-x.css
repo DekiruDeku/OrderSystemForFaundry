@@ -958,6 +958,10 @@
 .chat-message.osc p.osc-total > strong:first-child { font: 500 10.5px/1.15 var(--f-display) !important; letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper) !important; max-width: 50%; }
 .chat-message.osc p.osc-total .osc-v { display: flex; align-items: baseline; gap: 6px; font: 800 34px/0.9 var(--f-num); color: var(--white); text-shadow: 2px 2px 0 rgba(var(--shade-rgb), 0.6); }
 .chat-message.osc p.osc-total .osc-v small { font: 600 11px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); text-shadow: none; }
+.chat-message.osc p.osc-total .osc-v { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+.chat-message.osc p.osc-total .osc-v .osc-outcome { white-space: nowrap; }
+.chat-message.osc p.osc-total .osc-v .osc-outcome.is-fail { color: var(--red-text); }
+.chat-message.osc p.osc-total .osc-v .osc-outcome.is-ok { color: var(--mint); }
 .chat-message.osc p.osc-total .osc-v span[style] { display: none; } /* старая подпись «(КРИТ 20)» уходит в штамп */
 .chat-message.osc .osc-num.is-count { font-variant-numeric: tabular-nums; }
 

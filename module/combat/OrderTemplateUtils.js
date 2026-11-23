@@ -5,8 +5,16 @@ const MeasuredTemplateDocument = foundry.documents?.MeasuredTemplateDocument ?? 
 
 /**
  * OrderTemplateUtils.js
- * Foundry v11.
  * Интерактивная постановка шаблона и выбор токенов внутри шаблона.
+ *
+ * Foundry v14: MeasuredTemplate больше не отдельный документ. createEmbeddedDocuments("MeasuredTemplate")
+ * создаёт Region (flags.core.MeasuredTemplate, тот же _id) и возвращает «шаблон», пересобранный из него.
+ * При пересборке ширина луча приходит в ПИКСЕЛЯХ (у остального — в клетках), объект на холсте
+ * не отрисован (shape нет), а updateEmbeddedDocuments("MeasuredTemplate") ядро молча пропускает.
+ * Поэтому:
+ *  - токены в области ищем по Region (polygonTree) — getTokensInPlacedTemplate();
+ *  - исходную геометрию в клетках кладём в flags.Order.templateGeometry при постановке;
+ *  - флаги после создания пишем через setTemplateOrderFlags() (в Region), удаляем — deleteTemplates().
  */
 
 function dbg(...args) {
@@ -207,9 +215,7 @@ export async function placeTemplateInteractively(templateData) {
   const confirm = async (event) => {
     event?.stopPropagation?.();
     cleanup();
-
-    const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [previewDoc.toObject()]);
-    resolve(created?.[0] ?? null);
+    resolve(await createTemplateFromPreview(previewDoc));
   };
 
   const cancel = (event) => {
@@ -303,8 +309,7 @@ async function placeLSwingTemplateInteractively(templateData) {
   const confirm = async (event) => {
     event?.stopPropagation?.();
     cleanup();
-    const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [previewDoc.toObject()]);
-    resolve(created?.[0] ?? null);
+    resolve(await createTemplateFromPreview(previewDoc));
   };
 
   const cancel = (event) => {
@@ -331,84 +336,196 @@ async function placeLSwingTemplateInteractively(templateData) {
   return promise;
 }
 
+/**
+ * Создать шаблон из превью. Перед созданием кладёт исходную геометрию (в клетках) во флаги:
+ * в v14 после пересборки из Region часть полей приходит в пикселях или теряется (direction круга).
+ */
+async function createTemplateFromPreview(previewDoc) {
+  const data = previewDoc.toObject();
+  foundry.utils.setProperty(data, "flags.Order.templateGeometry", {
+    t: String(data.t || "circle"),
+    x: Number(data.x) || 0,
+    y: Number(data.y) || 0,
+    distance: Number(data.distance) || 0,
+    width: Number(data.width) || 0,
+    angle: Number(data.angle) || 0,
+    direction: normalizeDeg(Number(data.direction) || 0)
+  });
+  foundry.utils.setProperty(data, "flags.Order.templateCreatedAt", Date.now());
+  const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [data]);
+  return created?.[0] ?? null;
+}
+
+/** Ширина луча по умолчанию — одна клетка (в единицах сцены). Луч нулевой ширины в v14 пустой. */
+export function defaultRayWidth() {
+  return Number(canvas?.scene?.grid?.distance ?? canvas?.dimensions?.distance) || 1;
+}
+
+/** v14: Region, в который превратился шаблон (тот же id). До v14 — null. */
+export function getTemplateRegion(templateId, scene = canvas?.scene) {
+  const id = String(templateId ?? "");
+  if (!id || !scene?.regions?.get) return null;
+  return scene.regions.get(id) ?? null;
+}
+
+/** Документ шаблона (или Region в v14) по id — без устаревшего Scene#templates там, где можно. */
+function getTemplateDocument(templateId, scene = canvas?.scene) {
+  const id = String(templateId ?? "");
+  if (!id || !scene) return null;
+  const region = getTemplateRegion(id, scene);
+  if (region) return region;
+  try {
+    return scene.getEmbeddedCollection?.("MeasuredTemplate")?.get?.(id) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Есть ли ещё на сцене шаблон с таким id. */
+export function templateExists(templateId, scene = canvas?.scene) {
+  return !!getTemplateDocument(templateId, scene);
+}
+
+/**
+ * Дописать flags.Order.* шаблону после создания. В v14 пишем в Region: обновление
+ * «MeasuredTemplate» для таких регионов ядро пропускает без ошибки.
+ * @param {string} templateId
+ * @param {Record<string, any>} patch  ключи внутри flags.Order
+ */
+export async function setTemplateOrderFlags(templateId, patch = {}, scene = canvas?.scene) {
+  const id = String(templateId ?? "");
+  if (!id || !scene || !patch || typeof patch !== "object") return false;
+
+  const update = { _id: id };
+  for (const [key, value] of Object.entries(patch)) update[`flags.Order.${key}`] = value;
+
+  try {
+    if (getTemplateRegion(id, scene)) await scene.updateEmbeddedDocuments("Region", [update]);
+    else await scene.updateEmbeddedDocuments("MeasuredTemplate", [update]);
+    return true;
+  } catch (err) {
+    console.warn("Order | Failed to set template flags", { templateId: id, patch, err });
+    return false;
+  }
+}
+
+/** Удалить шаблоны (в v14 — их Region). Неизвестные id пропускаются. */
+export async function deleteTemplates(templateIds = [], scene = canvas?.scene) {
+  const ids = (Array.isArray(templateIds) ? templateIds : [templateIds]).map((id) => String(id ?? "")).filter(Boolean);
+  if (!ids.length || !scene) return;
+
+  const regionIds = ids.filter((id) => !!getTemplateRegion(id, scene));
+  const legacyIds = ids.filter((id) => !regionIds.includes(id) && templateExists(id, scene));
+  if (regionIds.length) await scene.deleteEmbeddedDocuments("Region", regionIds);
+  if (legacyIds.length) await scene.deleteEmbeddedDocuments("MeasuredTemplate", legacyIds);
+}
+
+/**
+ * Все шаблоны текущей сцены с подходящими флагами (например, созданные этим заклинанием),
+ * новые первыми. В v14 читаем регионы с flags.core.MeasuredTemplate.
+ * @param {(orderFlags: object, doc: Document) => boolean} predicate
+ */
+export function findTemplates(predicate, scene = canvas?.scene) {
+  if (!scene || typeof predicate !== "function") return [];
+  let docs = [];
+  if (scene.regions) {
+    docs = scene.regions.filter((r) => !!r.getFlag?.("core", "MeasuredTemplate"));
+  } else {
+    try { docs = Array.from(scene.getEmbeddedCollection?.("MeasuredTemplate") ?? []); } catch { docs = []; }
+  }
+  return docs
+    .filter((doc) => {
+      try { return !!predicate(doc.flags?.Order ?? {}, doc); } catch { return false; }
+    })
+    .sort((a, b) => (Number(b.flags?.Order?.templateCreatedAt) || 0) - (Number(a.flags?.Order?.templateCreatedAt) || 0));
+}
+
+/** Оставлено для совместимости: в v14 объект шаблона не нужен (и не отрисован), ищем по документу. */
 export async function waitForTemplateObject(docId) {
   for (let i = 0; i < 20; i++) {
-    const obj = canvas.templates?.placeables?.find((t) => t.document?.id === docId);
+    const obj = canvas.templates?.placeables?.find((t) => t?.document?.id === docId);
     if (obj) return obj;
     await new Promise((r) => setTimeout(r, 50));
   }
   return null;
 }
 
-export function getTokensInTemplate(templateObj, { excludeTokenIds = [] } = {}) {
-  const doc = templateObj?.document;
+/** Токены, задетые объектом шаблона (старый API). */
+export function getTokensInTemplate(templateObj, options = {}) {
+  return getTokensInPlacedTemplate(templateObj?.document ?? templateObj, options);
+}
+
+/**
+ * Токены, задетые поставленным шаблоном. Принимает документ, который вернул
+ * placeTemplateInteractively (или его id). Токен считается задетым, если хотя бы одна из
+ * 9 точек внутри его клетки (с отступом 2 px) лежит в области.
+ * Игрокам не отдаём токены, скрытые мастером (document.hidden).
+ * @param {Document|string} templateDocOrId
+ * @param {{excludeTokenIds?: string[]}} [options]
+ * @returns {Token[]}
+ */
+export function getTokensInPlacedTemplate(templateDocOrId, { excludeTokenIds = [] } = {}) {
+  const doc = (typeof templateDocOrId === "string")
+    ? getTemplateDocument(templateDocOrId)
+    : templateDocOrId;
   if (!doc) return [];
 
+  const templateId = String(doc.id ?? doc._id ?? "");
   const excluded = new Set((excludeTokenIds || []).map(String));
   const geom = getTemplateGeometry(doc);
 
+  // Стандартные формы проверяем по Region (точная форма ядра, учитывает «шаблоны по сетке»).
+  // Свою форму (Г-взмах) — по своей геометрии.
+  let tree = null;
+  if (!geom.customShape) {
+    try { tree = getTemplateRegion(templateId)?.polygonTree ?? null; } catch { tree = null; }
+  }
+
+  const isGM = !!game.user?.isGM;
   const tokens = canvas.tokens?.placeables ?? [];
   const out = [];
 
   for (const tok of tokens) {
-    if (excluded.has(String(tok?.id))) continue;
+    if (!tok?.document || excluded.has(String(tok.id))) continue;
+    if (!isGM && tok.document.hidden) continue;
 
     const points = sampleTokenPoints(tok);
-    let hit = false;
-
-    for (const p of points) {
-      if (templateContainsPoint(templateObj, geom, p.x, p.y)) {
-        hit = true;
-        break;
+    const hit = points.some((p) => {
+      if (tree) {
+        try { return !!tree.testPoint(p); } catch { /* ниже — своя геометрия */ }
       }
-    }
-
+      return pointInTemplate(geom, p.x, p.y);
+    });
     if (hit) out.push(tok);
   }
 
-  dbg("getTokensInTemplate", { templateId: doc.id, type: doc.t, found: out.map((t) => t.name) });
+  dbg("getTokensInPlacedTemplate", { templateId, byRegion: !!tree, type: geom.t, found: out.map((t) => t.name) });
   return out;
 }
 
-function templateContainsPoint(templateObj, fallbackGeometry, x, y) {
-  // L-swing is a system-defined custom shape rendered on top of a circle, so
-  // it must keep using the system geometry instead of Foundry's base circle.
-  if (fallbackGeometry?.customShape === L_SWING_AOE_SHAPE) {
-    return pointInTemplate(fallbackGeometry, x, y);
-  }
-
-  // Foundry knows the exact rendered template geometry (grid type, direction,
-  // width, cone angle, etc.). Prefer its own point test instead of rebuilding
-  // the shape from legacy canvas.dimensions values. This is especially
-  // important on Foundry v14, where the grid API is the reliable source.
-  try {
-    if (typeof templateObj?.testPoint === "function") {
-      return !!templateObj.testPoint({ x, y });
-    }
-  } catch (e) {
-    console.warn("Order AoE | Native template point test failed, using fallback geometry", e);
-  }
-
-  return pointInTemplate(fallbackGeometry, x, y);
-}
-
 function getTemplateGeometry(doc) {
-  const t = String(doc.t || "circle");
+  // Исходная геометрия в клетках, сохранённая при постановке (см. createTemplateFromPreview)
+  const stored = doc.flags?.Order?.templateGeometry ?? null;
+  const src = stored && typeof stored === "object" ? stored : doc;
+
+  const t = String(src.t || doc.t || "circle");
   const customShape = String(doc.flags?.Order?.weaponAoETemplate?.customShape || "").trim().toLowerCase();
   if (customShape === L_SWING_AOE_SHAPE) {
-    return getLSwingTemplateGeometry(doc);
+    return getLSwingTemplateGeometry(src);
   }
 
   const gridSize = Number(canvas.grid?.size ?? canvas.dimensions?.size) || 1;
   const gridDistance = Number(canvas.grid?.distance ?? canvas.dimensions?.distance) || 1;
   const unitsToPx = gridSize / gridDistance;
 
-  const origin = { x: Number(doc.x) || 0, y: Number(doc.y) || 0 };
+  const origin = { x: Number(src.x) || 0, y: Number(src.y) || 0 };
 
-  const distanceUnits = Number(doc.distance) || 0;
-  const widthUnits = Number(doc.width) || 0;
-  const angleDeg = Number(doc.angle) || 0;
-  const directionDeg = normalizeDeg(Number(doc.direction) || 0);
+  const distanceUnits = Number(src.distance) || 0;
+  // v14 без сохранённой геометрии: ширина луча, пересобранная из Region, — в пикселях
+  const builtFromRegion = !stored && !!doc.flags?.core?.MeasuredTemplate;
+  const widthUnits = builtFromRegion ? (Number(src.width) || 0) / unitsToPx : (Number(src.width) || 0);
+  const angleDeg = Number(src.angle) || 0;
+  const directionDeg = normalizeDeg(Number(src.direction) || 0);
 
   const distancePx = distanceUnits * unitsToPx;
   const widthPx = widthUnits * unitsToPx;

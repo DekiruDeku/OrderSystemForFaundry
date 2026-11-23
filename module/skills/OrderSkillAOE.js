@@ -14,11 +14,10 @@ import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSu
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { placeTemplateInteractively, getTokensInPlacedTemplate, deleteTemplates, defaultRayWidth, findTemplates } from "../combat/OrderTemplateUtils.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
-const MeasuredTemplate = foundry.canvas?.placeables?.MeasuredTemplate ?? globalThis.MeasuredTemplate;
-const MeasuredTemplateDocument = foundry.documents?.MeasuredTemplateDocument ?? globalThis.MeasuredTemplateDocument;
 
 
 const FLAG_SCOPE = "Order";
@@ -87,283 +86,6 @@ function parseDurationRounds(durationValue) {
   const m = s.match(/(\d+)/);
   if (!m) return 0;
   return Number(m[1]) || 0;
-}
-
-function shouldGridAlignRectTemplate(docOrData) {
-  const t = String(docOrData?.t || "").trim().toLowerCase();
-  if (t !== "ray") return false;
-  return !!docOrData?.flags?.Order?.templatePlacement?.gridAlignedRect;
-}
-
-function getGridAlignedRectOrigin(anchor, directionDeg) {
-  const ax = Number(anchor?.x) || 0;
-  const ay = Number(anchor?.y) || 0;
-  const halfCell = (Number(canvas?.dimensions?.size) || 0) / 2;
-  if (!halfCell) return { x: ax, y: ay };
-
-  const dirRad = (normalizeDeg(directionDeg) * Math.PI) / 180;
-  const ux = Math.cos(dirRad);
-  const uy = Math.sin(dirRad);
-
-  return {
-    x: ax - ux * halfCell,
-    y: ay - uy * halfCell
-  };
-}
-
-function applyTemplateAnchor(previewDoc, anchor) {
-  if (!previewDoc) return;
-
-  const ax = Number(anchor?.x) || 0;
-  const ay = Number(anchor?.y) || 0;
-  if (shouldGridAlignRectTemplate(previewDoc)) {
-    const aligned = getGridAlignedRectOrigin(anchor, Number(previewDoc.direction) || 0);
-    previewDoc.updateSource({ x: aligned.x, y: aligned.y });
-    return;
-  }
-
-  previewDoc.updateSource({ x: ax, y: ay });
-}
-
-async function placeTemplateInteractively(templateData) {
-  const priorLayer = canvas.activeLayer;
-
-  const previewDoc = new MeasuredTemplateDocument(templateData, { parent: canvas.scene });
-  const previewObj = new MeasuredTemplate(previewDoc);
-  await previewObj.draw();
-
-  const layer = canvas.templates;
-  layer.activate();
-  layer.preview.addChild(previewObj);
-  previewObj.alpha = 0.6;
-
-  let resolve;
-  const promise = new Promise((res) => (resolve = res));
-  const wheelListenerOptions = { passive: false, capture: true };
-  let anchor = {
-    x: Number(previewDoc.x) || 0,
-    y: Number(previewDoc.y) || 0
-  };
-  applyTemplateAnchor(previewDoc, anchor);
-  previewObj.refresh();
-
-  const cleanup = () => {
-    canvas.stage.off("mousemove", onMove);
-    canvas.stage.off("mousedown", onMouseDown);
-    window.removeEventListener("keydown", onKeyDown);
-    (canvas.app.canvas ?? canvas.app.view).removeEventListener("wheel", onWheel, wheelListenerOptions);
-
-    try { layer.preview.removeChild(previewObj); } catch { }
-    try { previewObj.destroy({ children: true }); } catch { }
-    try { priorLayer?.activate?.(); } catch { }
-  };
-
-  const onMove = (event) => {
-    const pos = (event.getLocalPosition?.(canvas.stage) ?? event.data?.getLocalPosition?.(canvas.stage));
-    const { x: cx, y: cy } = canvas.grid.getCenterPoint({ x: pos.x, y: pos.y });
-    anchor = { x: cx, y: cy };
-    applyTemplateAnchor(previewDoc, anchor);
-    previewObj.refresh();
-  };
-
-  const onWheel = (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    event.stopImmediatePropagation?.();
-
-    const delta = event.deltaY < 0 ? 15 : -15;
-    const dir = Number(previewDoc.direction ?? 0) || 0;
-    previewDoc.updateSource({ direction: (dir + delta + 360) % 360 });
-    applyTemplateAnchor(previewDoc, anchor);
-    previewObj.refresh();
-  };
-
-  const confirm = async (event) => {
-    event.stopPropagation();
-    cleanup();
-
-    const created = await canvas.scene.createEmbeddedDocuments("MeasuredTemplate", [previewDoc.toObject()]);
-    resolve(created?.[0] ?? null);
-  };
-
-  const cancel = (event) => {
-    if (event) event.stopPropagation();
-    cleanup();
-    resolve(null);
-  };
-
-  const onMouseDown = (event) => {
-    if ((event.button ?? event.data?.button) === 0) return confirm(event); // ЛКМ
-    return cancel(event); // ПКМ
-  };
-
-  const onKeyDown = (ev) => {
-    if (ev.key === "Escape") cancel();
-  };
-
-  canvas.stage.on("mousemove", onMove);
-  canvas.stage.on("mousedown", onMouseDown);
-  window.addEventListener("keydown", onKeyDown);
-  (canvas.app.canvas ?? canvas.app.view).addEventListener("wheel", onWheel, wheelListenerOptions);
-
-  return promise;
-}
-
-
-
-
-async function waitForTemplateObject(docId) {
-  for (let i = 0; i < 20; i++) {
-    const obj = canvas.templates?.placeables?.find(t => t.document?.id === docId);
-    if (obj) return obj;
-    await new Promise(r => setTimeout(r, 50));
-  }
-  return null;
-}
-
-
-
-function getTokensInTemplate(templateObj) {
-  const doc = templateObj.document;
-  if (!doc) return [];
-
-  const geom = getTemplateGeometry(doc);
-
-  const tokens = canvas.tokens?.placeables ?? [];
-  const out = [];
-
-  for (const tok of tokens) {
-    const points = sampleTokenPoints(tok);
-
-    let hit = false;
-    for (const p of points) {
-      if (templateContainsPoint(templateObj, geom, p.x, p.y)) {
-        hit = true;
-        break;
-      }
-    }
-    if (hit) out.push(tok);
-  }
-
-  return out;
-}
-
-function templateContainsPoint(templateObj, fallbackGeometry, x, y) {
-  // Foundry knows the exact rendered template geometry (grid type, direction,
-  // width, cone angle, etc.). Prefer its own point test instead of rebuilding
-  // the shape from legacy canvas.dimensions values. This is especially
-  // important on Foundry v14, where the grid API is the reliable source.
-  try {
-    if (typeof templateObj?.testPoint === "function") {
-      return !!templateObj.testPoint({ x, y });
-    }
-  } catch (e) {
-    console.warn("Order AoE | Native template point test failed, using fallback geometry", e);
-  }
-
-  return pointInTemplate(fallbackGeometry, x, y);
-}
-
-function getTemplateGeometry(doc) {
-  const t = String(doc.t || "circle");
-
-  const gridSize = Number(canvas.grid?.size ?? canvas.dimensions?.size) || 1;
-  const gridDistance = Number(canvas.grid?.distance ?? canvas.dimensions?.distance) || 1;
-  const unitsToPx = gridSize / gridDistance;
-  const origin = { x: Number(doc.x) || 0, y: Number(doc.y) || 0 };
-
-  const distanceUnits = Number(doc.distance) || 0;
-  const widthUnits = Number(doc.width) || 0;
-  const angleDeg = Number(doc.angle) || 0;
-  const directionDeg = normalizeDeg(Number(doc.direction) || 0);
-
-  const distancePx = distanceUnits * unitsToPx;
-  const widthPx = widthUnits * unitsToPx;
-
-  const dirRad = (directionDeg * Math.PI) / 180;
-  const ux = Math.cos(dirRad);
-  const uy = Math.sin(dirRad);
-
-  const px = -uy;
-  const py = ux;
-
-  return {
-    t,
-    origin,
-    unitsToPx,
-    distancePx,
-    widthPx,
-    angleDeg,
-    directionDeg,
-    ux, uy,
-    px, py
-  };
-}
-
-function pointInTemplate(g, x, y) {
-  const dx = x - g.origin.x;
-  const dy = y - g.origin.y;
-
-  if (g.t === "circle") {
-    const r2 = g.distancePx * g.distancePx;
-    return (dx * dx + dy * dy) <= r2;
-  }
-
-  if (g.t === "cone") {
-    const dist2 = dx * dx + dy * dy;
-    if (dist2 > g.distancePx * g.distancePx) return false;
-
-    const ang = normalizeDeg((Math.atan2(dy, dx) * 180) / Math.PI);
-    const delta = deltaAngleDeg(ang, g.directionDeg);
-    return delta <= (Number(g.angleDeg) || 90) / 2;
-  }
-
-  const localX = dx * g.ux + dy * g.uy;
-  const localY = dx * g.px + dy * g.py;
-
-  const len = g.distancePx;
-  const halfW = (g.widthPx || canvas.dimensions.size) / 2;
-
-  return (localX >= 0 && localX <= len && Math.abs(localY) <= halfW);
-}
-
-function normalizeDeg(a) {
-  let x = Number(a) || 0;
-  x = x % 360;
-  if (x < 0) x += 360;
-  return x;
-}
-
-function deltaAngleDeg(a, b) {
-  const d = Math.abs(normalizeDeg(a) - normalizeDeg(b));
-  return d > 180 ? 360 - d : d;
-}
-
-function sampleTokenPoints(tok) {
-  const x = Number(tok.x) || 0;
-  const y = Number(tok.y) || 0;
-  const w = Number(tok.w) || 0;
-  const h = Number(tok.h) || 0;
-
-  if (!w || !h) {
-    const c = tok.center ?? { x, y };
-    return [{ x: c.x, y: c.y }];
-  }
-
-  const pad = 2;
-  const x1 = x + pad;
-  const x2 = x + w / 2;
-  const x3 = x + w - pad;
-
-  const y1 = y + pad;
-  const y2 = y + h / 2;
-  const y3 = y + h - pad;
-
-  return [
-    { x: x1, y: y1 }, { x: x2, y: y1 }, { x: x3, y: y1 },
-    { x: x1, y: y2 }, { x: x2, y: y2 }, { x: x3, y: y2 },
-    { x: x1, y: y3 }, { x: x2, y: y3 }, { x: x3, y: y3 }
-  ];
 }
 
 
@@ -440,6 +162,16 @@ export async function startSkillAoEWorkflow({
   const rawShape = String(s.AreaShape || "circle").trim().toLowerCase();
   const gridAlignedRect = shape === "ray" && rawShape !== "wall";
 
+  // Срок постоянной области пишем в шаблон сразу: в v14 дописать флаги «шаблону» потом нельзя,
+  // а раньше это делал только GM.
+  const areaPersistent = !!s.AreaPersistent;
+  const durationRounds = areaPersistent ? parseDurationRounds(s.Duration) : 0;
+  const combatId = game.combat?.id ?? null;
+  const currentRound = Number(game.combat?.round ?? 0) || 0;
+  const expiresAtRound = (areaPersistent && durationRounds > 0 && combatId)
+    ? (currentRound + durationRounds)
+    : 0;
+
   const templateData = {
     t,
     user: game.user.id,
@@ -447,7 +179,7 @@ export async function startSkillAoEWorkflow({
     y: center.y,
     direction: 0,
     distance: size,
-    width: Number(s.AreaWidth ?? 0) || 0,
+    width: (Number(s.AreaWidth ?? 0) || 0) > 0 ? Number(s.AreaWidth) : defaultRayWidth(),
     angle: Number(s.AreaAngle ?? 90) || 90,
     fillColor: String(s.AreaColor || game.user?.color || "#ffffff"),
     flags: {
@@ -456,6 +188,7 @@ export async function startSkillAoEWorkflow({
           casterActorId: casterActor?.id ?? null,
           skillId: skillItem?.id ?? null
         },
+        ...(expiresAtRound ? { skillAoEExpiry: { combatId, expiresAtRound } } : {}),
         templatePlacement: {
           gridAlignedRect
         }
@@ -467,8 +200,7 @@ export async function startSkillAoEWorkflow({
   if (!placed) return false;
 
   const templateId = placed.id;
-  const templateObj = await waitForTemplateObject(templateId);
-  const targetsInTemplate = templateObj ? getTokensInTemplate(templateObj) : [];
+  const targetsInTemplate = getTokensInPlacedTemplate(placed);
   const pickedTargetIds = await pickTargetsDialog({
     title: "Цели навыка",
     initialTokens: targetsInTemplate,
@@ -485,7 +217,6 @@ export async function startSkillAoEWorkflow({
 
   const isHeal = impact.mode === "heal";
   const requiresDefense = !isHeal;
-  const areaPersistent = !!s.AreaPersistent;
 
   const impactTotal = Number(impactRoll?.total ?? rollSnapshot?.total ?? 0) || 0;
   const nat20 = impactRoll ? isNaturalTwenty(impactRoll) : !!rollSnapshot?.nat20;
@@ -494,20 +225,6 @@ export async function startSkillAoEWorkflow({
   const formulaLine = rollFormulaRaw
     ? `<p><strong>Формула броска:</strong> ${escapeHtml(rollFormulaRaw)} = ${Number(rollFormulaValue ?? 0) || 0}</p>`
     : "";
-
-  const durationRounds = areaPersistent ? parseDurationRounds(s.Duration) : 0;
-  const combatId = game.combat?.id ?? null;
-  const currentRound = Number(game.combat?.round ?? 0) || 0;
-  const expiresAtRound = (areaPersistent && durationRounds > 0 && combatId)
-    ? (currentRound + durationRounds)
-    : 0;
-
-  if (areaPersistent && expiresAtRound && game.user.isGM) {
-    await canvas.scene.updateEmbeddedDocuments("MeasuredTemplate", [{
-      _id: templateId,
-      "flags.Order.skillAoEExpiry": { combatId, expiresAtRound }
-    }]);
-  }
 
   const targetsCtx = targets
     .map((token) => {
@@ -573,7 +290,7 @@ export async function startSkillAoEWorkflow({
     flags: {
       Order: {
         [FLAG_AOE]: ctx,
-        ...(pipelineContinuation ? { pipelineContinuation } : {})
+        ...(pipelineContinuation ? { pipelineContinuation: { ...pipelineContinuation, templateId } } : {})
       }
     }
   });
@@ -1236,12 +953,11 @@ export function registerOrderSkillAoEExpiryHooks() {
     const combatId = combat.id;
     const round = Number(combat.round ?? 0) || 0;
 
-    const docs = canvas.scene?.templates ?? null;
-    const all = docs?.contents ?? [];
+    const all = findTemplates((flags) => !!flags.skillAoEExpiry);
     const toDelete = [];
 
     for (const t of all) {
-      const exp = t.getFlag("Order", "skillAoEExpiry");
+      const exp = t.flags?.Order?.skillAoEExpiry;
       if (!exp) continue;
       if (exp.combatId !== combatId) continue;
       const r = Number(exp.expiresAtRound ?? 0) || 0;
@@ -1249,7 +965,7 @@ export function registerOrderSkillAoEExpiryHooks() {
     }
 
     if (toDelete.length) {
-      await canvas.scene.deleteEmbeddedDocuments("MeasuredTemplate", toDelete);
+      await deleteTemplates(toDelete);
     }
   });
 

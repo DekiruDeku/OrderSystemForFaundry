@@ -7,8 +7,10 @@
 import {
   mapTemplateShape,
   placeTemplateInteractively,
-  waitForTemplateObject,
-  getTokensInTemplate
+  getTokensInPlacedTemplate,
+  templateExists,
+  deleteTemplates,
+  defaultRayWidth
 } from "./OrderTemplateUtils.js";
 import { pickTargetsDialog } from "../apps/OrderMultiTargetPicker.js";
 
@@ -32,7 +34,7 @@ function buildItemTemplateData({ item, casterToken } = {}) {
   if (size <= 0) return null;
 
   const rawWidth = Number(s.AreaWidth ?? 0) || 0;
-  const width = Math.max(rawWidth, 0.5);
+  const width = rawWidth > 0 ? rawWidth : defaultRayWidth();
   const angle = Number(s.AreaAngle ?? 90) || 90;
   const center = casterToken?.center ?? { x: 0, y: 0 };
   const rawShape = String(s.AreaShape || "circle").trim().toLowerCase();
@@ -64,6 +66,11 @@ function buildItemTemplateData({ item, casterToken } = {}) {
   };
 }
 
+/**
+ * @param {object} args
+ * @param {string|null} [args.existingTemplateId]  уже стоящая область (например, от предыдущего
+ *   этапа заклинания): если она ещё на сцене, новую не ставим и не удаляем эту.
+ */
 export async function collectItemAoETargetIds({
   item,
   casterToken,
@@ -71,7 +78,8 @@ export async function collectItemAoETargetIds({
   itemTypeLabel = "способности",
   deleteTemplateAfter = true,
   allowAddTargets = true,
-  excludeCaster = true
+  excludeCaster = true,
+  existingTemplateId = null
 } = {}) {
   if (!canvas?.ready) {
     ui.notifications?.warn?.("Сцена не готова.");
@@ -88,6 +96,23 @@ export async function collectItemAoETargetIds({
     return { targetTokenIds: [], templateId: null };
   }
 
+  const excludeTokenIds = [];
+  if (excludeCaster && casterToken?.id) excludeTokenIds.push(String(casterToken.id));
+
+  // Область уже стоит (предыдущий этап) — берём цели из неё, вторую не ставим
+  if (existingTemplateId && templateExists(existingTemplateId)) {
+    const picked = await pickTargetsDialog({
+      title: dialogTitle,
+      initialTokens: getTokensInPlacedTemplate(String(existingTemplateId), { excludeTokenIds }),
+      allowAddTargets
+    });
+    return {
+      targetTokenIds: Array.isArray(picked) ? picked : [],
+      templateId: String(existingTemplateId),
+      reused: true
+    };
+  }
+
   const templateData = buildItemTemplateData({ item, casterToken });
   if (!templateData) {
     ui.notifications?.warn?.(`У ${itemTypeLabel} не настроен шаблон области (AreaSize > 0).`);
@@ -98,14 +123,7 @@ export async function collectItemAoETargetIds({
   if (!placedDoc) return { targetTokenIds: [], templateId: null };
 
   const templateId = placedDoc.id;
-  const templateObj = await waitForTemplateObject(templateId);
-
-  const excludeTokenIds = [];
-  if (excludeCaster && casterToken?.id) excludeTokenIds.push(String(casterToken.id));
-
-  const tokensInArea = templateObj
-    ? getTokensInTemplate(templateObj, { excludeTokenIds })
-    : [];
+  const tokensInArea = getTokensInPlacedTemplate(placedDoc, { excludeTokenIds });
 
   const picked = await pickTargetsDialog({
     title: dialogTitle,
@@ -115,7 +133,7 @@ export async function collectItemAoETargetIds({
 
   if (deleteTemplateAfter && templateId) {
     try {
-      await canvas.scene.deleteEmbeddedDocuments("MeasuredTemplate", [templateId]);
+      await deleteTemplates([templateId]);
     } catch (e) {
       console.warn("OrderItemAoE | Failed to delete template", e);
     }

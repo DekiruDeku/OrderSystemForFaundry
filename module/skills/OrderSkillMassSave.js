@@ -348,7 +348,8 @@ export async function startSkillMassSaveWorkflow({
   casterToken,
   skillItem,
   pipelineMode = false,
-  pipelineContinuation = null
+  pipelineContinuation = null,
+  existingTemplateId = null
 } = {}) {
   if (!casterActor || !skillItem) return false;
 
@@ -377,7 +378,8 @@ export async function startSkillMassSaveWorkflow({
     item: skillItem,
     casterToken,
     dialogTitle: "Цели навыка",
-    itemTypeLabel: "навыка"
+    itemTypeLabel: "навыка",
+    existingTemplateId
   });
 
   const targets = (Array.isArray(targetTokenIds) ? targetTokenIds : [])

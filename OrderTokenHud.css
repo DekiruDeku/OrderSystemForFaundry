@@ -607,10 +607,13 @@
   background: var(--ink-900); box-shadow: 1px 1px 0 var(--line-2);
 }
 #oth-action-popup.oth-action-popup-below::after { bottom: auto; top: -7px; box-shadow: -1px -1px 0 var(--line-2); }
+/* шапка и подвал не сжимаются: при длинном списке flex-колонка с max-height сплющивала шапку
+   (overflow: hidden даёт ей min-height 0), и плашка «Основные действия» пряталась под карточками */
 #oth-action-popup .oth-action-popup-head {
   position: relative; display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 9px;
-  padding: 10px 8px 10px 14px; overflow: hidden;
+  padding: 10px 8px 10px 14px; overflow: hidden; flex: none;
 }
+#oth-action-popup .oth-action-popup-foot { flex: none; }
 #oth-action-popup .oth-action-popup-head::before {
   content: ""; position: absolute; inset: 0 -12px 0 -12px; z-index: -1; transform: skewX(calc(var(--skL) * -1));
   background: linear-gradient(90deg, var(--red-deep), var(--red-ink) 75%);
@@ -626,7 +629,7 @@
   color: var(--paper-dim); background: rgba(var(--void-rgb), 0.35); transition: color var(--dur-s), transform var(--dur-s) var(--ease-out);
 }
 #oth-action-popup .oth-action-popup-close:hover { color: #fff; transform: rotate(90deg); }
-#oth-action-popup .oth-action-popup-list { overflow-y: auto; padding: 6px; display: grid; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent; }
+#oth-action-popup .oth-action-popup-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; display: grid; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent; }
 #oth-action-popup .oth-action-option {
   position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) 24px; gap: 10px; align-items: start;
   padding: 8px 8px 8px 10px; cursor: pointer; outline-offset: -2px;

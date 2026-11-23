@@ -477,6 +477,24 @@ function wrapNumber(node) {
   return null;
 }
 
+/* Текст после большого числа («(Провал)», «(Успех)») набран тем же 34px и рвался на две строки.
+   Убираем скобки и ставим его отдельной подписью: «1 ПРОВАЛ». */
+function tagOutcomeText(node) {
+  [...node.childNodes].forEach((t) => {
+    if (t.nodeType !== Node.TEXT_NODE) return;
+    const text = t.textContent.replace(/\s+/g, " ").trim();
+    if (!text) return;
+    const label = text.replace(/^\((.*)\)$/, "$1").trim();
+    if (!label) { t.remove(); return; }
+    const s = document.createElement("small");
+    s.className = "osc-outcome";
+    if (/провал|промах/i.test(label)) s.classList.add("is-fail");
+    else if (/успех|попадание/i.test(label)) s.classList.add("is-ok");
+    s.textContent = label;
+    t.replaceWith(s);
+  });
+}
+
 function decorateChat(message, li, content) {
   const f = { crit: false, autoFail: false, critFail: false, verdict: null, critAvail: false, damage: null, spirit: false, total: null, attack: null };
   const flags = message?.flags?.Order ?? {};
@@ -535,6 +553,7 @@ function decorateChat(message, li, content) {
       if (/Провал|авто-промах/i.test(rest)) f.autoFail = true;
       const num = wrapNumber(v);
       if (num) f.total = { el: num, value: Number(num.textContent) };
+      tagOutcomeText(v);
       return;
     }
     p.classList.add("osc-kv");

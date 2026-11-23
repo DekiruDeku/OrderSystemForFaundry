@@ -367,7 +367,8 @@ export async function startSpellMassSaveWorkflow({
   rollFormulaRaw,
   rollFormulaValue,
   pipelineMode = false,
-  pipelineContinuation = null
+  pipelineContinuation = null,
+  existingTemplateId = null
 } = {}) {
   if (!casterActor || !spellItem) return false;
 
@@ -397,7 +398,8 @@ export async function startSpellMassSaveWorkflow({
     item: spellItem,
     casterToken,
     dialogTitle: "Цели заклинания",
-    itemTypeLabel: "заклинания"
+    itemTypeLabel: "заклинания",
+    existingTemplateId
   });
 
   const targets = (Array.isArray(targetTokenIds) ? targetTokenIds : [])
