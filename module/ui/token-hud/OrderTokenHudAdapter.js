@@ -7,6 +7,7 @@
 import { getActorArmorDefenseBonus } from "../../combat/OrderArmorDefenseBuff.js";
 import { getSkillCooldownView } from "../../skills/OrderSkillCooldown.js";
 import { loadBaseActions, useBaseActionItem, openBaseActionSheet } from "./OrderTokenHudActions.js";
+import { armorPotentialOf } from "../../core/durability.js";
 
 const ORDER_RED = "#e3172f";
 const PORTRAIT_FLAG = "tokenHudPortrait";
@@ -32,7 +33,7 @@ function armorOf(a) {
     if (i?.type !== "Armor") continue;
     const s = i.system ?? {};
     if (!(s.isEquiped && s.isUsed)) continue;
-    const v = Number(s.Deffensepotential ?? 0) || 0;
+    const v = armorPotentialOf(i);
     if (v > best) best = v;
   }
   return best + (Number(a?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(a);

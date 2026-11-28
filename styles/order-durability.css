@@ -1,0 +1,215 @@
+/* =========================================================================
+   ОПБСАН · Прочность и ЭМП
+   Окно «Потерять прочность», отчёт в чате, значок «Прочность 5/5» на карточках
+   снаряжения и вкладка «Эффект меткого попадания». Токены (--ink-*, --red, --blood,
+   --f-display, --dur-*, --ease-*) берутся из styles/order-ui-x.css и order-item-x.css.
+   ========================================================================= */
+
+/* ---------- окно «Потерять прочность» ---------- */
+.app.window-app.osw .order-dur-lead { margin: 0 0 10px; font-size: 13px; line-height: 1.45; color: var(--paper-dim); text-wrap: pretty; }
+.app.window-app.osw .order-dur-lead strong { color: var(--white); }
+.app.window-app.osw .order-dur-list { display: grid; gap: 3px; max-height: 340px; overflow: auto; }
+.app.window-app.osw .order-dur-row {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px;
+  padding: 8px 10px; background: rgba(var(--line-rgb), 0.04);
+  transition: background-color var(--dur-s) ease;
+  animation: order-dur-in var(--dur-m) var(--ease-enter) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms);
+}
+.app.window-app.osw .order-dur-row::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px;
+  background: var(--accent); transform: scaleY(0); transform-origin: 50% 100%;
+  transition: transform var(--dur-s) var(--ease-out), background-color var(--dur-s) ease;
+}
+.app.window-app.osw .order-dur-row:hover { background: rgba(var(--line-rgb), 0.08); }
+.app.window-app.osw .order-dur-row:has(.order-dur-pick:checked) { background: rgba(var(--accent-rgb), 0.1); }
+.app.window-app.osw .order-dur-row:has(.order-dur-pick:checked)::before { transform: scaleY(1); }
+.app.window-app.osw .order-dur-row.is-breaking { background: rgba(var(--blood-rgb), 0.12); }
+.app.window-app.osw .order-dur-row.is-breaking::before { background: var(--blood); }
+.app.window-app.osw .order-dur-row.is-locked { opacity: 0.55; }
+
+.app.window-app.osw .order-dur-label { display: flex; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.app.window-app.osw .order-dur-row.is-locked .order-dur-label { cursor: default; }
+.app.window-app.osw .order-dur-img {
+  flex: none; width: 34px; height: 34px; object-fit: cover; border: 0; background: var(--ink-700);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.app.window-app.osw .order-dur-main { display: grid; gap: 3px; min-width: 0; }
+.app.window-app.osw .order-dur-name {
+  min-width: 0; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--white);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.app.window-app.osw .order-dur-type { font-size: 12px; line-height: 1.3; color: var(--mute); }
+.app.window-app.osw .order-dur-type em { font-style: normal; color: var(--paper-dim); }
+.app.window-app.osw .order-dur-warn { display: none; color: var(--blood); font-weight: 700; }
+.app.window-app.osw .order-dur-row.is-breaking .order-dur-warn { display: inline; }
+
+/* полоса: красная часть — то, что будет потеряно */
+.app.window-app.osw .order-dur-bar { position: relative; display: block; height: 4px; margin-top: 2px; background: rgba(var(--line-rgb), 0.1); overflow: hidden; }
+.app.window-app.osw .order-dur-bar > i { position: absolute; inset: 0; transform-origin: 0 50%; }
+.app.window-app.osw .order-dur-lose {
+  transform: scaleX(var(--w, 0));
+  background: repeating-linear-gradient(135deg, var(--blood) 0 4px, var(--blood-deep) 4px 8px);
+}
+.app.window-app.osw .order-dur-keep {
+  transform: scaleX(var(--k, 0));
+  background: var(--paper);
+  transition: transform var(--dur-m) var(--ease-out);
+}
+.app.window-app.osw .order-dur-row:has(.order-dur-pick:checked) .order-dur-keep { background: var(--accent); }
+
+.app.window-app.osw .order-dur-num {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  font: 700 15px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); white-space: nowrap;
+}
+.app.window-app.osw .order-dur-arrow { color: var(--mute); font-weight: 400; }
+.app.window-app.osw .order-dur-after { display: inline-block; min-width: 2ch; text-align: end; color: var(--white); }
+.app.window-app.osw .order-dur-max { color: var(--mute); }
+.app.window-app.osw .order-dur-row.is-breaking .order-dur-after { color: var(--blood); animation: order-dur-crack var(--dur-m) var(--ease-snap); }
+
+.app.window-app.osw .order-dur-amount-wrap { display: inline-flex; align-items: center; gap: 4px; }
+.app.window-app.osw .order-dur-minus { font: 700 15px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osw input[type="number"].order-dur-amount { width: 64px; max-width: 64px; text-align: center; }
+
+.app.window-app.osw .order-dur-hint { margin: 10px 0 0; font-size: 12px; line-height: 1.4; color: var(--mute); }
+
+@keyframes order-dur-in { from { opacity: 0; transform: translateX(-10px); } }
+@keyframes order-dur-crack {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.3) rotate(-4deg); }
+  65% { transform: scale(0.94) rotate(2deg); }
+  100% { transform: scale(1); }
+}
+
+@media (max-width: 520px) {
+  .app.window-app.osw .order-dur-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .app.window-app.osw .order-dur-amount-wrap { grid-column: 1 / -1; justify-self: end; }
+}
+
+/* ---------- отчёт в чате ---------- */
+.order-dur-report p { margin: 0 0 6px; }
+.order-dur-report-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.order-dur-report-list li {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding: 5px 8px; background: rgba(127, 127, 127, 0.08);
+}
+.order-dur-report-name { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+.order-dur-report-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.order-dur-report-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ff2d46; white-space: nowrap; }
+.order-dur-report-note { margin: 6px 0 0 !important; font-size: 12px; color: #ff8a98; }
+.chat-message.osc .order-dur-report-list li { background: rgba(var(--line-rgb), 0.05); }
+.chat-message.osc .order-dur-report-list li.is-broken { background: rgba(var(--blood-rgb), 0.14); }
+.chat-message.osc .order-dur-report-name { font: 600 12.5px/1.2 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--white); }
+.chat-message.osc .order-dur-report-val { font: 700 13px/1 var(--f-num); color: var(--paper-dim); }
+.chat-message.osc .order-dur-report-val b { color: var(--white); }
+.chat-message.osc .order-dur-report-tag { color: var(--blood); font-family: var(--f-display); }
+
+/* ---------- ЭМП в карточке атаки ---------- */
+.order-precise { margin: 6px 0; padding: 6px 8px; border-left: 3px solid #c99a2e; background: rgba(201, 154, 46, 0.1); }
+.order-precise.is-off { border-left-color: rgba(127, 127, 127, 0.5); background: rgba(127, 127, 127, 0.08); opacity: 0.85; }
+.order-precise-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; font-weight: 700; }
+.order-precise-th { font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0.8; font-weight: 400; }
+.order-precise p { margin: 3px 0 0; font-size: 12px; line-height: 1.4; }
+.order-precise-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chat-message.osc .order-precise { border-left-color: var(--gold); background: rgba(var(--gold-rgb), 0.08); }
+.chat-message.osc .order-precise.is-off { border-left-color: var(--line-3); background: rgba(var(--line-rgb), 0.04); }
+.chat-message.osc .order-precise-head { font: 600 12px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--gold); }
+.chat-message.osc .order-precise.is-off .order-precise-head { color: var(--paper-dim); }
+.chat-message.osc .order-precise-th { font: 700 12px/1 var(--f-num); letter-spacing: 0; text-transform: none; color: var(--paper-dim); }
+.chat-message.osc .order-precise p { color: var(--paper-dim); }
+
+/* ---------- значок «Прочность 5/5» на карточках снаряжения ---------- */
+.os-equipment-metric .os-dur-val { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.os-equipment-metric .os-dur-val small { font-size: 0.82em; opacity: 0.7; font-weight: 400; }
+.os-equipment-metric.is-broken strong { color: #ff2d46; }
+
+/* ---------- прочность в шапке листа: текущая / максимум ---------- */
+.app.window-app.osi .osi-stat input.osi-dur-max { width: 2.6ch; font-size: 18px; color: var(--paper-dim); }
+.app.window-app.osi .osi-stat .osi-dur-sep { font-size: 18px; color: var(--mute); }
+.app.window-app.osi .osi-stat.is-danger input.osi-dur-max { color: var(--paper-dim); }
+.os-dur-pair { display: flex; align-items: center; gap: 6px; }
+.os-dur-pair input { width: 6ch; min-width: 0; text-align: center; }
+
+/* ---------- вкладка «ЭМП» на листе оружия ---------- */
+.order-precise-cfg { display: grid; gap: 14px; }
+.order-precise-hero {
+  display: flex; align-items: center; gap: 16px;
+  padding: 12px 14px; border-left: 3px solid rgba(127, 127, 127, 0.5); background: rgba(127, 127, 127, 0.08);
+}
+.order-precise-cfg.is-on .order-precise-hero { border-left-color: #c99a2e; background: rgba(201, 154, 46, 0.1); }
+.order-precise-badge { flex: none; min-width: 3.4ch; font-size: 30px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; opacity: 0.6; }
+.order-precise-cfg.is-on .order-precise-badge { opacity: 1; }
+.order-precise-sum { min-width: 0; }
+.order-precise-title { font-weight: 700; line-height: 1.2; }
+.order-precise-desc { margin: 4px 0 0; font-size: 13px; line-height: 1.45; max-width: 64ch; text-wrap: pretty; }
+.order-precise-grid { gap: 0 22px; }
+.order-precise-grid > .os-form-row > label { display: block; }
+.order-precise-wide { grid-column: 1 / -1; }
+.order-precise-cfg textarea { width: 100%; min-height: 4.5em; resize: vertical; line-height: 1.45; }
+.order-precise-cfg .osi-help { margin: 0; }
+
+.app.window-app.osi .order-precise-hero { border-left-color: var(--line-3); background: rgba(var(--line-rgb), 0.04); }
+.app.window-app.osi .order-precise-cfg.is-on .order-precise-hero {
+  border-left-color: var(--gold);
+  background: linear-gradient(90deg, rgba(240, 195, 90, 0.13), rgba(240, 195, 90, 0.02) 70%);
+}
+.app.window-app.osi .order-precise-badge { font: 800 34px/1 var(--f-num); color: var(--mute); opacity: 1; }
+.app.window-app.osi .order-precise-cfg.is-on .order-precise-badge { color: var(--gold); animation: order-precise-stamp var(--dur-m, 280ms) var(--ease-snap, ease-out); }
+.app.window-app.osi .order-precise-title { font: 600 18px/1.15 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .order-precise-desc { color: var(--paper-dim); }
+.app.window-app.osi .order-precise-note { color: var(--gold); }
+@keyframes order-precise-stamp { 0% { transform: scale(1.35); opacity: 0; } 60% { transform: scale(0.96); opacity: 1; } 100% { transform: scale(1); } }
+
+/* ---------- доп. воздействия в карточке применения ---------- */
+.order-impact-summary { margin: 3px 0 0; }
+.order-impact-extras { margin: 8px 0 2px; padding: 6px 8px; border-left: 3px solid rgba(127, 127, 127, 0.55); background: rgba(127, 127, 127, 0.08); }
+.order-impact-extras-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin: 0; }
+.order-impact-extras-crit { font-size: 11px; opacity: 0.8; }
+.order-impact-extras-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.order-impact-extras-actions > button { flex: 1 1 auto; width: auto; }
+.order-impact-extras.is-compact { margin: 0; padding: 0; border: 0; background: none; }
+.order-impact-extra-apply.is-applied,
+.order-impact-extra-apply:disabled { opacity: 0.45; cursor: default; }
+.chat-message.osc .order-impact-extras { border-left-color: var(--accent); background: rgba(var(--accent-rgb), 0.07); }
+.chat-message.osc .order-impact-extras-head strong { font: 600 12px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--white); }
+.chat-message.osc .order-impact-extras-crit { font: 700 11px/1 var(--f-num); color: var(--gold); }
+.chat-message.osc .order-impact-summary { color: var(--paper-dim); }
+
+/* ---------- редактор доп. воздействий на листе навыка/заклинания ---------- */
+.order-extra-impacts { display: grid; gap: 6px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed rgba(127, 127, 127, 0.35); }
+.order-extra-impacts-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.order-extra-impacts-title { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
+.order-extra-impacts-note { font-size: 12px; opacity: 0.75; }
+.order-extra-impacts-list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.order-extra-impact-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.order-extra-impact-icon { flex: none; width: 1.25em; text-align: center; opacity: 0.8; }
+.order-extra-impacts .order-extra-impact-row select.order-extra-impact-field { flex: 1 1 auto; width: auto; min-width: 0; max-width: 240px; }
+.order-extra-impacts .order-extra-impact-row input.order-extra-impact-field[type="number"] { flex: none; width: 7ch; min-width: 7ch; text-align: center; font-variant-numeric: tabular-nums; }
+.order-extra-impact-remove { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; line-height: 1; }
+.order-extra-impact-add { justify-self: start; }
+.order-extra-impacts-help { margin: 0; font-size: 12px; line-height: 1.45; opacity: 0.8; max-width: 70ch; text-wrap: pretty; }
+
+.app.window-app.osi .order-extra-impacts { border-top-color: var(--line-3); }
+.app.window-app.osi .order-extra-impacts-title { font: 600 12px/1.2 var(--f-display); letter-spacing: 0.1em; color: var(--paper-dim); }
+.app.window-app.osi .order-extra-impacts.has-rows .order-extra-impacts-title { color: var(--white); }
+.app.window-app.osi .order-extra-impacts-note { color: var(--gold); opacity: 1; }
+.app.window-app.osi .order-extra-impact-icon { color: var(--accent); opacity: 1; }
+.app.window-app.osi .order-extra-impact-row[data-mode="durability"] .order-extra-impact-icon { color: var(--gold); }
+.app.window-app.osi .order-extra-impact-row[data-mode="heal"] .order-extra-impact-icon,
+.app.window-app.osi .order-extra-impact-row[data-mode="stress-relief"] .order-extra-impact-icon { color: var(--paper-dim); }
+.app.window-app.osi .order-extra-impact-row input[type="number"] { font: 700 14px/1 var(--f-num); }
+.app.window-app.osi .order-extra-impact-remove { display: inline-grid; place-items: center; background: transparent; border: 1px solid var(--line-3); color: var(--mute); }
+.app.window-app.osi .order-extra-impact-remove:hover { border-color: var(--blood); color: var(--blood); }
+.app.window-app.osi .order-extra-impact-remove .ic { width: 14px; height: 14px; }
+.app.window-app.osi .order-extra-impacts-help { color: var(--mute); opacity: 1; }
+
+/* ---------- без анимаций ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osw :is(.order-dur-row, .order-dur-row .order-dur-after) { animation: none !important; }
+  .app.window-app.osi .order-precise-badge { animation: none !important; }
+  .app.window-app.osw :is(.order-dur-keep, .order-dur-row::before) { transition: none; }
+}
+body.order-no-animations .app.window-app.osw :is(.order-dur-row, .order-dur-row .order-dur-after) { animation: none !important; }
+body.order-no-animations .app.window-app.osi .order-precise-badge { animation: none !important; }
+body.order-no-animations .app.window-app.osw :is(.order-dur-keep, .order-dur-row::before) { transition: none; }

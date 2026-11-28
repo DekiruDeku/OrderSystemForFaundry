@@ -20,6 +20,7 @@ import OrderItemSheet from "./OrderItemSheet.js";
 import OrderSfx from "../ui/OrderSfx.js";
 import { isLevelable as lvIsLevelable, isEvolutionLevel as lvIsEvolutionLevel, lvFlags } from "../leveling/rules.js";
 import * as Versions from "../leveling/versions.js";
+import { getDurability } from "../core/durability.js";
 
 export const ORDER_ITEM_X_TYPES = ["meleeweapon", "rangeweapon", "Armor", "Skill", "Spell"];
 
@@ -51,9 +52,10 @@ const LIST_SELECTORS = [
   ["atags", "[data-pane=\"tags\"] .ability-tag-pill"],
   ["roll", ".roll-formula-value"],
   ["impact", ".impact-formula-value"],
+  ["ximpact", ".order-extra-impact-row"],
   ["perk", ".perk-bonus-target"]
 ];
-const ROW_HOST = ".os-pill, .effect-row, .weapon-effect-row, .modification-row, .order-tag-pill, .ability-tag-pill, tr, .os-inline, .os-roll-formula-row";
+const ROW_HOST = ".os-pill, .effect-row, .weapon-effect-row, .modification-row, .order-tag-pill, .ability-tag-pill, tr, .os-inline, .os-roll-formula-row, .order-extra-impact-row";
 
 /* ------------------------------------------------------------------ SVG-спрайт */
 const ICON_PATHS = {
@@ -80,6 +82,7 @@ const ICON_PATHS = {
   /* окна и чат «Арсенал II»: защиты, урон, цель, тревога, навигация */
   dodge: '<path d="M4 19c7 0 6-13 13-13"/><path d="M14 3l3.5 3-3.5 3.5"/><path d="M4 7h4M4 11h2.5"/>',
   shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+  crack: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M12.5 6.5l-2.5 4.5 3 2-2.5 4.5"/>',
   shieldBolt: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M13 7.5l-3 4.5h4l-3 4.5"/>',
   strike: '<path d="M4 20L16.5 7.5"/><path d="M12 4h8v8"/><path d="M5 14l5 5"/>',
   wand: '<path d="M4 20l11-11"/><path d="M13 7l4 4"/><path d="M18 2.5v4M16 4.5h4M20.5 10v3M19 11.5h3"/>',
@@ -410,7 +413,10 @@ export default class OrderItemSheetX extends OrderItemSheet {
     let tabs;
     if (isWeapon) {
       tabs = [T("main", "Основное"), T("params", "Параметры", paramCount, unmet > 0), T("mods", "Моды", modsBadge, data.modificationHasOverflow),
-        T("effects", "Эффекты", effectsCount), T("tags", "Теги", tagCount)];
+        T("effects", "Эффекты", effectsCount)];
+      // ЭМП — эффект меткого попадания: только у оружия дальнего боя, в значке порог
+      if (type === "rangeweapon") tabs.push(T("precise", "ЭМП", data.preciseHit?.on ? `${data.preciseHit.threshold}+` : null));
+      tabs.push(T("tags", "Теги", tagCount));
     } else if (type === "Armor") {
       tabs = [T("main", "Основное"), T("params", "Параметры", paramCount, unmet > 0), T("mods", "Моды", modsBadge, data.modificationHasOverflow)];
     } else {
@@ -434,7 +440,8 @@ export default class OrderItemSheetX extends OrderItemSheet {
       tab: this._osiTab, tabs,
       hasDurability,
       // предмет в инвентаре бойца с прочностью 0 считается сломанным
-      isBroken: hasDurability && !!actor && num(sys.Durability) <= 0,
+      isBroken: hasDurability && !!actor && getDurability(sys).broken,
+      dur: hasDurability ? getDurability(sys) : null,
       ring, mag, reqCls, unmet,
       slots: { cells },
       hiddenCount,
@@ -920,6 +927,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
       edit: canEdit,
       kind: this._osiKind(),
       dur: num(s.Durability),
+      durMax: getDurability(s).max,
       mag: num(s.Magazine),
       prog: L.mag?.prog ?? 0,
       lvl: L.ring?.level ?? 0,
@@ -948,7 +956,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
       else if (a.dur <= 0 && b.dur > 0) {
         sfx("repairLow");
         this._osiFlash("is-mint");
-        this._osiAlert({ title: "В строю", sub: `Прочность <b>${b.dur}</b>`, kind: "is-mint", hold: 900 });
+        this._osiAlert({ title: "В строю", sub: `Прочность <b>${b.dur}</b>${b.durMax ? `/${b.durMax}` : ""}`, kind: "is-mint", hold: 900 });
         this._osiSlamStat("Durability");
       } else { sfx("segment", 0.6); this._osiSlamStat("Durability"); }
     }
@@ -1058,7 +1066,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
       this._osiFlash();
       app?.classList.add("is-breaking");
       this._osiLater(() => app?.classList.remove("is-breaking"), 700);
-      this._osiAlert({ title: "Сломано", sub: `Прочность <b>0</b> · ${esc(this.item.name)}`, hold: 1400 });
+      this._osiAlert({ title: "Сломано", sub: `Прочность <b>0</b>${getDurability(this.item.system).max ? `/${getDurability(this.item.system).max}` : ""} · ${esc(this.item.name)}`, hold: 1400 });
     });
     this._osiSlamStat("Durability");
   }

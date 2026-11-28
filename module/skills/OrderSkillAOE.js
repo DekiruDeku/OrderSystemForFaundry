@@ -5,7 +5,8 @@
  * Постоянные области снимаются по хукам боя.
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { castDefensiveSpellDefense, getDefensiveReactionSpells } from "../spells/OrderSpellDefenseReaction.js";
 import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "./OrderSkillDefenseReaction.js";
 import { pickTargetsDialog } from "../apps/OrderMultiTargetPicker.js";
@@ -16,6 +17,7 @@ import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
 import { placeTemplateInteractively, getTokensInPlacedTemplate, deleteTemplates, defaultRayWidth, findTemplates } from "../combat/OrderTemplateUtils.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -212,6 +214,7 @@ export async function startSkillAoEWorkflow({
     .filter((t) => !!t);
 
   const impact = getBaseImpactFromSystem(s);
+  const extraImpacts = getExtraImpacts(s);
   let baseDamage = impact.signed;
   const perkSkillDmg = Number(casterActor?.system?._perkBonuses?.SkillDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSkillDmg) baseDamage += perkSkillDmg;
@@ -281,6 +284,7 @@ export async function startSkillAoEWorkflow({
 
     baseDamage,
     damageMode: impact.mode,
+    extraImpacts,
     areaPersistent
   };
 
@@ -414,8 +418,8 @@ function renderSkillAoEContent(ctx) {
         damageDisabled: !!entry.damageApplied || !baseDamage,
         effectsDisabled: !!entry.effectsApplied,
         showCrit: showCritAction
-      })
-      : (requiresDefense ? renderSkillAoEDefenseButtons({ tokenId, disabled: defenseDisabled, canBlock: !!t.shieldInHand }) : "")}
+      }) + (entry.hit !== false ? renderExtraImpactsHtml(ctx?.extraImpacts, { targetTokenId: tokenId, targetActorId: t.actorId ?? "", attackerActorId: ctx?.casterActorId ?? "", nat20: !!ctx?.nat20, source: ctx.skillName ?? "", compact: true }) : "")
+      : (requiresDefense? renderSkillAoEDefenseButtons({ tokenId, disabled: defenseDisabled, canBlock: !!t.shieldInHand }) : "")}
         </div>
       </div>
     `;
@@ -435,6 +439,7 @@ function renderSkillAoEContent(ctx) {
         <p><strong>Шаблон:</strong> ${escapeHtml(ctx.shapeLabel || "—")} (${Number(ctx.areaSize ?? 0) || 0})</p>
         <p><strong>Результат броска воздействия:</strong> ${attackTotal}${nat20 ? ` <span style="color:#c00; font-weight:700;">[КРИТ]</span>` : ""}${nat1 ? critFailTagHtml() : ""}</p>
         ${baseDamage ? `<p><strong>Базовое значение:</strong> ${Math.abs(baseDamage)}</p>` : ""}
+        ${renderExtraImpactsSummary(ctx?.extraImpacts)}
         ${configuredEffectsHtml}
         ${formulaLine}
         <div class="inline-roll">${rollHTML}</div>
@@ -733,7 +738,7 @@ async function gmApplyAoETargetAction({ messageId, targetTokenId, mode }) {
         if (!it || it.type !== "Armor") return best;
         const sys = getSystem(it);
         if (!(sys?.isEquiped && sys?.isUsed)) return best;
-        const v = Number(sys?.Deffensepotential ?? 0) || 0;
+        const v = armorPotentialOf(it);
         return Math.max(best, v);
       }, 0) + getActorArmorDefenseBonus(actor));
 

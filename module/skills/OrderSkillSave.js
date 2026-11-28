@@ -4,7 +4,8 @@
  * (RESOLVE_SKILL_SAVE, APPLY_SKILL_SAVE_DAMAGE, APPLY_SKILL_SAVE_EFFECTS).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { buildCombatRollFlavor } from "../mechanics/OrderRollFlavor.js";
 import { evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
@@ -16,6 +17,7 @@ import {
   pickAllowedSaveAbility,
   resolveSaveAbilities
 } from "../mechanics/OrderSaveAbility.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 const FLAG_SCOPE = "Order";
 const FLAG_SAVE = "skillSave";
@@ -224,6 +226,7 @@ export async function startSkillSaveWorkflow({
   }
 
   const impact = getBaseImpactFromSystem(s);
+  const extraImpacts = getExtraImpacts(s);
   let baseDamage = impact.signed;
   const perkSkillDmg = Number(casterActor?.system?._perkBonuses?.SkillDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSkillDmg) baseDamage += perkSkillDmg;
@@ -246,6 +249,7 @@ export async function startSkillSaveWorkflow({
 
     baseDamage,
     damageMode: impact.mode,
+    extraImpacts,
     state: "awaitingSave",
     createdAt: Date.now()
   };
@@ -264,6 +268,7 @@ export async function startSkillSaveWorkflow({
       <p><strong>Сложность (DC):</strong> ${dc} <span style="opacity:.8;">(${escapeHtml(dcFormula)})</span></p>
 
       ${baseDamage ? `<p><strong>Базовое ${impactWord(impact.mode)}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
+      ${renderExtraImpactsSummary(extraImpacts)}
       ${effectsPreviewHtml}
 
       <hr/>
@@ -432,16 +437,17 @@ async function gmResolveSkillSave({ messageId, saveTotal, saveNat1 = false, save
   if (success) return;
 
   const baseDamage = Number(ctx.baseDamage ?? 0) || 0;
-  if (baseDamage) {
+  if (baseDamage || ctx.extraImpacts?.length) {
     await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor: ctx.casterActorId ? game.actors.get(ctx.casterActorId) : null }),
     content: `
       <div class="order-skill-save-apply-card">
         <p><strong>Применить результат навыка:</strong> ${ctx.skillName}</p>
         <p><strong>Цель:</strong> ${targetToken?.name ?? targetActor?.name ?? "—"}</p>
-        <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
-        <button class="order-skill-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
-        ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+        ${baseDamage ? `<p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>` : ""}
+        ${baseDamage ? `<button class="order-skill-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>` : ""}
+        ${!baseDamage || !impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+${renderExtraImpactsHtml(ctx.extraImpacts, { targetTokenId: ctx.targetTokenId ?? "", targetActorId: ctx.targetActorId ?? "", attackerActorId: ctx.casterActorId ?? "", nat20: !!ctx.nat20, source: ctx.skillName ?? "" })}
       </div>
     `,
     style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -531,7 +537,7 @@ async function gmApplySkillSaveDamage({ sourceMessageId, targetTokenId, baseDama
       if (!it || it.type !== "Armor") return best;
       const sys = getSystem(it);
       if (!(sys?.isEquiped && sys?.isUsed)) return best;
-      const v = Number(sys?.Deffensepotential ?? 0) || 0;
+      const v = armorPotentialOf(it);
       return Math.max(best, v);
     }, 0)
     : 0;

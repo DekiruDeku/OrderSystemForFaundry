@@ -58,6 +58,9 @@
     },
     {
       "src": "styles/order-academy.css"
+    },
+    {
+      "src": "styles/order-durability.css"
     }
   ],
   "packs": [

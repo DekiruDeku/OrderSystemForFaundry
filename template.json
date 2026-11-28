@@ -238,6 +238,7 @@
         "Damage": 0,
         "DamageFormula": "",
         "Durability": 0,
+        "DurabilityMax": 0,
         "Modificationslots": 0,
         "Modifications": [],
         "weaponType": "",
@@ -287,7 +288,20 @@
       "Magazine": 0,
       "MagazineSize": 0,
       "Effectivefiringrange": 0,
-      "Maximumfiringrange": 0
+      "Maximumfiringrange": 0,
+      "PreciseHit": {
+        "weaponType": "",
+        "effect": "none",
+        "grade": "base",
+        "threshold": 24,
+        "armorIgnore": 0,
+        "durability": 1,
+        "minBullets": 0,
+        "maxArmor": 0,
+        "cells": 2,
+        "name": "",
+        "text": ""
+      }
     },
     "Armor": {
       "templates": [
@@ -304,7 +318,9 @@
       "inventorySlots": 0,
       "quickAccessSlots": 0,
       "isEquiped": false,
-      "isUsed": false
+      "isUsed": false,
+      "Durability": 0,
+      "DurabilityMax": 0
     },
     "Consumables": {
       "templates": [
@@ -351,6 +367,7 @@
       "perkTrainingPoints": 0,
       "perkBonuses": [],
       "DamageFormula": "",
+      "ExtraImpacts": [],
       "RangeFormula": "",
       "RollFormulas": [],
       "EffectConditions": "",
@@ -387,6 +404,7 @@
       "SummonDeleteOnExpiry": true,
       "SummonDisposition": "same-as-caster",
       "DamageFormula": "",
+      "ExtraImpacts": [],
       "RangeFormula": "",
       "RollFormulas": [],
       "EffectConditions": "",

@@ -1,0 +1,39 @@
+{{!-- Дополнительные воздействия навыка/заклинания (system.ExtraImpacts).
+      Поля без name: форма их не отправляет, сохраняет OrderItemSheet._onExtraImpactChange. --}}
+<div class="order-extra-impacts{{#if extraImpacts.rows.length}} has-rows{{/if}}">
+  <div class="order-extra-impacts-head">
+    <span class="order-extra-impacts-title">Ещё при попадании</span>
+    {{#if extraImpacts.primaryDurability}}<span class="order-extra-impacts-note">основное воздействие тоже снимает прочность</span>{{/if}}
+  </div>
+  {{#if extraImpacts.rows.length}}
+    <ul class="order-extra-impacts-list">
+      {{#each extraImpacts.rows as |row|}}
+        <li class="order-extra-impact-row" data-index="{{row.index}}" data-mode="{{row.mode}}">
+          <i class="fas {{row.icon}} order-extra-impact-icon" aria-hidden="true"></i>
+          <select class="order-extra-impact-field" data-index="{{row.index}}" data-key="mode" aria-label="Тип воздействия" {{#unless @root.osCanEdit}}disabled{{/unless}}>
+            {{#each row.options as |o|}}<option value="{{o.value}}" {{#if o.selected}}selected{{/if}}>{{o.label}}</option>{{/each}}
+          </select>
+          <input type="number" class="order-extra-impact-field" data-index="{{row.index}}" data-key="amount" value="{{row.amount}}"
+            min="0" step="1" inputmode="numeric" aria-label="Величина воздействия" {{#unless @root.osCanEdit}}readonly{{/unless}} />
+          {{#if @root.osCanEdit}}
+            <button type="button" class="order-extra-impact-remove" data-index="{{row.index}}" title="Убрать воздействие" aria-label="Убрать воздействие">
+              {{#if ../x}}<svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-trash"/></svg>{{else}}<i class="fas fa-xmark" aria-hidden="true"></i>{{/if}}
+            </button>
+          {{/if}}
+        </li>
+      {{/each}}
+    </ul>
+  {{else}}
+    <div class="os-empty">Только основное воздействие</div>
+  {{/if}}
+  {{#if @root.osCanEdit}}
+    <button type="button" class="order-extra-impact-add os-small-btn is-add{{#if x}} osi-edit-reveal{{/if}}">
+      {{#if x}}<svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-plus"/></svg>{{else}}<i class="fas fa-plus" aria-hidden="true"></i>{{/if}}Воздействие
+    </button>
+  {{/if}}
+  <p class="order-extra-impacts-help">
+    Срабатывают вместе с основным при том же попадании. Величина — число. Урон учитывает броню цели;
+    крит удваивает урон, лечение и стресс. «Уменьшение прочности» открывает окно, где выбирают
+    предметы цели и сколько прочности снять.
+  </p>
+</div>

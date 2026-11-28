@@ -23,7 +23,7 @@
         </tr>
         <tr class="osi-stat{{#if osi.isBroken}} is-danger{{/if}}" data-stat="Durability" style="--i:1">
           <th><label class="field-label {{#if (shouldDisplayField data.displayFields 'Durability')}}selected{{/if}}" data-field="Durability">Прочность</label></th>
-          <td><div class="osi-stat-val"><input name="data.Durability" type="text" value="{{data.Durability}}" data-type="Number" /></div></td>
+          <td><div class="osi-stat-val"><input name="data.Durability" type="text" value="{{data.Durability}}" data-type="Number" aria-label="Текущая прочность" /><small class="osi-dur-sep" aria-hidden="true">/</small><input class="osi-dur-max" name="data.DurabilityMax" type="text" value="{{osi.dur.max}}" data-type="Number" aria-label="Максимальная прочность" title="Максимальная прочность" /></div></td>
         </tr>
         <tr class="osi-stat" data-stat="EffectThreshold" style="--i:2">
           <th><label class="field-label {{#if (shouldDisplayField data.displayFields 'EffectThreshold')}}selected{{/if}}" data-field="EffectThreshold" title="Срабатывает при превышении порога. Пусто = 0.">Порог эффекта</label></th>
@@ -256,6 +256,12 @@
         <p class="osi-help">Поля видны, потому что у оружия есть тег «Массовая атака».</p>
       </section>
       {{/if}}
+    </div>
+    <div class="osi-pane{{#if (eq osi.tab "precise")}} active{{/if}}" data-pane="precise" role="tabpanel">
+      <section class="osi-sec" style="--i:0">
+        <div class="osi-h3"><span>Эффект меткого попадания</span></div>
+        {{> "systems/Order/templates/partials/precise-hit.hbs"}}
+      </section>
     </div>
     <div class="osi-pane{{#if (eq osi.tab "tags")}} active{{/if}}" data-pane="tags" role="tabpanel">
       <section class="osi-sec" style="--i:0">

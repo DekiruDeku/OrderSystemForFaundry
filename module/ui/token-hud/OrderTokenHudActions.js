@@ -1,7 +1,7 @@
 import { evaluateRollFormula, evaluateDamageFormula } from "../../mechanics/OrderDamageFormula.js";
 import { buildSkillDeliveryPipeline } from "../../mechanics/OrderDeliveryPipeline.js";
 import { isNaturalOne, critFailTagHtml } from "../../core/dice.js";
-import { normalizeImpactMode, isHealLikeMode } from "../../core/impact.js";
+import { normalizeImpactMode, isHealLikeMode, normalizeExtraImpacts } from "../../core/impact.js";
 
 /**
  * OrderTokenHudActions.js — данные и бросок для вкладки «Базовые действия» HUD токена.
@@ -213,7 +213,7 @@ function _isNaturalTwenty(roll) {
 
 function _getActionImpactMeta({ actor, item } = {}) {
   if (!actor || !item) {
-    return { impactFormulaRaw: "", impactValue: null, baseDamage: 0, damageMode: "damage", hasDefendableImpact: false };
+    return { impactFormulaRaw: "", impactValue: null, baseDamage: 0, damageMode: "damage", hasDefendableImpact: false, extraImpacts: [] };
   }
 
   const s = item?.system ?? item?.data?.system ?? {};
@@ -234,11 +234,15 @@ function _getActionImpactMeta({ actor, item } = {}) {
   }
 
   const absImpact = Math.max(0, Number(impactValue ?? 0) || 0);
-  const baseDamage = isHealLikeMode(damageMode) ? -absImpact : absImpact;
+  // «Уменьшение прочности» не трогает здоровье: величина уходит в доп. воздействия (окно выбора предметов)
+  const isDurability = damageMode === "durability";
+  const baseDamage = isDurability ? 0 : (isHealLikeMode(damageMode) ? -absImpact : absImpact);
+  const extraImpacts = normalizeExtraImpacts(s?.ExtraImpacts);
+  if (isDurability && absImpact > 0) extraImpacts.unshift({ mode: "durability", amount: Math.round(absImpact), primary: true });
   // Урон и стресс цель защищает; лечение и снятие стресса — нет
   const hasDefendableImpact = !!impactFormulaRaw && !isHealLikeMode(damageMode) && absImpact > 0;
 
-  return { impactFormulaRaw, impactValue: absImpact, baseDamage, damageMode, hasDefendableImpact };
+  return { impactFormulaRaw, impactValue: absImpact, baseDamage, damageMode, hasDefendableImpact, extraImpacts };
 }
 
 function _detectActionDelivery(item) {
@@ -400,6 +404,7 @@ async function _createActionAttackMessage({ actor, item, roll, rollFormulaRaw = 
 
     baseDamage: impactMeta.baseDamage,
     damageMode: impactMeta.damageMode,
+    extraImpacts: impactMeta.extraImpacts,
     state: "awaitingDefense",
     hit: undefined,
     createdAt: Date.now()

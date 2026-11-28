@@ -12,6 +12,9 @@ import {
   localizeSaveAbilityList,
   resolveSaveAbilities
 } from "../mechanics/OrderSaveAbility.js";
+import { buildPreciseHitView, applyPreciseHitEdit } from "../combat/OrderPreciseHit.js";
+import { getDurability } from "../core/durability.js";
+import { buildExtraImpactsView, normalizeExtraImpacts, normalizeImpactMode } from "../core/impact.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const ItemSheet = foundry.appv1?.sheets?.ItemSheet ?? globalThis.ItemSheet;
@@ -824,6 +827,16 @@ export default class OrderItemSheet extends ItemSheet {
     console.log("Data in getData():", baseData);
     console.log("Data after adding config:", sheetData);
 
+    if (["Armor", "meleeweapon", "rangeweapon"].includes(this.item.type)) {
+      sheetData.durability = getDurability(this.item.system);
+    }
+    if (this.item.type === "rangeweapon") {
+      sheetData.preciseHit = buildPreciseHitView(sheetData?.data?.PreciseHit ?? this.item.system?.PreciseHit);
+    }
+    if (this.item.type === "Skill" || this.item.type === "Spell") {
+      sheetData.extraImpacts = buildExtraImpactsView(this.item.system);
+    }
+
     return sheetData;
   }
 
@@ -890,6 +903,10 @@ export default class OrderItemSheet extends ItemSheet {
       html.find('.impact-formula-add').click(this._onImpactFormulaAdd.bind(this));
       html.find('.impact-formula-remove').click(this._onImpactFormulaRemove.bind(this));
       html.find('.impact-formula-value').on('change', this._onImpactFormulaChange.bind(this));
+      // Дополнительные воздействия (урон + уменьшение прочности и т. п.)
+      html.find('.order-extra-impact-add').on('click', this._onExtraImpactAdd.bind(this));
+      html.find('.order-extra-impact-remove').on('click', this._onExtraImpactRemove.bind(this));
+      html.find('.order-extra-impact-field').on('change', this._onExtraImpactChange.bind(this));
       html.find('.save-ability-checkbox')
         .off('change.orderSaveAbility')
         .on('change.orderSaveAbility', this._onSaveAbilitiesChanged.bind(this, html));
@@ -1076,6 +1093,9 @@ export default class OrderItemSheet extends ItemSheet {
     }
     if (this.item.type === "rangeweapon") {
       html.find(".reload-rangeweapon").click(this._onReloadRangeWeapon.bind(this));
+      html.find(".order-precise-field")
+        .off("change.orderPrecise")
+        .on("change.orderPrecise", this._onPreciseHitChange.bind(this));
     }
 
 
@@ -3054,6 +3074,62 @@ export default class OrderItemSheet extends ItemSheet {
  * Rangeweapon: добавить пустую строку в system.OnHitEffects (как текстовое описание).
  * Также "нормализует" массив, если в нём вдруг лежали старые объекты.
  */
+  /** Вкладка «ЭМП»: правка одного поля пересобирает всю настройку system.PreciseHit */
+  /* ---------- Дополнительные воздействия (system.ExtraImpacts) ---------- */
+
+  _getExtraImpactsArray() {
+    return normalizeExtraImpacts(this.item.system?.ExtraImpacts, { keepEmpty: true });
+  }
+
+  async _saveExtraImpacts(arr) {
+    await this.item.update({ "system.ExtraImpacts": arr.map((e) => ({ mode: normalizeImpactMode(e.mode), amount: Math.max(0, Math.round(Number(e.amount) || 0)) })) });
+  }
+
+  async _onExtraImpactAdd(ev) {
+    ev.preventDefault();
+    if (!this.isEditable) return;
+    const arr = this._getExtraImpactsArray();
+    // Чаще всего вторым воздействием добавляют снятие прочности брони
+    arr.push({ mode: "durability", amount: 1 });
+    await this._saveExtraImpacts(arr);
+  }
+
+  async _onExtraImpactRemove(ev) {
+    ev.preventDefault();
+    if (!this.isEditable) return;
+    const idx = Number(ev.currentTarget.dataset.index);
+    const arr = this._getExtraImpactsArray();
+    if (!Number.isInteger(idx) || idx < 0 || idx >= arr.length) return;
+    arr.splice(idx, 1);
+    await this._saveExtraImpacts(arr);
+  }
+
+  async _onExtraImpactChange(ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!this.isEditable) return;
+    const el = ev.currentTarget;
+    const idx = Number(el.dataset.index);
+    const key = String(el.dataset.key || "");
+    const arr = this._getExtraImpactsArray();
+    if (!Number.isInteger(idx) || idx < 0 || idx >= arr.length) return;
+    if (key === "mode") arr[idx].mode = normalizeImpactMode(el.value);
+    else if (key === "amount") arr[idx].amount = Math.max(0, Math.round(Number(el.value) || 0));
+    else return;
+    await this._saveExtraImpacts(arr);
+  }
+
+  async _onPreciseHitChange(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!this.isEditable) return;
+    const el = event.currentTarget;
+    const key = String(el?.dataset?.preciseKey || "");
+    if (!key) return;
+    const next = applyPreciseHitEdit(this.item.system?.PreciseHit, key, el.value);
+    await this.item.update({ "system.PreciseHit": next });
+  }
+
   async _addAccurateHitEffectText() {
     if (this.item.type !== "rangeweapon") return;
 

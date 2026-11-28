@@ -188,7 +188,8 @@ export function findCoverNear(defenderToken) {
  * @param {"ranged"|"melee"|"area"} [args.attack]
  * @returns {null|{attack: string, options: Array<object>, checked: boolean}}
  */
-export function evaluateDefenseCover({ defender, attacker = null, attack = "ranged" } = {}) {
+/* ignoreUnreliable — ненадёжное укрытие не даёт бонуса (ЭМП «Прицельный выстрел»), ignoreReason — подпись почему */
+export function evaluateDefenseCover({ defender, attacker = null, attack = "ranged", ignoreUnreliable = false, ignoreReason = "" } = {}) {
   const near = findCoverNear(defender);
   if (!near.length) return null;
 
@@ -220,6 +221,10 @@ export function evaluateDefenseCover({ defender, attacker = null, attack = "rang
           reason = "Укрытие не между вами.";
         }
       }
+    }
+    if (applies && ignoreUnreliable && cover.type === "unreliable") {
+      applies = false;
+      reason = ignoreReason || "Прицельный выстрел: ненадёжное укрытие бонуса не даёт.";
     }
     return {
       regionId: regionDoc.id,

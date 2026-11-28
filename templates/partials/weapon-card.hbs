@@ -16,10 +16,10 @@
           </div>
         {{/if}}
         {{#if (shouldDisplayField system.displayFields "Durability")}}
-          <div class="os-equipment-metric">
+          <div class="os-equipment-metric{{#if (orderDurBroken system)}} is-broken{{/if}}">
             <i class="fas fa-shield-alt fa-shield-halved"></i>
             <span>Прочность</span>
-            <strong>{{system.Durability}}</strong>
+            <strong class="os-dur-val">{{orderDur system}}</strong>
           </div>
         {{/if}}
         {{#if (shouldDisplayField system.displayFields "EffectThreshold")}}

@@ -12,6 +12,7 @@ import { applyComputedDamageToItem } from "../mechanics/OrderDamageFormula.js";
 import { getActorArmorDefenseBonus } from "./OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -2796,7 +2797,7 @@ function getArmorValueFromItems(actor) {
   let best = 0;
   for (const a of equipped) {
     const sys = getItemSystem(a);
-    const val = Number(sys?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);

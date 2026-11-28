@@ -28,7 +28,7 @@
 export const SOCKET_CHANNEL = "system.Order";
 
 /** Шины, которые используют модули механик. Ключ шины = ключ флага в старом чат-транспорте. */
-export const ORDER_BUSES = Object.freeze(["meleeBus", "rangedBus", "spellBus", "skillBus", "consumableBus", "levelingBus"]);
+export const ORDER_BUSES = Object.freeze(["meleeBus", "rangedBus", "spellBus", "skillBus", "consumableBus", "levelingBus", "itemBus"]);
 
 /** Сколько ждать подтверждения от GM, прежде чем уйти на запасной чат-транспорт. */
 const ACK_TIMEOUT_MS = 4000;

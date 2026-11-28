@@ -192,11 +192,12 @@
               <th class="field-label {{#if (lookup data.displayFields 'Damage')}}selected{{/if}}" data-field="Damage">Воздействие</th>
               <td>
                 <div style="display:flex; gap:8px; align-items:center;">
-                  <select name="data.DamageMode" data-type="String" style="max-width:140px;">
+                  <select name="data.DamageMode" data-type="String" style="max-width:190px;">
                     <option value="damage" {{isSelected data.DamageMode "damage"}}>Урон</option>
                     <option value="heal" {{isSelected data.DamageMode "heal"}}>Лечение</option>
                     <option value="stress" {{isSelected data.DamageMode "stress"}}>Стресс</option>
                     <option value="stress-relief" {{isSelected data.DamageMode "stress-relief"}}>Снятие стресса</option>
+                    <option value="durability" {{isSelected data.DamageMode "durability"}}>Уменьшение прочности</option>
                   </select>
                   <input type="text" inputmode="numeric" name="data.Damage" value="{{data.Damage}}" data-dtype="Number" min="0"
               readonly />
@@ -210,12 +211,14 @@
                           <option value="heal" {{isSelected @root.data.DamageMode "heal"}}>Лечение</option>
                           <option value="stress" {{isSelected @root.data.DamageMode "stress"}}>Стресс</option>
                           <option value="stress-relief" {{isSelected @root.data.DamageMode "stress-relief"}}>Снятие стресса</option>
+                          <option value="durability" {{isSelected @root.data.DamageMode "durability"}}>Уменьшение прочности</option>
                         </select>
                         <input type="text" value="{{entry.value}}" readonly />
                       </div>
                     {{/each}}
                   </div>
                 {{/if}}
+                {{> "systems/Order/templates/partials/extra-impacts.hbs" x=true}}
               </td>
             </tr>
             {{/unless}}

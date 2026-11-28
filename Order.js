@@ -30,6 +30,8 @@ import { OrderItem } from "./module/documents/OrderItem.js";
 import { registerTokenDebuffHud } from "./module/ui/token-hud/tokenDebuffHud.js";
 import { registerOrderMeleeHandlers, registerOrderMeleeBus } from "./module/combat/OrderMelee.js";
 import { registerOrderRangedHandlers, registerOrderRangedBus } from "./module/combat/OrderRange.js";
+import { registerOrderDurability, registerOrderDurabilityBus } from "./module/items/OrderDurability.js";
+import { registerOrderExtraImpacts, registerOrderExtraImpactsBus } from "./module/mechanics/OrderExtraImpacts.js";
 import { registerSpiritTrialHooks } from "./module/mechanics/SpiritTrial.js";
 import { runOrderSpellMigration } from "./module/migrations/OrderSpellMigration.js";
 import { registerOrderSpellCombatHandlers, registerOrderSpellCombatBus } from "./module/spells/OrderSpellCombat.js";
@@ -86,6 +88,8 @@ async function preloadHandlebarsTemplates() {
     "systems/Order/templates/partials/skills.hbs",
     "systems/Order/templates/partials/equipment.hbs",
     "systems/Order/templates/partials/weapon-card.hbs",
+    "systems/Order/templates/partials/precise-hit.hbs",
+    "systems/Order/templates/partials/extra-impacts.hbs",
     "systems/Order/templates/partials/skill-card.hbs",
     "systems/Order/templates/partials/armor-card.hbs",
     "systems/Order/templates/partials/spell-card.hbs",
@@ -599,6 +603,8 @@ Hooks.once("init", function () {
   // Registered once at init to avoid duplicating listeners per sheet.
   registerOrderMeleeHandlers();
   registerOrderRangedHandlers();
+  registerOrderDurability();
+  registerOrderExtraImpacts();
   registerOrderHiddenRollHooks();
   registerTokenDebuffHud();
   // Drag items to hotbar macros + a unified macro runner.
@@ -1070,6 +1076,8 @@ Hooks.once("ready", async () => {
   runOrderSpellMigration();
   registerOrderMeleeBus();
   registerOrderRangedBus();
+  registerOrderDurabilityBus();
+  registerOrderExtraImpactsBus();
   registerOrderConsumableBus();
   registerOrderSpellSaveBus();
   registerOrderSpellAoEBus();

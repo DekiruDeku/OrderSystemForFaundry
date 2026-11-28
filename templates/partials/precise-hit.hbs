@@ -1,0 +1,84 @@
+{{!-- ЭМП — эффект меткого попадания (оружие дальнего боя). Данные: preciseHit из OrderItemSheet.getData.
+     Поля без name: форма их не отправляет, правку ловит OrderItemSheet._onPreciseHitChange. --}}
+<div class="order-precise-cfg{{#if preciseHit.on}} is-on{{/if}}" data-effect="{{preciseHit.effect}}">
+  <div class="order-precise-hero">
+    <span class="order-precise-badge" aria-hidden="true">{{#if preciseHit.on}}{{preciseHit.threshold}}+{{else}}—{{/if}}</span>
+    <div class="order-precise-sum">
+      <div class="order-precise-title">{{#if preciseHit.on}}{{preciseHit.title}}{{else}}ЭМП не выбран{{/if}}</div>
+      <p class="order-precise-desc">{{#if preciseHit.on}}{{preciseHit.description}}{{else}}Выберите тип оружия: его стандартный ЭМП подставится сам. Редкое оружие может взять другой эффект.{{/if}}</p>
+    </div>
+  </div>
+
+  <div class="os-form-grid order-precise-grid">
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-type">Тип оружия</label>
+      <select id="precise-{{@root.item.id}}-type" class="order-precise-field" data-precise-key="weaponType" {{#unless @root.editable}}disabled{{/unless}}>
+        {{#each preciseHit.weaponTypes as |w|}}<option value="{{w.key}}" {{#if w.selected}}selected{{/if}}>{{w.label}}</option>{{/each}}
+      </select>
+    </div>
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-effect">Эффект</label>
+      <select id="precise-{{@root.item.id}}-effect" class="order-precise-field" data-precise-key="effect" {{#unless @root.editable}}disabled{{/unless}}>
+        {{#each preciseHit.effects as |e|}}<option value="{{e.key}}" {{#if e.selected}}selected{{/if}}>{{e.label}}</option>{{/each}}
+      </select>
+    </div>
+    {{#if preciseHit.hasGrades}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-grade">Ступень</label>
+      <select id="precise-{{@root.item.id}}-grade" class="order-precise-field" data-precise-key="grade" {{#unless @root.editable}}disabled{{/unless}}>
+        {{#each preciseHit.grades as |g|}}<option value="{{g.key}}" {{#if g.selected}}selected{{/if}}>{{g.label}}</option>{{/each}}
+      </select>
+    </div>
+    {{/if}}
+    {{#if preciseHit.on}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-th">Порог атаки</label>
+      <input id="precise-{{@root.item.id}}-th" type="number" class="order-precise-field" data-precise-key="threshold" min="1" max="99" step="1" value="{{preciseHit.threshold}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.armorIgnore}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-ign">Игнорирует брони</label>
+      <input id="precise-{{@root.item.id}}-ign" type="number" class="order-precise-field" data-precise-key="armorIgnore" min="0" step="1" value="{{preciseHit.armorIgnore}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.durability}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-dur">Снимает прочности</label>
+      <input id="precise-{{@root.item.id}}-dur" type="number" class="order-precise-field" data-precise-key="durability" min="0" step="1" value="{{preciseHit.durability}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.minBullets}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-bul">Пуль в атаке, от</label>
+      <input id="precise-{{@root.item.id}}-bul" type="number" class="order-precise-field" data-precise-key="minBullets" min="0" step="1" value="{{preciseHit.minBullets}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.maxArmor}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-max">Не действует на броню от</label>
+      <input id="precise-{{@root.item.id}}-max" type="number" class="order-precise-field" data-precise-key="maxArmor" min="0" step="1" value="{{preciseHit.maxArmor}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.cells}}
+    <div class="os-form-row">
+      <label for="precise-{{@root.item.id}}-cells">Отталкивает, клеток</label>
+      <input id="precise-{{@root.item.id}}-cells" type="number" class="order-precise-field" data-precise-key="cells" min="0" max="20" step="1" value="{{preciseHit.cells}}" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    {{/if}}
+    {{#if preciseHit.show.custom}}
+    <div class="os-form-row os-form-row--wide order-precise-wide">
+      <label for="precise-{{@root.item.id}}-name">Название</label>
+      <input id="precise-{{@root.item.id}}-name" type="text" class="order-precise-field" data-precise-key="name" maxlength="80" value="{{preciseHit.name}}" placeholder="Например, «Зажигательный выстрел»" {{#unless @root.editable}}disabled{{/unless}} />
+    </div>
+    <div class="os-form-row os-form-row--wide order-precise-wide">
+      <label for="precise-{{@root.item.id}}-text">Что происходит</label>
+      <textarea id="precise-{{@root.item.id}}-text" class="order-precise-field" data-precise-key="text" rows="3" maxlength="600" {{#unless @root.editable}}disabled{{/unless}}>{{preciseHit.text}}</textarea>
+    </div>
+    {{/if}}
+  </div>
+
+  {{#if preciseHit.nonStandard}}<p class="osi-help order-precise-note">Нестандартный ЭМП. Обычно у типа «{{preciseHit.weaponTypeLabel}}» — {{preciseHit.standardName}}.</p>{{/if}}
+  {{#if preciseHit.auto}}<p class="osi-help">Автоматика: {{preciseHit.auto}}</p>{{/if}}
+  <p class="osi-help">ЭМП срабатывает при попадании, если итог атаки со всеми бонусами не ниже порога. Крит и ЭМП срабатывают вместе.</p>
+</div>

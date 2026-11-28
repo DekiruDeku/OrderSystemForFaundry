@@ -5,7 +5,8 @@
  * Чистая 1 на защите — крит. провал, защита не срабатывает (core/dice.js).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { rollDefensiveSkillDefense } from "./OrderSkillDefenseReaction.js";
 import { castDefensiveSpellDefense } from "../spells/OrderSpellDefenseReaction.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
@@ -17,6 +18,7 @@ import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "../c
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 const FLAG_SCOPE = "Order";
 const FLAG_ATTACK = "skillAttack";
@@ -51,7 +53,7 @@ function getArmorValueFromItems(actor) {
 
   let best = 0;
   for (const a of equipped) {
-    const val = Number(getSystem(a)?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);
@@ -201,6 +203,7 @@ export async function startSkillAttackWorkflow({
   });
 
   const impact = getBaseImpactFromSystem(s);
+  const extraImpacts = getExtraImpacts(s);
   let baseDamage = impact.signed;
   const perkSkillDmg = Number(attackerActor?.system?._perkBonuses?.SkillDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSkillDmg) baseDamage += perkSkillDmg;
@@ -268,6 +271,7 @@ export async function startSkillAttackWorkflow({
         <p class="order-roll-flavor">${cardFlavor}</p>  
         <div class="inline-roll">${rollHTML}</div>
         ${baseDamage ? `<p><strong>Базовое ${impactWord(impact.mode)}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
+        ${renderExtraImpactsSummary(extraImpacts)}
         ${effectsPreviewHtml}
       </div>
 
@@ -297,6 +301,7 @@ export async function startSkillAttackWorkflow({
 
     baseDamage,
     damageMode: impact.mode,
+    extraImpacts,
     state: isHeal ? "resolved" : "awaitingDefense",
     hit: isHeal ? true : undefined,
     createdAt: Date.now()
@@ -619,7 +624,7 @@ async function createSkillApplyMessage({ messageId, ctx, attackerActor, attacker
   }
 
   const baseDamage = Number(ctx.baseDamage ?? 0) || 0;
-  if (!baseDamage) return;
+  if (!baseDamage && !ctx.extraImpacts?.length) return;
 
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor: attackerActor, token: attackerToken }),
@@ -627,10 +632,11 @@ async function createSkillApplyMessage({ messageId, ctx, attackerActor, attacker
       <div class="order-skill-apply-card">
         <p><strong>Применить результат навыка:</strong> ${ctx.skillName}</p>
         <p><strong>Цель:</strong> ${defenderToken?.name ?? defenderActor?.name ?? "—"}</p>
-        <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
+        ${baseDamage ? `<p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>` : ""}
         ${ctx.nat20 ? `<p style="color:#c00;"><strong>КРИТ:</strong> урон/лечение ×2.</p>` : ""}
-        <button class="order-skill-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
-        ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-apply" data-mode="pierce">Урон сквозь броню</button>`}
+        ${baseDamage ? `<button class="order-skill-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>` : ""}
+        ${!baseDamage || !impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-apply" data-mode="pierce">Урон сквозь броню</button>`}
+${renderExtraImpactsHtml(ctx.extraImpacts, { targetTokenId: ctx.defenderTokenId ?? "", targetActorId: ctx.defenderActorId ?? "", attackerActorId: ctx.attackerActorId ?? "", nat20: !!ctx.nat20, source: ctx.skillName ?? "" })}
       </div>
     `,
     style: CONST.CHAT_MESSAGE_STYLES.OTHER,

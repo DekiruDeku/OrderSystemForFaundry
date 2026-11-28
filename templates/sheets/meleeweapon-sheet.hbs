@@ -44,7 +44,7 @@
 
           <div class="os-field">
               <label class="field-label {{#if (shouldDisplayField data.displayFields 'Durability')}}selected{{/if}}" data-field="Durability">Прочность</label>
-            <input name="data.Durability" type="text" value="{{data.Durability}}" data-type="Number" />
+            <div class="os-dur-pair"><input name="data.Durability" type="text" value="{{data.Durability}}" data-type="Number" aria-label="Текущая прочность" /><span aria-hidden="true">/</span><input name="data.DurabilityMax" type="text" value="{{durability.max}}" data-type="Number" aria-label="Максимальная прочность" title="Максимальная прочность" /></div>
           </div>
         </div>
       </section>

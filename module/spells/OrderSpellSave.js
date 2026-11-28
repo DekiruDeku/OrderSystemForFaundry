@@ -4,7 +4,8 @@
  * spellBus (RESOLVE_SPELL_SAVE, APPLY_SPELL_SAVE_DAMAGE, APPLY_SPELL_SAVE_EFFECTS).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "./OrderSpellEffects.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
 import { evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
@@ -17,6 +18,7 @@ import {
 } from "../mechanics/OrderSaveAbility.js";
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalTwenty, isNaturalOne, critFailTagHtml } from "../core/dice.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 
 const FLAG_SCOPE = "Order";
@@ -149,7 +151,7 @@ export async function startSpellSaveWorkflow({
     nat1,
     isConsumableWorkflow,
 
-    ...(() => { const impact = getBaseImpactFromSystem(s); const perkSpellDmg = Number(casterActor?.system?._perkBonuses?.SpellDamage ?? 0) || 0; const signed = (impact.mode === "damage" ? (impact.signed + perkSpellDmg) : impact.signed); return { baseDamage: signed, damageMode: impact.mode }; })(),
+    ...(() => { const impact = getBaseImpactFromSystem(s); const perkSpellDmg = Number(casterActor?.system?._perkBonuses?.SpellDamage ?? 0) || 0; const signed = (impact.mode === "damage" ? (impact.signed + perkSpellDmg) : impact.signed); return { baseDamage: signed, damageMode: impact.mode, extraImpacts: getExtraImpacts(s) }; })(),
     state: "awaitingSave",
     createdAt: Date.now()
   };
@@ -174,6 +176,7 @@ export async function startSpellSaveWorkflow({
       <div class="inline-roll">${rollHTML}</div>
 
       ${ctx.baseDamage ? `<p><strong>Базовое ${impactWord(ctx.damageMode)}:</strong> ${Math.abs(ctx.baseDamage)}</p>` : ""}
+      ${renderExtraImpactsSummary(ctx.extraImpacts)}
       ${effectsPreviewHtml}
 
       <hr/>
@@ -369,7 +372,7 @@ async function gmResolveSpellSave({ messageId, saveTotal, saveNat1 = false, save
   const baseDamage = Number(ctx.baseDamage ?? 0) || 0;
   const nat20 = !!ctx.nat20;
 
-  if (baseDamage) {
+  if (baseDamage || ctx.extraImpacts?.length) {
     const critNote = nat20 ? `<p style="color:#c00;"><strong>КРИТ:</strong> урон/лечение ×2.</p>` : "";
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: casterActor, token: casterToken }),
@@ -377,10 +380,11 @@ async function gmResolveSpellSave({ messageId, saveTotal, saveNat1 = false, save
         <div class="order-spell-save-apply-card">
           <p><strong>Применить урон/лечение:</strong> ${ctx.spellName}</p>
           <p><strong>Цель:</strong> ${targetToken?.name ?? targetActor.name}</p>
-          <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
+          ${baseDamage ? `<p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>` : ""}
           ${critNote}
-          <button class="order-spell-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
-          ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-spell-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+          ${baseDamage ? `<button class="order-spell-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>` : ""}
+          ${!baseDamage || !impactHasPierce(ctx.damageMode) ? "" : `<button class="order-spell-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+${renderExtraImpactsHtml(ctx.extraImpacts, { targetTokenId: ctx.targetTokenId ?? "", targetActorId: ctx.targetActorId ?? "", attackerActorId: ctx.casterActorId ?? "", nat20: !!ctx.nat20, source: ctx.spellName ?? "" })}
         </div>
       `,
       style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -625,7 +629,7 @@ function getArmorValueFromItems(actor) {
   let best = 0;
   for (const a of equipped) {
     const sys = getItemSystem(a);
-    const val = Number(sys?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);

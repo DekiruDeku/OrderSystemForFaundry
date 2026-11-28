@@ -14,6 +14,9 @@ import { getActorArmorDefenseBonus } from "./OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, critFailAoECell, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
 import { preparePayment } from "../core/action-economy.js";
+import { armorPotentialOf } from "../core/durability.js";
+import { normalizePreciseHit, resolvePreciseHit } from "./OrderPreciseHit.js";
+import { renderDurabilityButton } from "../items/OrderDurability.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -45,6 +48,14 @@ export function registerOrderRangedHandlers() {
   $(document)
     .off("click.order-ranged-stealth")
     .on("click.order-ranged-stealth", ".order-ranged-stealth", onRangedStealthClick);
+
+  // ЭМП: отталкивание цели и мгновенный повторный выстрел
+  $(document)
+    .off("click.order-ranged-precise-knockback")
+    .on("click.order-ranged-precise-knockback", ".order-ranged-precise-knockback", onPreciseKnockbackClick);
+  $(document)
+    .off("click.order-ranged-precise-instant")
+    .on("click.order-ranged-precise-instant", ".order-ranged-precise-instant", onPreciseInstantClick);
 
   console.log("OrderRanged | Handlers registered");
 }
@@ -318,6 +329,9 @@ async function createRangedAttackMessage({
   const defenderActor = defenderToken?.actor ?? game.actors.get(defenderToken?.actor?.id ?? null);
   const shieldAvailable = defenderActor ? actorHasEquippedWeaponTag(defenderActor, "shield") : false;
 
+  // ЭМП: порог и условия считаем сразу, при попадании карточка урона покажет кнопки эффекта
+  const precise = buildPreciseCtx(weapon, { attackTotal, bullets: bulletsCount, defenderActor, autoFail });
+
 
   const staminaBlockBtn = shieldAvailable
     ? `<button class="order-ranged-defense" data-defense="block-stamina">Блок (Stamina)</button>`
@@ -361,7 +375,8 @@ async function createRangedAttackMessage({
         <p class="order-roll-flavor">${cardFlavor}</p>
         <div class="inline-roll">${rollHTML}</div>
       </div>
-  
+      ${renderPreciseBlock(precise, { phase: "attack" })}
+
       ${stealthSection}
 
       
@@ -417,6 +432,7 @@ async function createRangedAttackMessage({
     baseDamage: weaponDamage,
     damageMode: "damage",
     damagePotential,
+    precise,
 
     autoFail,
     state: autoFail ? "resolved" : "awaitingDefense",
@@ -516,7 +532,7 @@ function renderRangedAoETargetActionButtons({
       ${mk("half", "Половина (наносит половину урона цели с учетом брони)", disDamage)}
       ${mk("effects", "Эффекты (накладывает эффекты на цель)", disEffects)}
       ${mk("pierce", "Урон сквозь броню (наносит полный урон сквозь броню)", disDamage)}
-      ${showCrit ? mk("crit", "Крит урон (наносит удвоенный урон)", disCrit, true) : ""}
+      ${showCrit ? mk("crit", "Крит (броня цели игнорируется, урон не удваивается)", disCrit, true) : ""}
     </div>
   `;
 }
@@ -617,7 +633,7 @@ function renderRangedAoEContent(ctx) {
         damageDisabled: !!entry.damageApplied || !(Number(entry.baseDamage ?? baseDamage) || 0),
         effectsDisabled: !!entry.effectsApplied,
         showCrit: showCritAction
-      })
+      }) + renderPreciseAoETargetButtons(ctx, tokenId, entry)
       : "";
 
     const dmgState = entry.damageApplied
@@ -657,6 +673,7 @@ function renderRangedAoEContent(ctx) {
         <p class="order-roll-flavor">${cardFlavor}</p>
         <div class="inline-roll">${rollHTML}</div>
       </div>
+      ${renderPreciseAoEBlock(ctx)}
 
       ${stealthSection}
 
@@ -784,6 +801,8 @@ export async function createRangedAoEAttackMessage({
   }
 
   const firstTarget = targets[0] ?? null;
+  // ЭМП в атаке по области: броню для «Разбивающего» проверяем по каждой цели при отрисовке
+  const precise = buildPreciseCtx(weapon, { attackTotal, bullets: bulletsCount, defenderActor: null, autoFail });
 
   const ctx = {
     isAoE: true,
@@ -811,6 +830,7 @@ export async function createRangedAoEAttackMessage({
     autoFireBonus: Number(autoFireBonus) || 0,
     baseDamage: weaponDamage,
     damagePotential,
+    precise,
 
     autoFail,
     state: autoFail ? "resolved" : "awaitingDefense",
@@ -849,7 +869,7 @@ export async function createRangedAoEAttackMessage({
 /**
  * Entry point: открыть диалог и создать атаку дальнего боя.
  */
-export async function startRangedAttack({ attackerActor, weapon } = {}) {
+export async function startRangedAttack({ attackerActor, weapon, instant = false } = {}) {
   if (!attackerActor || !weapon) return;
 
   if (weapon.type !== "rangeweapon") {
@@ -879,7 +899,10 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
   const hasLargeCaliber = weaponHasTag(weapon, "крупный калибр");
   const bulletPenaltyPerExtra = hasLargeCaliber ? 3 : 1;
   const autoFireTagBonus = getWeaponAutoFireBonus(weapon);
-  const pay = preparePayment(attackerActor, { kind: "ranged", weapon, item: weapon });
+  // Мгновенный выстрел (ЭМП револьвера) — мгновенное действие: пулы действий не тратит
+  const pay = instant
+    ? { active: false, html: "", ticket: () => ({ plan: null, commit: async () => null }) }
+    : preparePayment(attackerActor, { kind: "ranged", weapon, item: weapon });
 
   const options = characteristics
     .map(char => `<option value="${char}">${getWeaponAttackEntryLabel(char)}</option>`)
@@ -1076,10 +1099,11 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
       });
     }
     await payTicket.commit();
+    if (instant) await markInstantShotUsed(attackerActor);
   };
 
   const dlg = new Dialog({
-    title: `Дальняя атака: ${weapon.name}`,
+    title: instant ? `Мгновенный выстрел: ${weapon.name}` : `Дальняя атака: ${weapon.name}`,
     content,
     buttons: {
       normal: {
@@ -1469,7 +1493,14 @@ async function onRangedDefenseClick(event) {
 
   const defenseSetup = await promptDefenseRollSetup({
     title: `Защитный бросок: ${label}`,
-    cover: { defender: defenderToken, attacker: canvas.tokens.get(ctx.attackerTokenId), attack: "ranged" }
+    cover: {
+      defender: defenderToken,
+      attacker: canvas.tokens.get(ctx.attackerTokenId),
+      attack: "ranged",
+      // ЭМП «Прицельный выстрел»: ненадёжное укрытие не даёт бонуса к защите
+      ignoreUnreliable: !!(ctx.precise?.triggered && ctx.precise.effect === "aimed"),
+      ignoreReason: ctx.precise?.triggered && ctx.precise.effect === "aimed" ? `${ctx.precise.name}: ненадёжное укрытие бонуса не даёт.` : ""
+    }
   });
   if (!defenseSetup) return;
 
@@ -1515,6 +1546,7 @@ async function handleGMRequest(payload) {
 
     if (type === "RESOLVE_RANGED_DEFENSE") return await gmResolveRangedDefense(payload);
     if (type === "APPLY_RANGED_DAMAGE") return await gmApplyRangedDamage(payload);
+    if (type === "PRECISE_KNOCKBACK") return await gmPreciseKnockback(payload);
   } catch (e) {
     console.error("OrderRanged | handleGMRequest error", e, payload);
   }
@@ -1676,9 +1708,24 @@ async function gmResolveRangedDefense(payload) {
     // Как в melee: кнопки нанесения урона отдельным новым сообщением после результата попадания/промаха
     if (hit) {
       const isCrit = !!ctx.isCrit;
+      const isConsumableAttack = String(ctx?.sourceItemType ?? "").trim().toLowerCase() === "consumables";
       const critNote = isCrit
-        ? `<p style="color:#b00;"><strong>КРИТ:</strong> броня игнорируется.</p>`
+        ? (isConsumableAttack
+          ? `<p style="color:#b00;"><strong>КРИТ:</strong> урон удваивается.</p>`
+          : `<p style="color:#b00;"><strong>КРИТ:</strong> броня цели игнорируется, урон не удваивается.</p>`)
         : "";
+      // ЭМП пересчитываем с бронёй цели на момент попадания
+      const precise = preciseForTarget(ctx, defenderActor);
+      const preciseHtml = renderPreciseBlock(precise, {
+        phase: "damage",
+        body: precise?.triggered ? preciseDamageNote(precise) : "",
+        actions: renderPreciseHitActions(precise, {
+          ctx,
+          defenderTokenId: ctx.defenderTokenId,
+          defenderActorId: ctx.defenderActorId ?? defenderActor?.id ?? "",
+          sourceMessageId: messageId
+        })
+      });
 
       // --- Эффекты "по попаданию" ---
       // 1) Логика тегов (спец-правила)
@@ -1712,6 +1759,7 @@ async function gmResolveRangedDefense(payload) {
         ${critNote}
         <button class="order-ranged-apply-damage" data-mode="armor">Урон с учётом брони</button>
         <button class="order-ranged-apply-damage" data-mode="pierce">Урон сквозь броню</button>
+        ${preciseHtml}
       </div>
     `,
         style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -1735,6 +1783,249 @@ async function gmResolveRangedDefense(payload) {
   } catch (e) {
     console.error("OrderRanged | gmResolveRangedDefense error", e, payload);
   }
+}
+
+/* =========================================================================
+   ЭМП — эффект меткого попадания (module/combat/OrderPreciseHit.js)
+   ========================================================================= */
+
+/** ЭМП для карточки атаки: настройка оружия и расчёт по итогу броска. null — у оружия ЭМП нет. */
+function buildPreciseCtx(weapon, { attackTotal = 0, bullets = 1, defenderActor = null, autoFail = false } = {}) {
+  if (String(weapon?.type ?? "") !== "rangeweapon") return null;
+  const cfg = normalizePreciseHit(getItemSystem(weapon)?.PreciseHit);
+  if (cfg.effect === "none") return null;
+  const targetArmor = defenderActor ? getArmorValueFromItems(defenderActor) : null;
+  const res = resolvePreciseHit(cfg, { attackTotal, bullets, targetArmor });
+  if (autoFail && res.triggered) Object.assign(res, { triggered: false, armorIgnore: 0, reason: "атака провалена автоматически" });
+  return { cfg, ...res };
+}
+
+/** ЭМП для конкретной цели: «Разбивающий» зависит от её брони на момент попадания */
+function preciseForTarget(ctx, defenderActor) {
+  const p = ctx?.precise;
+  if (!p?.cfg) return null;
+  if (ctx.autoFail) return { ...p, triggered: false, armorIgnore: 0 };
+  const targetArmor = defenderActor ? getArmorValueFromItems(defenderActor) : null;
+  return { cfg: p.cfg, ...resolvePreciseHit(p.cfg, { attackTotal: Number(ctx.attackTotal) || 0, bullets: Number(ctx.bullets) || 1, targetArmor }) };
+}
+
+/** Сколько брони снимает ЭМП при уроне этой цели: только «Выстрел в брешь» и только при попадании */
+function preciseArmorIgnoreFor(ctx, defenderTokenId) {
+  const p = ctx?.precise;
+  if (!p?.triggered || p.effect !== "breach") return 0;
+  if (ctx.isAoE) {
+    if (ctx.perTarget?.[defenderTokenId]?.hit !== true) return 0;
+  } else if (ctx.hit === false) return 0;
+  return Math.max(0, Number(p.armorIgnore) || 0);
+}
+
+function renderPreciseBlock(p, { phase = "attack", body = "", actions = "" } = {}) {
+  if (!p?.on) return "";
+  const status = p.triggered
+    ? (phase === "attack" ? "Сработает при попадании." : "Сработал.")
+    : `Не сработал: ${escapeHtml(p.reason || "условия не выполнены")}.`;
+  return `
+    <div class="order-precise${p.triggered ? "" : " is-off"}">
+      <div class="order-precise-head"><span>ЭМП · ${escapeHtml(p.name)}</span><span class="order-precise-th">${Number(p.threshold) || 0}+</span></div>
+      <p>${escapeHtml(p.text)}</p>
+      <p><em>${status}</em></p>
+      ${body}
+      ${actions ? `<div class="order-precise-actions">${actions}</div>` : ""}
+    </div>`;
+}
+
+/** Пояснение в карточке урона: что уже сделано и что делать руками */
+function preciseDamageNote(p) {
+  switch (p?.effect) {
+    case "breach": return `<p>Игнор ${Number(p.armorIgnore) || 0} брони уже учтён в кнопке «Урон с учётом брони».</p>`;
+    case "spoil": return "<p>Вместо урона: снимите прочность предмета, в котором стоит модуль, и не наносите урон.</p>";
+    case "aimed": return "<p>При защите ненадёжное укрытие не учитывалось.</p>";
+    case "instant": return "<p>Повторный выстрел не тратит действия. Отметка «использован в этом раунде» ставится после броска.</p>";
+    default: return "";
+  }
+}
+
+function knockbackButton({ ctx, tokenId, cells, sourceMessageId, icon = false }) {
+  const label = `Оттолкнуть на ${cells} кл.`;
+  const attrs = `data-src="${escapeHtml(sourceMessageId)}" data-attacker-token-id="${escapeHtml(ctx.attackerTokenId ?? "")}" data-token-id="${escapeHtml(tokenId)}" data-cells="${Number(cells) || 0}"`;
+  return icon
+    ? `<button type="button" class="order-ranged-precise-knockback order-aoe-btn" ${attrs} title="${label}" aria-label="${label}"><i class="fas fa-arrows-left-right" aria-hidden="true"></i></button>`
+    : `<button type="button" class="order-ranged-precise-knockback" ${attrs}><i class="fas fa-arrows-left-right" aria-hidden="true"></i> ${label}</button>`;
+}
+
+function instantShotButton(sourceMessageId) {
+  return `<button type="button" class="order-ranged-precise-instant" data-src="${escapeHtml(sourceMessageId)}"><i class="fas fa-bolt" aria-hidden="true"></i> Мгновенный выстрел</button>`;
+}
+
+/** Кнопки ЭМП в карточке урона одной цели */
+function renderPreciseHitActions(p, { ctx, defenderTokenId, defenderActorId, sourceMessageId }) {
+  if (!p?.triggered) return "";
+  const common = { targetTokenId: defenderTokenId, targetActorId: defenderActorId, attackerActorId: ctx.attackerActorId ?? "", source: p.name };
+  switch (p.effect) {
+    case "shatter":
+      return renderDurabilityButton({ ...common, amount: p.durability, preselect: ["Armor"], label: `Прочность брони −${p.durability}` });
+    case "spoil":
+      return renderDurabilityButton({ ...common, amount: p.durability, preselect: [], label: `Прочность модуля −${p.durability}` });
+    case "knockback":
+      return knockbackButton({ ctx, tokenId: defenderTokenId, cells: p.cells, sourceMessageId });
+    case "instant":
+      return instantShotButton(sourceMessageId);
+    default:
+      return "";
+  }
+}
+
+/** Значки ЭМП в строке цели атаки по области (после защиты, только при попадании) */
+function renderPreciseAoETargetButtons(ctx, tokenId, entry) {
+  const base = ctx?.precise;
+  if (!base?.triggered || entry?.hit !== true) return "";
+  if (!["shatter", "spoil", "knockback"].includes(base.effect)) return "";
+  const actor = canvas?.tokens?.get?.(tokenId)?.actor ?? null;
+  const p = base.effect === "shatter" ? (preciseForTarget(ctx, actor) ?? base) : base;
+  if (!p.triggered) return "";
+  const actorId = ctx.targets?.find((t) => String(t.tokenId) === String(tokenId))?.actorId ?? actor?.id ?? "";
+  const common = { targetTokenId: tokenId, targetActorId: actorId, attackerActorId: ctx.attackerActorId ?? "", source: p.name, icon: true };
+  // значки стилизуются только внутри .order-aoe-actions
+  const wrap = (html) => `<div class="order-aoe-actions order-precise-aoe" role="group" aria-label="${escapeHtml(p.name)}">${html}</div>`;
+  if (p.effect === "shatter") return wrap(renderDurabilityButton({ ...common, amount: p.durability, preselect: ["Armor"], label: `${p.name}: прочность брони −${p.durability}` }));
+  if (p.effect === "spoil") return wrap(renderDurabilityButton({ ...common, amount: p.durability, preselect: [], label: `${p.name}: прочность модуля −${p.durability}` }));
+  return wrap(knockbackButton({ ctx, tokenId, cells: p.cells, sourceMessageId: ctx.messageId ?? "", icon: true }));
+}
+
+/** Блок ЭМП в карточке атаки по области */
+function renderPreciseAoEBlock(ctx) {
+  const p = ctx?.precise;
+  if (!p?.on) return "";
+  const per = ctx.perTarget && typeof ctx.perTarget === "object" ? Object.values(ctx.perTarget) : [];
+  const anyHit = per.some((e) => e?.hit === true);
+  const actions = p.triggered && p.effect === "instant" && anyHit ? instantShotButton(ctx.messageId ?? "") : "";
+  let body = "";
+  if (p.triggered && p.effect === "breach") body = "<p>Игнор брони учитывается в кнопках урона по каждой цели, в которую попали.</p>";
+  if (p.triggered && ["shatter", "spoil", "knockback"].includes(p.effect)) body = "<p>Кнопка эффекта появится в строке цели после попадания.</p>";
+  return renderPreciseBlock(p, { phase: anyHit ? "damage" : "attack", body, actions });
+}
+
+/* ---------- Отталкивающий выстрел ---------- */
+
+async function onPreciseKnockbackClick(event) {
+  event.preventDefault();
+  const btn = event.currentTarget;
+  const attackerTokenId = String(btn.dataset.attackerTokenId || "");
+  const defenderTokenId = String(btn.dataset.tokenId || "");
+  const cells = Math.max(0, Number(btn.dataset.cells ?? 0) || 0);
+  const attackerActor = canvas.tokens.get(attackerTokenId)?.actor;
+  if (!(game.user.isGM || attackerActor?.isOwner)) {
+    return ui.notifications.warn("Оттолкнуть цель может GM или владелец атакующего.");
+  }
+  if (!defenderTokenId || !cells) return;
+  await emitToGM({ type: "PRECISE_KNOCKBACK", attackerTokenId, defenderTokenId, cells, sourceMessageId: String(btn.dataset.src || "") });
+}
+
+/** Упрётся ли токен в стену на отрезке (центр → центр). Без API столкновений считаем, что путь свободен. */
+function knockbackBlocked(token, from, to) {
+  try {
+    if (typeof token?.checkCollision === "function") return !!token.checkCollision(to, { origin: from, type: "move", mode: "any" });
+  } catch (e) { /* другой формат API: пробуем запасной путь */ }
+  try {
+    const backend = CONFIG.Canvas?.polygonBackends?.move;
+    if (backend?.testCollision) return !!backend.testCollision(from, to, { type: "move", mode: "any" });
+  } catch (e) { /* нет запасного пути */ }
+  return false;
+}
+
+/** GM: оттолкнуть цель от стрелка на N клеток, останавливаясь у стены и края сцены */
+async function gmPreciseKnockback({ attackerTokenId, defenderTokenId, cells }) {
+  const att = canvas.tokens.get(attackerTokenId);
+  const def = canvas.tokens.get(defenderTokenId);
+  if (!att || !def) return ui.notifications?.warn?.("Стрелок или цель не найдены на текущей сцене.");
+  const n = Math.min(20, Math.max(0, Math.trunc(Number(cells) || 0)));
+  if (!n) return;
+
+  const gs = canvas.grid.size;
+  const dx = def.center.x - att.center.x;
+  const dy = def.center.y - att.center.y;
+  const len = Math.hypot(dx, dy);
+  if (!len) return;
+
+  // На квадратной сетке толкаем по одному из 8 направлений, иначе — по прямой от стрелка
+  const gridless = canvas.grid.isGridless ?? (canvas.grid.type === CONST.GRID_TYPES.GRIDLESS);
+  const square = canvas.grid.isSquare ?? (canvas.grid.type === CONST.GRID_TYPES.SQUARE);
+  let step;
+  if (square && !gridless) {
+    const oct = Math.round(Math.atan2(dy, dx) / (Math.PI / 4));
+    step = { x: Math.round(Math.cos(oct * Math.PI / 4)) * gs, y: Math.round(Math.sin(oct * Math.PI / 4)) * gs };
+  } else {
+    step = { x: (dx / len) * gs, y: (dy / len) * gs };
+  }
+
+  const doc = def.document;
+  const off = { x: def.center.x - doc.x, y: def.center.y - doc.y };
+  const dims = canvas.dimensions;
+  const w = (Number(doc.width) || 1) * gs;
+  const h = (Number(doc.height) || 1) * gs;
+  let dest = { x: doc.x, y: doc.y };
+  let moved = 0;
+  for (let i = 1; i <= n; i++) {
+    let cand = { x: doc.x + step.x * i, y: doc.y + step.y * i };
+    if (!square && !gridless && typeof canvas.grid.getCenterPoint === "function") {
+      const c = canvas.grid.getCenterPoint({ x: cand.x + off.x, y: cand.y + off.y });
+      cand = { x: c.x - off.x, y: c.y - off.y };
+    }
+    const out = cand.x < dims.sceneX || cand.y < dims.sceneY || cand.x + w > dims.sceneX + dims.sceneWidth || cand.y + h > dims.sceneY + dims.sceneHeight;
+    if (out) break;
+    const from = { x: dest.x + off.x, y: dest.y + off.y };
+    const to = { x: cand.x + off.x, y: cand.y + off.y };
+    if (knockbackBlocked(def, from, to)) break;
+    dest = cand;
+    moved = i;
+  }
+
+  const name = def.name ?? def.actor?.name ?? "Цель";
+  if (!moved) {
+    await ChatMessage.create({
+      speaker: ChatMessage.getSpeaker({ token: att.document }),
+      content: `<p><strong>${escapeHtml(name)}</strong> не сдвигается: сразу за целью стена или край сцены.</p>`,
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+    });
+    return;
+  }
+  await doc.update({ x: Math.round(dest.x), y: Math.round(dest.y) }, { orderKnockback: true });
+  await ChatMessage.create({
+    speaker: ChatMessage.getSpeaker({ token: att.document }),
+    content: `<p><strong>${escapeHtml(name)}</strong> отброшен на ${moved} кл.${moved < n ? ` из ${n}: дальше препятствие` : ""}. Наказания не провоцирует.</p>`,
+    style: CONST.CHAT_MESSAGE_STYLES.OTHER
+  });
+}
+
+/* ---------- Мгновенный выстрел ---------- */
+
+const INSTANT_FLAG = "preciseInstantRound";
+const currentRoundKey = () => (game.combat?.started ? `${game.combat.id}:${game.combat.round}` : "");
+
+async function markInstantShotUsed(actor) {
+  const key = currentRoundKey();
+  if (!key || !actor?.isOwner) return;
+  try { await actor.setFlag(FLAG_SCOPE, INSTANT_FLAG, key); } catch (e) { console.warn("OrderRanged | instant shot flag", e); }
+}
+
+async function onPreciseInstantClick(event) {
+  event.preventDefault();
+  const btn = event.currentTarget;
+  const srcId = String(btn.dataset.src || "");
+  const ctx = game.messages.get(srcId)?.getFlag(FLAG_SCOPE, FLAG_KEY);
+  if (!ctx) return ui.notifications.error("Не найден контекст исходной атаки.");
+  const attackerToken = canvas.tokens.get(ctx.attackerTokenId);
+  const attackerActor = attackerToken?.actor ?? game.actors.get(ctx.attackerActorId);
+  if (!attackerActor) return ui.notifications.warn("Стрелок не найден.");
+  if (!(game.user.isGM || attackerActor.isOwner)) return ui.notifications.warn("Стрелять может GM или владелец стрелка.");
+
+  const key = currentRoundKey();
+  if (key && attackerActor.getFlag(FLAG_SCOPE, INSTANT_FLAG) === key) {
+    return ui.notifications.warn("Мгновенный выстрел уже был в этом раунде.");
+  }
+  const weapon = (ctx.weaponUuid ? await fromUuid(ctx.weaponUuid).catch(() => null) : null) ?? attackerActor.items.get(ctx.weaponId);
+  if (!weapon) return ui.notifications.warn("Оружие для повторного выстрела не найдено.");
+  await startRangedAttack({ attackerActor, weapon, instant: true });
 }
 
 function getKeptD20Result(roll, rollMode) {
@@ -1763,7 +2054,7 @@ function getArmorValueFromItems(actor) {
   let best = 0;
   for (const a of equipped) {
     const sys = getItemSystem(a);
-    const val = Number(sys?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);
@@ -2119,23 +2410,27 @@ async function gmApplyRangedDamage({ defenderTokenId, baseDamage, bullets, mode,
     const dmg = Math.max(0, Number(baseDamage) || 0);
     const shots = Math.max(1, Number(bullets) || 1);
 
-    // Крит в ranged НЕ меняет урон (только игнор брони и подпись)
+    // Крит огнестрельного оружия (рулбук, с. 139): урон НЕ удваивается, броня цели игнорируется.
+    // Броня при этом у цели есть: двойной урон «по цели без брони» крит не включает.
+    // Расходники (гранаты) сохраняют прежнее правило: крит удваивает урон.
     const applyCrit = !!isCrit || isCritMode;
+    const critDoubles = applyCrit && isConsumableWorkflow;
+    const critIgnoresArmor = applyCrit && !isConsumableWorkflow;
     const mult = Number(damageMultiplier ?? 1);
     const safeMult = Number.isFinite(mult) && mult > 0 ? mult : 1;
 
     // урон за пулю с учётом скрытности (×1.5 при успехе)
     // Требование: урон всегда целый, округление ВВЕРХ
-    const perShotBase = Math.ceil(dmg * safeMult * (applyCrit ? 2 : 1));
-
-
-
+    const perShotBase = Math.ceil(dmg * safeMult * (critDoubles ? 2 : 1));
 
     const armor = getArmorValueFromItems(actor);
     const attackWeapon = await getAttackWeaponFromCtx(ctx);
-    const armorIgnore = getWeaponArmorIgnoreValue(attackWeapon);
-    const effectiveArmor = Math.max(0, armor - armorIgnore);
-    const ignoredArmor = Math.min(armor, armorIgnore);
+    const tagIgnore = getWeaponArmorIgnoreValue(attackWeapon);
+    // ЭМП «Выстрел в брешь»: сработал при попадании — броня цели меньше на N (складывается с тегами)
+    const preciseIgnore = preciseArmorIgnoreFor(ctx, defenderTokenId);
+    const armorIgnore = tagIgnore + preciseIgnore;
+    const effectiveArmor = critIgnoresArmor ? 0 : Math.max(0, armor - armorIgnore);
+    const ignoredArmor = armor - effectiveArmor;
 
     // Отличие ranged:
     // - armor mode: считаем по каждой пуле отдельно: max(0, perShotBase - effectiveArmor) * shots
@@ -2171,12 +2466,15 @@ async function gmApplyRangedDamage({ defenderTokenId, baseDamage, bullets, mode,
       jitter: 0.5
     });
 
+    const preciseName = preciseIgnore > 0 ? String(ctx?.precise?.name ?? "ЭМП") : "";
     const armorInfo = (normalizedMode !== "pierce")
-      ? (ignoredArmor > 0
-        ? ` (броня ${armor} - игнор ${ignoredArmor} = ${effectiveArmor})`
-        : ` (броня ${armor})`)
+      ? (critIgnoresArmor
+        ? ` (броня ${armor} игнорируется: крит)`
+        : ignoredArmor > 0
+          ? ` (броня ${armor} − игнор ${ignoredArmor}${preciseName ? `, из них ${Math.min(preciseIgnore, ignoredArmor)} — ${escapeHtml(preciseName)}` : ""} = ${effectiveArmor})`
+          : ` (броня ${armor})`)
       : "";
-    const critInfo = applyCrit ? ` <strong>(КРИТ x2)</strong>` : "";
+    const critInfo = critDoubles ? ` <strong>(КРИТ ×2)</strong>` : (applyCrit ? ` <strong>(КРИТ)</strong>` : "");
     const halfInfo = normalizedMode === "half" ? ` <strong>(половина)</strong>` : "";
 
     if (!isAoE && shouldPostHpChatLog(actor)) {

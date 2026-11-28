@@ -4,7 +4,8 @@
  * (RESOLVE_SPELL_MASS_SAVE_TARGET, APPLY_SPELL_MASS_SAVE_TARGET_ACTION).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { collectItemAoETargetIds } from "../combat/OrderItemAoE.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "./OrderSpellEffects.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
@@ -18,6 +19,7 @@ import {
 } from "../mechanics/OrderSaveAbility.js";
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalTwenty, isNaturalOne, critFailTagHtml, critFailAoECell } from "../core/dice.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 const FLAG_SCOPE = "Order";
 const FLAG_MASS_SAVE = "spellMassSave";
@@ -97,7 +99,7 @@ function getArmorValueFromItems(actor) {
   let best = 0;
   for (const a of equipped) {
     const sys = a.system ?? a.data?.system ?? {};
-    const val = Number(sys?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);
@@ -256,7 +258,7 @@ function renderContent(ctx) {
         damageDisabled: !!entry.damageApplied || !baseDamage,
         effectsDisabled: !!entry.effectsApplied,
         showCrit: showCritAction
-      })
+      }) + (entry.success === false ? renderExtraImpactsHtml(ctx?.extraImpacts, { targetTokenId: tokenId, targetActorId: t.actorId ?? "", attackerActorId: ctx?.casterActorId ?? "", nat20: !!ctx?.nat20, source: ctx?.spellName ?? "", compact: true }) : "")
       : `<div class="order-aoe-actions">
               <button
                 class="order-spell-mass-save-roll order-aoe-btn"
@@ -284,6 +286,7 @@ function renderContent(ctx) {
         <p><strong>Сложность (DC):</strong> ${dc} <span style="opacity:.8;">(${escapeHtml(dcFormula)})</span></p>
         <p><strong>${castResultLabel}:</strong> ${castTotal}${nat20 ? ` <span style="color:#c00;font-weight:700;">[КРИТ]</span>` : ""}${nat1 ? critFailTagHtml() : ""}</p>
         ${baseDamage ? `<p><strong>Базовое значение:</strong> ${Math.abs(baseDamage)}${nat20 ? ` <span class="order-aoe-x2">x2</span>` : ""}</p>` : ""}
+        ${renderExtraImpactsSummary(ctx?.extraImpacts)}
         ${configuredEffectsHtml}
         <p><strong>Статус проверок:</strong> ${unresolved ? `ожидаются (${unresolved})` : "завершены"}; непрошли: ${failedCount}</p>
         <p class="order-roll-flavor">${cardFlavor}</p>
@@ -434,6 +437,7 @@ export async function startSpellMassSaveWorkflow({
   });
 
   const impact = getBaseImpactFromSystem(s);
+  const extraImpacts = getExtraImpacts(s);
   let baseDamage = impact.signed;
   const perkSpellDmg = Number(casterActor?.system?._perkBonuses?.SpellDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSpellDmg) baseDamage += perkSpellDmg;
@@ -477,6 +481,7 @@ export async function startSpellMassSaveWorkflow({
     cardFlavor,
     baseDamage,
     damageMode: impact.mode,
+    extraImpacts,
     targetTokenIds: targetsCtx.map((t) => t.tokenId),
     targets: targetsCtx,
     perTarget,

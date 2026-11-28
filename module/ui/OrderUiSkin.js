@@ -35,6 +35,7 @@ const BUTTON_SKIN = {
   save: { icon: "check" },
   ok: { icon: "check" },
   apply: { icon: "check" },
+  lose: { icon: "crack" },
   show: { icon: "eye" },
   add: { icon: "plus" },
   no: { icon: "x" },

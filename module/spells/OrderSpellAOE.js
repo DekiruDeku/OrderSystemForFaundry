@@ -4,7 +4,8 @@
  * (RESOLVE_SPELL_AOE_DEFENSE, APPLY_SPELL_AOE_TARGET_ACTION).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
-import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact, getExtraImpacts } from "../core/impact.js";
+import { renderExtraImpactsHtml, renderExtraImpactsSummary } from "../mechanics/OrderExtraImpacts.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "./OrderSpellEffects.js";
 import { castDefensiveSpellDefense, getDefensiveReactionSpells } from "./OrderSpellDefenseReaction.js";
 import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "../skills/OrderSkillDefenseReaction.js";
@@ -17,6 +18,7 @@ import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
 import { placeTemplateInteractively, getTokensInPlacedTemplate, defaultRayWidth } from "../combat/OrderTemplateUtils.js";
+import { armorPotentialOf } from "../core/durability.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -105,6 +107,7 @@ export async function startSpellAoEWorkflow({
     .filter((t) => !!t);
 
   const impact = getBaseImpactFromSystem(s);
+  const extraImpacts = getExtraImpacts(s);
   let baseDamage = impact.signed;
   const perkSpellDmg = Number(casterActor?.system?._perkBonuses?.SpellDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSpellDmg) baseDamage += perkSpellDmg;
@@ -189,6 +192,7 @@ export async function startSpellAoEWorkflow({
 
     baseDamage,
     damageMode: impact.mode,
+    extraImpacts,
     areaPersistent
   };
 
@@ -323,8 +327,8 @@ function renderSpellAoEContent(ctx) {
         damageDisabled: !!entry.damageApplied || !baseDamage,
         effectsDisabled: !!entry.effectsApplied,
         showCrit: showCritAction
-      })
-      : (requiresDefense ? renderSpellAoEDefenseButtons({ tokenId, disabled: defenseDisabled, canBlock: !!t.shieldInHand }) : "")}
+      }) + (entry.hit !== false ? renderExtraImpactsHtml(ctx?.extraImpacts, { targetTokenId: tokenId, targetActorId: t.actorId ?? "", attackerActorId: ctx?.casterActorId ?? "", nat20: !!ctx?.nat20, source: ctx.spellName ?? "", compact: true }) : "")
+      : (requiresDefense? renderSpellAoEDefenseButtons({ tokenId, disabled: defenseDisabled, canBlock: !!t.shieldInHand }) : "")}
         </div>
       </div>
     `;
@@ -344,6 +348,7 @@ function renderSpellAoEContent(ctx) {
         <p><strong>Шаблон:</strong> ${escapeHtml(ctx.shapeLabel || "—")} (${Number(ctx.areaSize ?? 0) || 0})</p>
         <p><strong>Результат каста:</strong> ${attackTotal}${nat20 ? ` <span style="color:#c00; font-weight:700;">[КРИТ]</span>` : ""}${nat1 ? critFailTagHtml() : ""}</p>
         ${baseDamage ? `<p><strong>Базовое значение:</strong> ${Math.abs(baseDamage)}${nat20 ? ` <span class="order-aoe-x2">x2</span>` : ""}</p>` : ""}
+        ${renderExtraImpactsSummary(ctx?.extraImpacts)}
         ${configuredEffectsHtml}
         <p class="order-roll-flavor">${cardFlavor}</p>
         <div class="inline-roll">${rollHTML}</div>
@@ -964,7 +969,7 @@ function getArmorValueFromItems(actor) {
   let best = 0;
   for (const a of equipped) {
     const sys = getItemSystem(a);
-    const val = Number(sys?.Deffensepotential ?? 0) || 0;
+    const val = armorPotentialOf(a);
     if (val > best) best = val;
   }
   return best + (Number(actor?.system?._perkBonuses?.Armor ?? 0) || 0) + getActorArmorDefenseBonus(actor);
