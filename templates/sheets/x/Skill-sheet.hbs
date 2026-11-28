@@ -15,6 +15,25 @@
         <span class="osi-typeplate"><svg class="sig" viewBox="0 0 200 200" aria-hidden="true"><use href="#osi-sig-{{osi.sigil}}"/></svg>{{osi.plate}}</span>
         {{#if osi.sub}}<span class="osi-typeplate-sub">{{osi.sub}}</span>{{/if}}
       </div>
+      {{#if osi.versions}}{{#with osi.versions as |v|}}
+      <div class="osi-vers{{#if v.many}} is-many{{/if}}" role="group" aria-label="Версии способности">
+        <span class="osi-vers-label">Версии{{#if v.many}} <b>{{v.count}}</b>{{/if}}</span>
+        {{#if v.many}}<div class="osi-vers-list">{{#each v.members as |m|}}<button type="button" class="osi-ver{{#if m.current}} is-cur{{/if}}" data-ver="{{m.ref}}" aria-pressed="{{#if m.current}}true{{else}}false{{/if}}" title="{{m.name}}" data-hint="ver">{{#unless m.primary}}<svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-branch"/></svg>{{/unless}}<span>{{m.label}}</span></button>{{/each}}</div>{{/if}}
+        {{#if v.canManage}}<div class="osi-vers-tools">
+          {{#if v.many}}<input type="text" class="osi-ver-name" data-ver-act="label" value="{{v.label}}" maxlength="40" placeholder="Подпись версии" aria-label="Подпись этой версии" data-hint="verlabel">{{/if}}
+          <button type="button" class="osi-ver-act" data-ver-act="add" data-hint="veradd"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-plus"/></svg>Версия</button>
+          {{#if v.canDetach}}<button type="button" class="osi-ver-act" data-ver-act="detach" data-hint="verdetach"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-unlink"/></svg>Отделить</button>{{/if}}
+          {{#if v.many}}<button type="button" class="osi-ver-act" data-ver-act="export" data-hint="verexport"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-archive"/></svg>В компендиум</button>{{/if}}
+        </div>{{/if}}
+      </div>
+      {{#if v.edit}}<div class="osi-ver-edit" role="status">
+        <p><b>Изменено:</b> {{#each v.edit.lines as |l|}}{{#unless @first}} · {{/unless}}{{l.label}}{{#unless l.long}} <span class="from">{{l.from}}</span>→<span class="to">{{l.to}}</span>{{/unless}}{{/each}}{{#if v.edit.more}} · ещё {{v.edit.more}}{{/if}}</p>
+        <div class="osi-ver-edit-acts">
+          <button type="button" class="osi-ver-act is-accent" data-ver-act="sync" data-hint="versync">На все версии <b>{{v.edit.siblings}}</b></button>
+          <button type="button" class="osi-ver-act" data-ver-act="dismiss">Только эта</button>
+        </div>
+      </div>{{/if}}
+      {{/with}}{{/if}}
       {{#if abilityTags}}
       <div class="ability-tag-list os-item-head-tags" aria-label="Теги">
         {{#each abilityTags as |tag|}}
@@ -67,9 +86,9 @@
           <i class="osi-ring-burst"></i>
           {{#if data.noTraining}}<span class="osi-ring-stamp" aria-hidden="true">Не тренируется</span>{{/if}}
         </div>
-        <span class="osi-ring-hint">{{#if data.noTraining}}Тренировка закрыта{{else if osi.ring.variantOf}}Уровень — у исходной{{else}}{{#if osi.ring.isMax}}Уровень освоен{{else}}До уровня {{osi.ring.next}}{{#if osi.ring.nextEvo}} · <em class="osi-lv-evo" title="Уровень Эволюции: два улучшения или улучшение и новая версия способности">Эволюция</em>{{/if}}{{/if}}{{/if}}</span>
+        <span class="osi-ring-hint">{{#if data.noTraining}}Тренировка закрыта{{else if osi.ring.variantOf}}Уровень — у основы{{else}}{{#if osi.ring.isMax}}Уровень освоен{{else}}До уровня {{osi.ring.next}}{{#if osi.ring.nextEvo}} · <em class="osi-lv-evo" title="Уровень Эволюции: два улучшения или улучшение и новая версия способности">Эволюция</em>{{/if}}{{/if}}{{/if}}</span>
         {{#if osi.ring.pendingLevel}}<button type="button" class="osi-lv-pending{{#if osi.ring.pendingReplace}} is-replace{{/if}}" data-hint="lvpick">Ур. <b>{{osi.ring.pendingLevel}}</b> · {{#if osi.ring.pendingReplace}}заменить заявку{{else}}выбрать улучшение{{/if}}{{#if osi.ring.pendingMore}}<small>{{osi.ring.pendingMore}}</small>{{/if}}</button>{{/if}}
-        {{#if osi.ring.variantOf}}<button type="button" class="osi-lv-variant" data-hint="lvparent" data-lv-parent="{{osi.ring.variantOf.id}}"{{#if osi.ring.variantOf.missing}} disabled{{/if}}>Эволюция «{{osi.ring.variantOf.name}}»</button>{{/if}}
+        {{#if osi.ring.variantOf}}<button type="button" class="osi-lv-variant" data-hint="lvparent" data-lv-parent="{{osi.ring.variantOf.id}}"{{#if osi.ring.variantOf.missing}} disabled{{/if}}>Основа «{{osi.ring.variantOf.name}}»</button>{{/if}}
         {{#unless data.noTraining}}<button type="button" class="train-item-sheet osi-act" title="{{#if osi.ring.lvOn}}Прокачка{{else}}Тренировка{{/if}}" data-hint="train"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-book"/></svg>Тренировка</button>{{/unless}}
       </div>
       {{/unless}}

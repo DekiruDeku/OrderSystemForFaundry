@@ -643,6 +643,13 @@ const SOUNDS = {
   lvSend(ctx, d) { lvH(ctx, d, { f0: 300, f1: 1400, dur: 0.25, peak: 0.07, type: "bandpass", q: 0.9 }); lvT(ctx, d, { type: "triangle", f0: 131, t: 0.12, dur: 0.25, peak: 0.1 }); },
   // ГМ откатил выбор
   lvRevert(ctx, d) { lvT(ctx, d, { type: "triangle", f0: 196, f1: 98, dur: 0.3, peak: 0.12 }); lvH(ctx, d, { f0: 1100, f1: 300, dur: 0.25, peak: 0.06, type: "lowpass" }); },
+  // Учитель откликнулся: тёплая восходящая квинта снизу, мягкий выдох, без звона
+  lvMentor(ctx, d) {
+    lvH(ctx, d, { f0: 220, f1: 700, dur: 0.3, peak: 0.05, type: "lowpass", q: 0.7 });
+    lvT(ctx, d, { f0: 55, a: 0.02, dur: 0.6, peak: 0.16 });
+    lvT(ctx, d, { type: "triangle", f0: 110, a: 0.015, t: 0.04, dur: 0.4, peak: 0.12 });
+    lvT(ctx, d, { type: "triangle", f0: 165, a: 0.02, t: 0.16, dur: 0.55, peak: 0.1 });
+  },
 
   chat(ctx, d) {
     tone(ctx, d, { type: "triangle", f0: 1318.5, dur: 0.08, peak: 0.08 });
@@ -657,7 +664,7 @@ const THROTTLE = { hover: 45, move: 35, tickUp: 30, tickDown: 30, diceRattle: 12
   levelUpLow: 400, maxLow: 600, slash: 120, choose: 80, toggleLow: 40, pillAdd: 50, pillRemove: 50, itemOpen: 200,
   wipeLow: 120, pageBack: 120, cardIn: 140, attackAlarm: 1400, critSlam: 400, failThud: 400, verdictHit: 200, verdictMiss: 200, cutinDrone: 1500, hurtLow: 120,
   lvSelect: 35, lvTab: 50, lvRattle: 120, lvTick: 30, lvCrit: 50, lvFail: 50, lvMiss: 50, lvLevelUp: 400, lvEvolve: 400,
-  lvPick: 35, lvUnpick: 35, lvStamp: 50, lvOpen: 50, lvClose: 50, lvDeny: 50, lvSend: 50, lvRevert: 50 };
+  lvPick: 35, lvUnpick: 35, lvStamp: 50, lvOpen: 50, lvClose: 50, lvDeny: 50, lvSend: 50, lvRevert: 50, lvMentor: 300 };
 
 function play(name, arg) {
   if (!S.enabled || S.volume <= 0) return;

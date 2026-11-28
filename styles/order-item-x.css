@@ -542,6 +542,69 @@
 body.order-no-animations .app.window-app.osi .osi-lv-pending { animation: none; }
 @media (prefers-reduced-motion: reduce) { .app.window-app.osi .osi-lv-pending { animation: none; } }
 
+/* ---------- версии способности: полоса под названием и плашка после правки ГМа ---------- */
+.app.window-app.osi .osi-vers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.app.window-app.osi .osi-vers-label { font: 500 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+.app.window-app.osi .osi-vers-label b { margin-left: 2px; font: 600 12px/1 var(--f-num); color: var(--paper-dim); }
+.app.window-app.osi .osi-vers-list { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.app.window-app.osi .osi-ver {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; max-width: 200px; margin: 0; padding: 0 12px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  font: 600 12px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim);
+  white-space: nowrap; cursor: pointer; transition: color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi .osi-ver > span { overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osi-ver::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-12deg);
+  background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi .osi-ver:hover:not(.is-cur) { color: var(--paper); }
+.app.window-app.osi .osi-ver:hover:not(.is-cur)::before { background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osi-ver:active:not(.is-cur) { transform: scale(0.95); }
+.app.window-app.osi .osi-ver.is-cur { color: var(--accent-ink); cursor: default; }
+.app.window-app.osi .osi-ver.is-cur::before { background: var(--accent); box-shadow: none; }
+.app.window-app.osi .osi-ver .ic { width: 13px; height: 13px; color: var(--gold); }
+.app.window-app.osi .osi-ver.is-cur .ic { color: currentColor; }
+.app.window-app.osi .osi-ver:focus-visible,
+.app.window-app.osi .osi-ver-act:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+
+.app.window-app.osi .osi-vers-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.app.window-app.osi input.osi-ver-name {
+  width: 150px; height: 26px; margin: 0; padding: 0 2px; border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0;
+  background: transparent; box-shadow: none; color: var(--paper); font: 13px/1 var(--f-body);
+  transition: border-color var(--dur-s) ease;
+}
+.app.window-app.osi input.osi-ver-name::placeholder { color: var(--mute); }
+.app.window-app.osi input.osi-ver-name:hover { border-bottom-color: var(--line-3); }
+.app.window-app.osi input.osi-ver-name:focus { outline: none; border-bottom-color: var(--accent); }
+.app.window-app.osi .osi-ver-act {
+  display: inline-flex; align-items: center; gap: 5px; width: auto; height: 26px; margin: 0; padding: 0 8px;
+  border: 0; border-radius: 0; background: none; box-shadow: none;
+  font: 600 11.5px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim);
+  white-space: nowrap; cursor: pointer; transition: color var(--dur-s) ease, background var(--dur-s) ease;
+}
+.app.window-app.osi .osi-ver-act .ic { width: 14px; height: 14px; }
+.app.window-app.osi .osi-ver-act:hover:not(:disabled) { color: var(--paper); background: var(--ink-700); }
+.app.window-app.osi .osi-ver-act:disabled { opacity: 0.5; cursor: progress; }
+.app.window-app.osi .osi-ver-act.is-accent { color: var(--accent-ink); background: var(--accent); }
+.app.window-app.osi .osi-ver-act.is-accent:hover:not(:disabled) { color: var(--accent-ink); background: var(--accent); filter: brightness(1.12); }
+.app.window-app.osi .osi-ver-act b { font: 700 12px/1 var(--f-num); }
+
+.app.window-app.osi .osi-ver-edit {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px;
+  padding: 8px 10px 8px 14px; background: rgba(240, 195, 90, 0.08); box-shadow: inset 0 0 0 1px rgba(240, 195, 90, 0.45);
+}
+.app.window-app.osi .osi-ver-edit p { flex: 1 1 220px; min-width: 0; margin: 0; font-size: 13px; line-height: 1.4; color: var(--paper-dim); }
+.app.window-app.osi .osi-ver-edit p b { color: var(--gold); font-weight: 600; }
+.app.window-app.osi .osi-ver-edit .from { font-family: var(--f-num); color: var(--mute); text-decoration: line-through; text-decoration-color: rgba(var(--line-rgb), 0.35); }
+.app.window-app.osi .osi-ver-edit .to { font-family: var(--f-num); color: var(--paper); }
+.app.window-app.osi .osi-ver-edit-acts { display: flex; gap: 6px; }
+.app.window-app.osi .osi-ver-edit.is-in { animation: osi-ver-edit-in 320ms var(--ease-out) backwards; }
+@keyframes osi-ver-edit-in { from { opacity: 0; transform: translateY(-6px); } }
+body.order-no-animations .app.window-app.osi .osi-ver-edit.is-in { animation: none; }
+@media (prefers-reduced-motion: reduce) { .app.window-app.osi .osi-ver-edit.is-in { animation: none; } }
+
 /* =========================================================================
    ВКЛАДКИ (как меню листа бойца, но горизонтально)
    ========================================================================= */

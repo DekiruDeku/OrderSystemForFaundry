@@ -19,6 +19,7 @@
 import OrderItemSheet from "./OrderItemSheet.js";
 import OrderSfx from "../ui/OrderSfx.js";
 import { isLevelable as lvIsLevelable, isEvolutionLevel as lvIsEvolutionLevel, lvFlags } from "../leveling/rules.js";
+import * as Versions from "../leveling/versions.js";
 
 export const ORDER_ITEM_X_TYPES = ["meleeweapon", "rangeweapon", "Armor", "Skill", "Spell"];
 
@@ -58,6 +59,9 @@ const ROW_HOST = ".os-pill, .effect-row, .weapon-effect-row, .modification-row, 
 const ICON_PATHS = {
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13 7l4 4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  branch: '<path d="M6 3v18M6 9c0 4 4 4 8 4h1"/><circle cx="18" cy="13" r="2.6"/>',
+  unlink: '<path d="M9.5 14.5L7 17a3.2 3.2 0 0 1-4.5-4.5L5 10M14.5 9.5L17 7a3.2 3.2 0 0 1 4.5 4.5L19 14M8 3.5V6M3.5 8H6M16 20.5V18M20.5 16H18"/>',
+  archive: '<path d="M3.5 4.5h17v4h-17zM5 8.5v11h14v-11M10 12.5h4"/>',
   x: '<path d="M7 7l10 10M17 7L7 17"/>',
   trash: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>',
   reload: '<path d="M19 8a7.5 7.5 0 1 0 1 5"/><path d="M19 3v5h-5"/>',
@@ -269,6 +273,17 @@ export default class OrderItemSheetX extends OrderItemSheet {
     } catch (err) {
       console.warn("[Order] OSI: данные подачи", err);
       data.osi = { tabs: [{ id: "main", label: "Основное", active: true }], tab: "main", nameSize: 34, plate: "", sigil: "tech", slots: { cells: [] }, reqCls: [] };
+    }
+    // Версии одной способности (базовая, усиленная, Эволюция): полоса под названием
+    if (this.item.type === "Skill" || this.item.type === "Spell") {
+      try {
+        const v = await Versions.stripData(this.item, { canEdit: !!data.osCanEdit });
+        if (v) v.canDetach = v.many && v.canManage && (v.isVariant || !v.onActor);
+        data.osi.versions = v;
+      } catch (err) {
+        console.warn("[Order] OSI: версии", err);
+        data.osi.versions = null;
+      }
     }
     this._osiLast = data.osi;
     return data;
@@ -482,6 +497,85 @@ export default class OrderItemSheetX extends OrderItemSheet {
     super.activateListeners(html);
     try { this._osiAfterRender(html); } catch (err) { console.warn("[Order] OSI: подача", err); }
     try { this._osiBindLeveling(); } catch (err) { console.warn("[Order] OSI: прокачка", err); }
+    try { this._osiBindVersions(); } catch (err) { console.warn("[Order] OSI: версии", err); }
+  }
+
+  /* Полоса версий: переход к версии, новая версия, подпись, отделение, пак в компендиум,
+     и плашка после правки ГМа: «На все версии» или «Только эта» (по умолчанию правка только здесь) */
+  _osiBindVersions() {
+    const form = this._osiForm();
+    if (!form) return;
+    const item = this.item;
+    // плашка «Изменено…» въезжает только при первом появлении, а не на каждой перерисовке
+    const plate = form.querySelector(".osi-ver-edit");
+    if (plate && !this._osiVerEditShown) plate.classList.add("is-in");
+    this._osiVerEditShown = !!plate;
+    const run = async (btn, fn) => {
+      if (btn) btn.disabled = true;
+      try { await fn(); }
+      catch (err) { console.error("[Order] Версии", err); ui.notifications?.error?.(`Версии: ${err.message ?? err}`); }
+      finally { if (btn?.isConnected) btn.disabled = false; }
+    };
+    form.querySelectorAll(".osi-ver[data-ver]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      if (b.classList.contains("is-cur")) return;
+      run(b, async () => {
+        const doc = await fromUuid(b.dataset.ver);
+        if (!doc) { ui.notifications?.warn?.("Этой версии больше нет."); return; }
+        sfx("tabLow");
+        doc.sheet?.render(true);
+      });
+    }));
+    const name = form.querySelector('.osi-ver-name[data-ver-act="label"]');
+    if (name) {
+      // своё сохранение: поле без name, общий submit листа его не трогает
+      name.addEventListener("keydown", (ev) => {
+        if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); name.blur(); }
+        else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); name.value = name.defaultValue; name.blur(); }
+      });
+      name.addEventListener("change", (ev) => {
+        ev.stopPropagation();
+        const val = name.value.trim();
+        if (!val || val === name.defaultValue) { name.value = name.defaultValue; return; }
+        run(null, async () => { await Versions.setVersionLabel(item, val); sfx("toggleLow"); });
+      });
+    }
+    form.querySelectorAll(".osi-ver-act[data-ver-act]").forEach((b) => b.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      const act = b.dataset.verAct;
+      if (act === "add") {
+        run(b, async () => {
+          const created = await Versions.createVersion(item);
+          if (!created) return;
+          sfx("pillAdd");
+          ui.notifications?.info?.(`Версия «${created.name}» создана: копия этой. Измени в ней, что отличается.`);
+          created.sheet?.render(true);
+        });
+      } else if (act === "detach") {
+        run(b, async () => {
+          const ok = await foundry.applications.api.DialogV2.confirm({
+            window: { title: "Отделить версию" },
+            content: `<p>«${foundry.utils.escapeHTML(item.name)}» станет отдельной способностью: свой уровень, свои тренировки. Улучшения основы сюда больше не придут.</p>`,
+            rejectClose: false
+          });
+          if (!ok) return;
+          if (await Versions.detachVersion(item)) sfx("pillRemove");
+        });
+      } else if (act === "export") {
+        run(b, async () => { await Versions.exportFamilyDialog(item); });
+      } else if (act === "sync") {
+        run(b, async () => {
+          const names = await Versions.applyEditToFamily(item);
+          sfx("stampLow");
+          ui.notifications?.info?.(names.length ? `Правка перенесена: ${names.join(", ")}.` : "Другим версиям нечего менять: у них нет таких полей.");
+          this.render(false);
+        });
+      } else if (act === "dismiss") {
+        Versions.dismissEdit(item);
+        sfx("toggleLow");
+        this.render(false);
+      }
+    }));
   }
 
   /* Кольцо прогресса и окно «Прокачка»: выбор улучшения и переход к исходной способности варианта */
@@ -704,7 +798,13 @@ export default class OrderItemSheetX extends OrderItemSheet {
         : `<span>${k("ЛКМ")}открыть тренировку</span>`;
     }
     if (hint === "lvpick") return `<span>${k("ЛКМ")}выбрать улучшение за новый уровень</span>`;
-    if (hint === "lvparent") return `<span>${k("ЛКМ")}открыть лист исходной способности: уровень растёт у неё</span>`;
+    if (hint === "lvparent") return `<span>${k("ЛКМ")}открыть лист основы: уровень и тренировки у неё</span>`;
+    if (hint === "ver") return `<span>${k("ЛКМ")}открыть лист этой версии</span>`;
+    if (hint === "veradd") return `<span>${k("ЛКМ")}новая версия — копия этой; уровень общий, числа свои</span>`;
+    if (hint === "verlabel") return `<span>${k("Enter")}сохранить подпись: «Базовая», «Усиленная за МУ»…</span>`;
+    if (hint === "verdetach") return `<span>${k("ЛКМ")}сделать отдельной способностью со своим уровнем</span>`;
+    if (hint === "verexport") return `<span>${k("ЛКМ")}сохранить все версии в компендиум отдельной папкой</span>`;
+    if (hint === "versync") return `<span>${k("ЛКМ")}та же правка у других версий: числа — тем же сдвигом</span>`;
     if (hint === "drop") return "<span>Перетащите сюда предмет типа «Regular Item» из инвентаря или каталога</span>";
     if (hint === "equip" || hint === "used") return `<span>${k("ЛКМ")}переключить</span>`;
     if (hint === "notrain") return `<span>${k("ЛКМ")}переключить: способность не тренируется и не показывается в окне «Прокачка» и мастерах ранга</span>`;

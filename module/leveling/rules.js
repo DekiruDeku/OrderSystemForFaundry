@@ -8,7 +8,10 @@
    - уровни Эволюции (нечётные с 3-го), очки круга магии;
    - список улучшений, собранный из реальных полей способности (buildOptions),
      и их применение к копии system (applyPicks);
-   - синхронизация одинаковых полей с вариантами Эволюции (syncVariantSystem).
+   - характеристики: шкала как в листе, сложность 10 + значение, учитель выше 10;
+   - учитель: 3d20 против сложности ученика, исход 1/2/3 успеха (с. 126);
+   - версии способности (Эволюция и версии от ГМа): то же улучшение в каждой версии
+     (picksForVersion) и перенос правки ГМа на все версии (propagateEdit).
    ========================================================================= */
 
 import { evaluateDamageFormula, evaluateRangeFormula } from "../mechanics/OrderDamageFormula.js";
@@ -48,6 +51,17 @@ export const CHAR = {
   Leadership: "Лидерство", Faith: "Вера", Medicine: "Медицина", Magic: "Магия", Stealth: "Скрытность"
 };
 export const CHAR_KEYS = Object.keys(CHAR);
+/* Порядок и значки — как в листе бойца: первые семь в левой колонке, остальные в правой */
+export const CHAR_ORDER = [
+  "Strength", "Dexterity", "Stamina", "Accuracy", "Will", "Knowledge", "Charisma",
+  "Seduction", "Leadership", "Faith", "Medicine", "Magic", "Stealth"
+];
+const CHAR_ICON = {
+  Strength: "strength", Dexterity: "agility", Stamina: "endurance", Accuracy: "accuracy",
+  Will: "willpower", Knowledge: "knowledge", Charisma: "charisma", Seduction: "seduction",
+  Leadership: "leadership", Faith: "faith", Medicine: "medicine", Magic: "magic", Stealth: "stealth"
+};
+export const charIcon = (key) => `systems/Order/icons/tag-icons/characteristics/${CHAR_ICON[key] ?? "knowledge"}.svg`;
 
 /* Поля, которые меняют улучшения. По ним же идёт синхронизация с вариантами Эволюции. */
 export const UPGRADE_FIELDS = [
@@ -151,6 +165,84 @@ export function addPoints(item, delta) {
 export function circleInvested(items, circle) {
   return items.filter((i) => num(sysOf(i).Circle) === circle && !isVariant(i))
     .reduce((s, i) => s + num(sysOf(i).Level), 0);
+}
+
+/* =========================================================================
+   Характеристики (рулбук с. 127)
+   ========================================================================= */
+
+/* Шкала О.О. от текущего значения до следующего. Таблица та же, что в листе бойца
+   (OrderPlayerSheet._calculateSegments): так решили, чтобы кольца в листе и окно совпадали. */
+const CHAR_SEGMENTS = { 0: 6, 1: 8, 2: 10, 3: 12, 4: 14, 5: 16, 6: 18, 7: 20, 8: 24, 9: 28 };
+const CHAR_SEGMENTS_NEG = { 1: 6, 2: 8, 3: 10, 4: 12, 5: 14, 6: 16, 7: 18, 8: 20, 9: 24 };
+export function charSegments(value) {
+  const v = Math.trunc(num(value));
+  if (v >= 0) return CHAR_SEGMENTS[v] ?? 35;
+  return CHAR_SEGMENTS_NEG[-v] ?? 35;
+}
+/* Сложность обучения характеристики: 10 + значение, отрицательное считается нулём */
+export function charTrainingDC(value) { return 10 + Math.max(0, Math.trunc(num(value))); }
+/* «Наличие умелого учителя обязательно при прокачке характеристик выше 10» */
+export const CHAR_TEACHER_FROM = 10;
+export function charNeedsTeacher(value) { return num(value) >= CHAR_TEACHER_FROM; }
+
+export function charState(actor, key) {
+  const c = actor?.system?.[key] ?? {};
+  const value = Math.trunc(num(c.value));
+  return { key, label: CHAR[key] ?? key, value, filled: Math.max(0, num(c.filledSegments)), need: charSegments(value) };
+}
+/* Есть ли у актёра такая характеристика (у старых NPC часть может отсутствовать) */
+export const hasChar = (actor, key) => !!actor?.system?.[key] && typeof actor.system[key] === "object";
+
+/* Добавить О.О. характеристике. Как у способностей: остаток переносится, ниже нуля шкала не уходит,
+   значение от потери очков не падает. */
+export function charAddPoints(value, filled, delta) {
+  let v = Math.trunc(num(value));
+  let f = Math.max(0, num(filled) + num(delta));
+  const gained = [];
+  for (let guard = 0; guard < 50; guard++) {
+    const need = charSegments(v);
+    if (f < need) break;
+    f -= need;
+    v += 1;
+    gained.push(v);
+  }
+  return { value: v, filled: f, gained };
+}
+
+/* =========================================================================
+   Учитель (рулбук с. 126): учитель бросает 3d20 с бонусом (обычно Знания)
+   против сложности обучения ученика. Бонус к кубикам ученика: +1 / +2 / +3.
+   ========================================================================= */
+export const TEACH_DICE = 3;
+export const TEACH_TIERS = {
+  0: { bonus: 0, extra: 0, adjacent: false, text: "Учитель не помог: обычная тренировка." },
+  1: { bonus: 1, extra: 0, adjacent: false, text: "Небольшой бонус к кубикам тренировки." },
+  2: { bonus: 2, extra: 1, adjacent: false, text: "Бонус к кубикам и 1 доп. О.О." },
+  3: { bonus: 3, extra: 1, adjacent: true, text: "Хороший бонус, 1 доп. О.О. и 1 О.О. в смежное дело." }
+};
+
+/* Исход броска учителя. nats — натуральные значения кубиков. Крит учителя (чистая 20)
+   — успех и +1 О.О. ученику и учителю (в Знания); чистая 1 — провал. */
+export function teachOutcome(nats, bonus, dc) {
+  const rolls = (nats ?? []).map((n) => {
+    const nat = Math.trunc(num(n));
+    const total = nat + num(bonus);
+    const crit = nat === 20, one = nat === 1;
+    return { nat, total, crit, one, ok: crit || (!one && total >= dc) };
+  });
+  const successes = rolls.filter((r) => r.ok).length;
+  const crits = rolls.filter((r) => r.crit).length;
+  const tier = Math.min(3, successes);
+  const t = TEACH_TIERS[tier];
+  return {
+    rolls, successes, crits, tier,
+    diceBonus: t.bonus,
+    extraPoints: t.extra + crits,
+    adjacent: t.adjacent,
+    teacherPoints: crits,
+    text: t.text
+  };
 }
 
 /* =========================================================================
@@ -454,7 +546,7 @@ export function pickResult(item, actor, key, times = 1) {
 export function doubleDelta(d) { return String(d).replace(/(\d+)/, (n) => String(Number(n) * 2)); }
 
 /* =========================================================================
-   Изменённые поля и синхронизация с вариантами Эволюции
+   Изменённые поля
    ========================================================================= */
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -474,39 +566,189 @@ export function pickFields(sys, keys) {
   return out;
 }
 
-/* Вариант Эволюции растёт вместе с исходной способностью там, где поля совпадают.
-   Поле совпадало до улучшения → в варианте оно меняется так же. Отличается (это и есть
-   суть Эволюции) → не трогаем. Для формул урона и доп. полей сравниваем поштучно. */
-export function syncVariantSystem(parentBefore, parentAfter, variantSys) {
-  const patch = {};
-  const changed = diffPatch(parentBefore, parentAfter);
+/* =========================================================================
+   Версии способности
+   Версии — исходная способность и её варианты: версии, которые ГМ сделал в листе
+   или привёз паком из компендиума, и варианты Эволюции. Это одна система.
+   На актёре вариант ссылается на исходную через flags.Order.leveling.evolutionOf
+   (уровень, тренировки и история — у исходной), общая метка пака —
+   flags.Order.versions = { group, label, primary }.
+   ========================================================================= */
+export function versionFlags(item) {
+  const f = item?.flags?.Order?.versions ?? {};
+  return { group: f.group ? String(f.group) : null, label: String(f.label ?? "").trim(), primary: !!f.primary };
+}
 
-  if ("DamageFormulas" in changed || "DamageFormula" in changed) {
-    const pb = damageFormulas(parentBefore), pa = damageFormulas(parentAfter), vb = damageFormulas(variantSys);
-    let touched = false;
-    const next = vb.map((vf, i) => {
-      if (pb[i] !== undefined && pa[i] !== undefined && vf.trim() === pb[i].trim() && pa[i] !== pb[i]) { touched = true; return pa[i]; }
-      return vf;
-    });
-    if (touched) { patch.DamageFormulas = next; patch.DamageFormula = next[0] ?? ""; }
+/* Подпись версии: метка ГМа, иначе хвост имени после имени исходной, иначе «Базовая» / «Версия» */
+export function versionLabel(item, root = null) {
+  const { label } = versionFlags(item);
+  if (label) return label;
+  if (!isVariant(item)) return "Базовая";
+  const name = String(item?.name ?? ""), rn = String(root?.name ?? "");
+  if (rn && name.startsWith(rn)) {
+    const rest = name.slice(rn.length).replace(/^[\s:·—–(-]+/, "").replace(/[)\s]+$/, "");
+    if (rest) return rest;
   }
-  for (const k of ["Damage", "Multiplier", "RangeFormula", "Range", "AreaSize", "SaveDCFormula", "EffectThreshold", "UsageThreshold", "Duration"]) {
-    if (!(k in changed)) continue;
-    if (same(variantSys?.[k], parentBefore?.[k])) patch[k] = clone(parentAfter?.[k]);
+  return "Версия";
+}
+
+/* То же улучшение для версии. Улучшение применяется к её собственным полям:
+   +5 урона у исходной даёт +5 и версии, даже если формулы у них разные.
+   Урон — формула с тем же номером (или единственная, если и у исходной одна);
+   доп. поле — по имени; остальное — тот же вид улучшения. Чего у версии нет — пропускаем. */
+export function picksForVersion(rootItem, versionItem, actor, picks) {
+  const rootOpts = buildOptions(rootItem, actor);
+  const vOpts = buildOptions(versionItem, actor);
+  const usable = (k) => vOpts.some((o) => o.key === k && !o.custom && !o.disabled);
+  const out = [], skipped = [];
+  for (const p of picks ?? []) {
+    if (!p || p.key === "custom") continue;
+    const [kind, idx] = String(p.key).split(":");
+    let key = null;
+    if (kind === "damage") {
+      const rootDmg = rootOpts.filter((o) => o.kind === "damage");
+      const vDmg = vOpts.filter((o) => o.kind === "damage");
+      if (usable(p.key)) key = p.key;
+      else if (idx === "value" && usable("damage:0")) key = "damage:0";
+      else if (idx === "0" && usable("damage:value")) key = "damage:value";
+      else if (rootDmg.length === 1 && vDmg.length === 1) key = vDmg[0].key;
+    } else if (kind === "bonus") {
+      const name = String(additionalFields(sysOf(rootItem))[Number(idx)]?.name ?? "");
+      const j = additionalFields(sysOf(versionItem)).findIndex((f) => String(f.name ?? "") === name);
+      if (j >= 0 && usable(`bonus:${j}`)) key = `bonus:${j}`;
+    } else if (usable(p.key)) key = p.key;
+    if (key) out.push({ key, times: p.times || 1 });
+    else skipped.push(rootOpts.find((o) => o.key === p.key)?.title ?? p.key);
   }
-  if ("additionalFields" in changed) {
-    const pb = additionalFields(parentBefore), pa = additionalFields(parentAfter);
-    const vf = additionalFields(variantSys).map((x) => ({ ...x }));
-    let touched = false;
-    pb.forEach((f, i) => {
-      const after = pa[i];
-      if (!after || same(f.value, after.value)) return;
-      const j = vf.findIndex((x) => String(x.name ?? "") === String(f.name ?? "") && same(x.value, f.value));
-      if (j >= 0) { vf[j].value = after.value; touched = true; }
+  return { picks: out, skipped };
+}
+
+/* ---------- правка ГМа: «только эта версия» или «на все версии» ---------- */
+const NO_SYNC = new Set(["Level", "filledSegments", "noTraining"]);
+export const FIELD_LABEL = {
+  Damage: "Урон", DamageFormula: "Урон", DamageFormulas: "Урон", Multiplier: "Множитель",
+  Range: "Дальность", RangeFormula: "Дальность", AreaSize: "Зона", AreaShape: "Форма зоны",
+  AreaWidth: "Ширина зоны", AreaAngle: "Угол зоны", AreaPersistent: "Зона остаётся", AreaColor: "Цвет зоны",
+  SaveDCFormula: "Сложность проверки", SaveAbility: "Проверка", SaveAbilities: "Проверка",
+  EffectThreshold: "Порог эффекта", UsageThreshold: "Условие применения", Duration: "Длительность",
+  UsageCost: "Цена применения", ActionCost: "Действия", Cooldown: "Перезарядка", Effects: "Эффекты",
+  DeliveryType: "Способ применения", DeliveryPipeline: "Способ применения", RollFormulas: "Броски",
+  EffectConditions: "Эффект", UsageConditions: "Условия применения", additionalFields: "Доп. поля",
+  description: "Описание", Circle: "Круг", TypeOFAbility: "Тип", tags: "Теги", isRacial: "Расовый",
+  displayFields: "Показ полей", hiddenDefaults: "Скрытые поля", SummonActorUuid: "Призыв",
+  SummonCount: "Призыв", SummonDeleteOnExpiry: "Призыв", SummonDisposition: "Призыв", DamageMode: "Тип воздействия"
+};
+export const fieldLabel = (k) => FIELD_LABEL[k] ?? k;
+
+/* Какие поля system поменялись (верхний уровень, без уровня и шкалы) */
+export function changedSystemKeys(before, after) {
+  const keys = new Set([...Object.keys(before ?? {}), ...Object.keys(after ?? {})]);
+  return [...keys].filter((k) => !NO_SYNC.has(k) && !same(before?.[k], after?.[k]));
+}
+
+const isNumLike = (v) => typeof v === "number" || (typeof v === "string" && NUMERIC_VALUE.test(v));
+const numOf = (v) => num(String(v ?? "").replace("+", ""));
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+
+/* Перенести одну правку (было b → стало a) на значение версии s.
+   Совпадало с «было» — ставим «стало». Число или формула с ведущим числом — тот же сдвиг
+   (урон 10 → 15 у одной версии даёт +5 и другой). Массивы и объекты — поштучно. Иначе — «стало». */
+export function propagateValue(b, a, s) {
+  if (same(b, a)) return clone(s ?? null);
+  if (s === undefined || same(s, b)) return clone(a ?? null);
+  if (isNumLike(b) && isNumLike(a) && isNumLike(s)) {
+    const v = numOf(s) + (numOf(a) - numOf(b));
+    if (typeof s === "number") return v;
+    return `${String(s).trim().startsWith("+") && v >= 0 ? "+" : ""}${fmtNum(v)}`;
+  }
+  if (typeof b === "string" && typeof a === "string" && typeof s === "string") {
+    const lb = leadingNumber(b), la = leadingNumber(a);
+    const restB = b.replace(LEAD, "$1").trim(), restA = a.replace(LEAD, "$1").trim();
+    if (lb !== null && la !== null && restB === restA && leadingNumber(s) !== null) return bumpLeading(s, la - lb);
+    return a;
+  }
+  if (Array.isArray(a) && Array.isArray(s)) {
+    const bb = Array.isArray(b) ? b : [];
+    const out = s.map((x) => clone(x));
+    a.forEach((av, i) => {
+      if (i >= bb.length) out.push(clone(av));
+      else if (i < out.length) out[i] = propagateValue(bb[i], av, out[i]);
     });
-    if (touched) patch.additionalFields = vf;
+    for (let i = bb.length - 1; i >= a.length; i--) if (i < out.length && same(out[i], bb[i])) out.splice(i, 1);
+    return out;
+  }
+  if (isObj(a) && isObj(s)) {
+    const bb = isObj(b) ? b : {};
+    const out = clone(s);
+    for (const k of new Set([...Object.keys(bb), ...Object.keys(a)])) {
+      if (!(k in a)) { if (same(out[k], bb[k])) delete out[k]; continue; }
+      out[k] = propagateValue(bb[k], a[k], out[k]);
+    }
+    return out;
+  }
+  return clone(a ?? null);
+}
+
+/* Доп. поля сопоставляем по имени: у версий порядок может отличаться */
+function propagateFields(b, a, s) {
+  const bb = additionalFields({ additionalFields: b }), aa = additionalFields({ additionalFields: a });
+  const ss = additionalFields({ additionalFields: s }).map((x) => ({ ...x }));
+  aa.forEach((af, i) => {
+    const bf = bb[i];
+    if (bf && same(bf, af)) return;
+    const name = String((bf ?? af).name ?? "");
+    const j = ss.findIndex((x) => String(x.name ?? "") === name);
+    if (!bf) { if (j < 0) ss.push(clone(af)); return; }
+    if (j >= 0) ss[j] = propagateValue(bf, af, ss[j]);
+  });
+  bb.slice(aa.length).forEach((bf) => {
+    const j = ss.findIndex((x) => String(x.name ?? "") === String(bf.name ?? "") && same(x.value, bf.value));
+    if (j >= 0) ss.splice(j, 1);
+  });
+  return ss;
+}
+
+/* Патч для версии: та же правка, перенесённая на её поля */
+export function propagateEdit(before, after, sibling, keys = changedSystemKeys(before, after)) {
+  const patch = {};
+  for (const k of keys) {
+    if (NO_SYNC.has(k)) continue;
+    const v = k === "additionalFields"
+      ? propagateFields(before?.[k], after?.[k], sibling?.[k])
+      : propagateValue(before?.[k], after?.[k], sibling?.[k]);
+    if (!same(v, sibling?.[k])) patch[k] = v;
   }
   return patch;
+}
+
+/* Короткая строка значения для плашки «Изменено: Урон 10 → 15». null — значение длинное, пишем «изменено» */
+export function shortValue(v, key = "") {
+  if (key === "description" || key === "EffectConditions" || key === "UsageConditions") return null;
+  if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? "да" : "нет";
+  if (typeof v === "object") {
+    const arr = Array.isArray(v) ? v : Object.values(v);
+    const parts = arr.map((x) => (x && typeof x === "object"
+      ? (x.name !== undefined ? `${x.name}${x.value !== undefined && x.value !== "" ? ` ${x.value}` : ""}` : null)
+      : prettyFormula(String(x)))).filter(Boolean);
+    const s = parts.join(", ");
+    return s ? (s.length > 42 ? `${s.slice(0, 41)}…` : s) : null;
+  }
+  const s = prettyFormula(String(v).replace(/<[^>]+>/g, " "));
+  return s.length > 42 ? `${s.slice(0, 41)}…` : s;
+}
+
+export function editSummary(before, after, keys = changedSystemKeys(before, after)) {
+  const seen = new Set();
+  const out = [];
+  for (const k of keys) {
+    if (k === "DamageFormula" && keys.includes("DamageFormulas")) continue;
+    const label = fieldLabel(k);
+    if (seen.has(label)) continue;
+    seen.add(label);
+    out.push({ key: k, label, from: shortValue(before?.[k], k), to: shortValue(after?.[k], k) });
+  }
+  return out;
 }
 
 /* Сдвиг уровня и шкалы при уровне «за О.М.П.»: как в мастере ранга, О.О. сохраняются, кроме максимума */

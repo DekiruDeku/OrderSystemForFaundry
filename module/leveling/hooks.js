@@ -6,12 +6,17 @@
    2. ГМ что-то поменял у способности игрока (уровень, откат, решение по заявке) —
       клиент игрока по метке ping открывает окно сам.
    3. Карточки чата: кнопки ГМа видит только ГМ, «Откатить» — только у последнего выбора.
+      Карточка учителя (только ГМ): сюда перетаскивают персонажа-учителя.
+   4. Учитель ответил — у игрока, который просил, открывается окно на этой тренировке.
+   5. Версии способности (versions.js): докладывание пака, плашка «На все версии».
    Свои записи окно помечает опцией { osLeveling: true }: здесь они пропускаются.
    ========================================================================= */
 
 import * as R from "./rules.js";
 import * as A from "./actions.js";
+import * as T from "./teacher.js";
 import { CARD_FLAG } from "./chat.js";
+import { registerVersionHooks } from "./versions.js";
 import OrderLevelingApp from "./OrderLevelingApp.js";
 
 const PREV = "osLvPrev";
@@ -108,10 +113,12 @@ function decorateCard(message, root) {
   const card = root?.querySelector?.(".lvx-cm");
   if (!f || !card) return;
   const isGM = !!game.user?.isGM;
+  /* карточка целиком для ГМа (запрос учителя с его бонусом): у игрока не показываем вовсе */
+  if (!isGM && card.matches("[data-lvx-gm]")) { card.remove(); root.style.display = "none"; return; }
   card.querySelectorAll(isGM ? "[data-lvx-player]" : "[data-lvx-gm]").forEach((n) => n.remove());
 
   const actor = f.actorUuid ? fromUuidSync(f.actorUuid) : null;
-  const item = actor?.items?.get?.(f.itemId) ?? null;
+  const item = actor?.items?.get?.(f.itemId ?? (f.target?.kind === "item" ? f.target.id : null)) ?? null;
 
   /* «Откатить» — только у последнего выбора, пока способность есть, и на самой свежей карточке
      этого уровня (после замены отклонённой заявки карточек уровня две) */
@@ -126,11 +133,14 @@ function decorateCard(message, root) {
 
   /* шапка карточки открывает окно «Прокачка» на этой способности */
   const head = card.querySelector(".lvx-cm-head");
-  if (head && item && actor?.isOwner && usesLevelingWindow(actor)) {
+  const charKey = f.kind === "char" ? f.charKey : f.target?.kind === "char" ? f.target.key : null;
+  if (head && (item || charKey) && actor?.isOwner && usesLevelingWindow(actor)) {
     head.style.cursor = "pointer";
     head.title = "Открыть окно «Прокачка»";
-    head.addEventListener("click", () => openLeveling(actor, { itemId: item.id }));
+    head.addEventListener("click", () => openLeveling(actor, item ? { itemId: item.id } : { charKey }));
   }
+
+  if (f.type === "teach" && isGM) decorateTeachCard(message, card, f, actor);
 
   card.querySelectorAll("[data-lvx-act]").forEach((btn) => {
     btn.addEventListener("click", async (ev) => {
@@ -142,6 +152,16 @@ function decorateCard(message, root) {
       try {
         if (act === "approve" || act === "decline") {
           await A.resolveRequest(message, act === "approve");
+        } else if (act === "teach-roll") {
+          const bonus = Number(card.querySelector('[data-lvx-f="bonus"]')?.value ?? 0) || 0;
+          await T.gmTeachRoll(message, { bonus });
+        } else if (act === "teach-none") {
+          await T.gmTeachNone(message);
+        } else if (act === "teach-clear") {
+          await T.gmClearTeacher(message);
+        } else if (act === "teach-adjacent") {
+          const spec = card.querySelector('[data-lvx-f="adjacent"]')?.value;
+          if (spec) await T.gmTeachAdjacent(message, spec);
         } else if (act === "revert") {
           if (!item) { ui.notifications?.warn?.("Способность уже удалена."); return; }
           if (A.latestLevel(item) !== f.level) { ui.notifications?.warn?.("Откатить можно только последний выбор."); return; }
@@ -158,9 +178,68 @@ function decorateCard(message, root) {
   });
 }
 
+/* Карточка учителя у ГМа: перетаскивание персонажа и список «смежного О.О.» */
+function decorateTeachCard(message, card, f, actor) {
+  if (f.status === "pending") {
+    const drop = card.querySelector("[data-lvx-drop]");
+    if (drop) {
+      drop.addEventListener("dragover", (ev) => { ev.preventDefault(); drop.classList.add("is-over"); });
+      drop.addEventListener("dragleave", () => drop.classList.remove("is-over"));
+      drop.addEventListener("drop", async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        drop.classList.remove("is-over");
+        const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+        const data = TE?.getDragEventData?.(ev) ?? {};
+        let teacher = null;
+        try {
+          const doc = data?.uuid ? await fromUuid(data.uuid) : null;
+          teacher = doc?.documentName === "Actor" ? doc : doc?.actor ?? null;
+        } catch (e) { teacher = null; }
+        if (!teacher) { ui.notifications?.warn?.("Перетащи персонажа из списка актёров или токен со сцены."); return; }
+        await T.gmSetTeacher(message, teacher);
+      });
+    }
+  }
+  if (f.status === "rolled" && f.result?.adjacent && !f.adjacentDone && actor) {
+    const sel = card.querySelector('[data-lvx-f="adjacent"]');
+    if (sel) {
+      const opts = T.adjacentOptions(actor, f.target);
+      const groups = [...new Set(opts.map((o) => o.group))];
+      sel.innerHTML = groups.map((g) => `<optgroup label="${g}">${opts.filter((o) => o.group === g)
+        .map((o) => `<option value="${o.value}">${foundry.utils.escapeHTML(o.label)}</option>`).join("")}</optgroup>`).join("");
+    }
+  }
+}
+
+/* Учитель ответил: у того, кто просил, окно открывается на этой тренировке */
+function onTeachChanged(actor, teach) {
+  if (!teach || teach.by !== game.user?.id || !actor?.isOwner || !usesLevelingWindow(actor)) return;
+  if (teach.status !== "ready" && teach.status !== "none") return;
+  const open = OrderLevelingApp.instances.get(actor.uuid);
+  if (open?.rendered) return; // окно само продолжит тренировку
+  ui.notifications?.info?.(teach.status === "ready"
+    ? `Учитель ответил: ${teach.diceBonus > 0 ? `+${teach.diceBonus} к кубикам` : "без бонуса"}. Тренировка ждёт в окне «Прокачка».`
+    : "ГМ: учителя нет. Тренировка по обычным правилам.");
+  const t = teach.target ?? {};
+  openLeveling(actor, t.kind === "char" ? { charKey: t.key } : { itemId: t.id });
+}
+
 /* ========================================================================= */
 
 export function registerOrderLevelingHooks() {
+  registerVersionHooks();
+  T.registerTeacherBus();
+
+  Hooks.on("updateActor", (actor, changes) => {
+    try {
+      const teach = foundry.utils.getProperty(changes, "flags.Order.leveling.teach");
+      if (teach) onTeachChanged(actor, actor.flags?.Order?.leveling?.teach ?? teach);
+    } catch (err) {
+      console.error("Order | Leveling | ответ учителя", err);
+    }
+  });
+
   Hooks.on("preUpdateItem", (item, changes, options) => {
     try {
       if (options?.osLeveling || !watched(item)) return;
@@ -201,5 +280,5 @@ export function registerOrderLevelingHooks() {
   });
 
   /* API для макросов и других частей системы */
-  game.OrderLeveling = { open: openLeveling, App: OrderLevelingApp, rules: R, actions: A };
+  game.OrderLeveling = { open: openLeveling, App: OrderLevelingApp, rules: R, actions: A, teacher: T };
 }

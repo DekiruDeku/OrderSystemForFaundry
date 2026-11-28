@@ -818,11 +818,16 @@ export default class OrderPlayerSheet extends ActorSheet {
     // Global handler is registered once in module/combat/OrderMelee.js.
 
 
-    // Клик по названию характеристики -> тренировка
+    // Клик по названию характеристики -> тренировка. У бойца — то же окно «Прокачка»,
+    // что у навыков и заклинаний (вкладка «Характеристики»); у NPC и дронов — прежний диалог.
     html.find(".train-characteristic").on("click", (ev) => {
       ev.preventDefault();
       const attribute = ev.currentTarget?.dataset?.attribute;
       if (!attribute) return;
+      if (this.actor?.type === "Player" && game.OrderLeveling?.open) {
+        game.OrderLeveling.open(this.actor, { charKey: attribute });
+        return;
+      }
       this._openTrainingDialog(attribute);
     });
 

@@ -563,6 +563,140 @@
 .app.window-app.os-leveling .lvx-maxed .lvx-plate-act { margin-top: 12px; }
 .app.window-app.os-leveling .lvx-train > .lvx-gm:only-child { padding-top: 0; border-top: 0; }
 
+/* =========================================================================
+   Обучение одной системой: характеристики, учитель, версии
+   Учитель везде мятный: строка, плашка, кнопка запроса, очки от него.
+   Отличие версии от основы — золотом, текущая версия — цветом игрока.
+   ========================================================================= */
+
+/* ---------- характеристики в списке ---------- */
+.app.window-app.os-leveling .lvx-chargroup .lvx-circle-head { grid-template-columns: minmax(0, 1fr); }
+.app.window-app.os-leveling .lvx-list-sep { height: 1px; margin: 6px 18px 6px 20px; background: var(--line-2); }
+.app.window-app.os-leveling .lvx-row-ic,
+.app.window-app.os-leveling .lvx-head-ic {
+  position: relative; display: block; background: var(--ink-600); color: var(--paper-dim);
+  clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%);
+  transition: background var(--dur-s) var(--ease-out), color var(--dur-s) var(--ease-out);
+}
+.app.window-app.os-leveling .lvx-row-ic { width: 38px; height: 38px; grid-row: span 2; }
+.app.window-app.os-leveling .lvx-row-ic::after,
+.app.window-app.os-leveling .lvx-head-ic::after {
+  content: ""; position: absolute; inset: 22%; background: currentColor;
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat;
+}
+.app.window-app.os-leveling .lvx-row--char:hover .lvx-row-ic { color: var(--paper); }
+.app.window-app.os-leveling .lvx-row--char[aria-current="true"] .lvx-row-ic { background: var(--accent); color: var(--accent-ink); }
+.app.window-app.os-leveling .lvx-row--char .lvx-row-lvl b { font-size: 15px; }
+.app.window-app.os-leveling .lvx-flag-pending.is-teach { background: var(--mint); color: var(--void); }
+
+/* шапка, призрачная цифра и лестница значений */
+.app.window-app.os-leveling .lvx-head-ic { background: var(--ink-700); color: var(--accent-text); }
+.app.window-app.os-leveling .lvx-head-ic::after { inset: 20%; }
+.app.window-app.os-leveling .lvx-ghost--char { top: -40px; font-size: 300px; }
+.app.window-app.os-leveling .lvx-teach-mark {
+  position: absolute; top: -13px; left: 50%; width: 10px; height: 10px; margin-left: -5px;
+  transform: rotate(45deg); background: var(--void); box-shadow: inset 0 0 0 1.5px var(--mint);
+}
+.app.window-app.os-leveling .lvx-ladder-legend .lvx-teach-mark { position: static; display: inline-block; margin: 0 2px 0 0; }
+
+/* ---------- учитель: плашки над броском ---------- */
+.app.window-app.os-leveling .lvx-train > .lvx-teach { order: -1; grid-column: 1 / -1; }
+.app.window-app.os-leveling .lvx-teach {
+  display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px;
+  background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--paper-dim); font-size: 13px;
+}
+.app.window-app.os-leveling .lvx-teach > .ic { width: 26px; height: 26px; color: var(--mint); }
+.app.window-app.os-leveling .lvx-teach p { flex: 1 1 auto; min-width: 0; }
+.app.window-app.os-leveling .lvx-teach p b { color: var(--paper); }
+.app.window-app.os-leveling .lvx-teach small { display: block; margin-top: 2px; font-size: 12px; color: var(--mute); }
+.app.window-app.os-leveling .lvx-teach .lvx-btn { flex: none; }
+.app.window-app.os-leveling .lvx-teach.is-ready { background: rgba(var(--mint-rgb), 0.09); box-shadow: inset 0 0 0 1px rgba(var(--mint-rgb), 0.5); }
+.app.window-app.os-leveling .lvx-teach.is-waiting { background: rgba(var(--gold-rgb), 0.07); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.45); }
+.app.window-app.os-leveling .lvx-teach.is-waiting::before {
+  content: ""; flex: none; width: 9px; height: 9px; margin-left: 4px;
+  background: var(--gold); transform: rotate(45deg); animation: lvx-teach-wait 1.6s var(--ease-move) infinite;
+}
+@keyframes lvx-teach-wait {
+  0%, 100% { opacity: 0.35; transform: rotate(45deg) scale(0.75); }
+  50% { opacity: 1; transform: rotate(45deg) scale(1); }
+}
+
+/* кнопка: запрос учителя и ожидание ответа */
+.app.window-app.os-leveling .lvx-go.is-ask { color: var(--mint); }
+.app.window-app.os-leveling .lvx-go.is-ask::before { background: var(--ink-700); box-shadow: inset 0 0 0 2px var(--mint), 0 8px 20px rgba(var(--mint-rgb), 0.16); }
+.app.window-app.os-leveling .lvx-go.is-ask:hover:not(:disabled)::before { background: rgba(var(--mint-rgb), 0.16); box-shadow: inset 0 0 0 2px var(--mint), 0 10px 26px rgba(var(--mint-rgb), 0.28); }
+.app.window-app.os-leveling .lvx-go.is-waiting { color: var(--gold); }
+.app.window-app.os-leveling .lvx-go.is-waiting::before { background: var(--gold-ink); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.5); }
+
+/* галочка «Есть учитель?» под кнопкой броска */
+.app.window-app.os-leveling .lvx-teach-ask {
+  grid-column: 2; justify-self: center; position: relative; display: inline-flex; align-items: flex-start; gap: 10px;
+  max-width: 290px; margin-top: -4px; padding: 6px 10px; cursor: pointer; color: var(--paper);
+}
+.app.window-app.os-leveling .lvx-teach-ask input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.app.window-app.os-leveling .lvx-teach-box {
+  flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-top: 1px;
+  transform: skewX(var(--sk)); background: var(--ink-700); box-shadow: inset 0 0 0 1.5px var(--line-3); color: var(--void);
+  transition: background var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
+}
+.app.window-app.os-leveling .lvx-teach-box .ic { width: 14px; height: 14px; stroke-width: 3; transform: skewX(12deg) scale(0); transition: transform var(--dur-m) var(--ease-snap); }
+.app.window-app.os-leveling .lvx-teach-ask:hover .lvx-teach-box { box-shadow: inset 0 0 0 1.5px var(--mint); }
+.app.window-app.os-leveling .lvx-teach-ask input:checked + .lvx-teach-box { background: var(--mint); box-shadow: none; }
+.app.window-app.os-leveling .lvx-teach-ask input:checked + .lvx-teach-box .ic { transform: skewX(12deg) scale(1); }
+.app.window-app.os-leveling .lvx-teach-ask input:focus-visible + .lvx-teach-box { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.app.window-app.os-leveling .lvx-teach-ask:has(input:disabled) { cursor: default; }
+.app.window-app.os-leveling .lvx-teach-ask.is-forced .lvx-teach-box { opacity: 0.85; }
+.app.window-app.os-leveling .lvx-teach-text { font: 600 14px/1.25 var(--f-display); letter-spacing: 0.04em; }
+.app.window-app.os-leveling .lvx-teach-text small { display: block; margin-top: 2px; font: 400 12px/1.35 var(--f-body); letter-spacing: 0; color: var(--mute); }
+@container lvx (max-width: 900px) { .app.window-app.os-leveling .lvx-teach-ask { grid-column: 1; justify-self: start; padding-left: 0; } }
+
+/* очки от учителя в полёте и точка на вкладке */
+.app.window-app.os-leveling .lvx-pop.is-teach { background: var(--mint); color: var(--void); }
+.app.window-app.os-leveling .lvx-tab-dot.is-teach { border-radius: 50%; }
+.app.window-app.os-leveling .lvx-tab:not([aria-selected="true"]) .lvx-tab-dot.is-teach { background: var(--mint); }
+
+/* рост характеристики: полоса цвета игрока */
+.app.window-app.os-leveling .lvx-cutin.is-char .lvx-cutin-slab { background: var(--accent); box-shadow: 0 -2px 0 rgba(255, 255, 255, 0.4), 0 30px 60px rgba(0, 0, 0, 0.6); }
+.app.window-app.os-leveling .lvx-cutin.is-char .lvx-cutin-big,
+.app.window-app.os-leveling .lvx-cutin.is-char .lvx-cutin-name { color: var(--accent-ink); }
+
+/* ---------- версии способности ---------- */
+.app.window-app.os-leveling .lvx-versions { margin-top: 26px; }
+.app.window-app.os-leveling .lvx-ver-scroll { overflow-x: auto; border-block: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
+.app.window-app.os-leveling .lvx-ver-table { width: 100%; margin: 0; border: 0; border-collapse: collapse; background: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.app.window-app.os-leveling .lvx-ver-table :is(th, td) { padding: 8px 12px; text-align: left; vertical-align: top; border: 0; border-bottom: 1px solid var(--line); background: none; }
+.app.window-app.os-leveling .lvx-ver-table tbody tr:last-child > * { border-bottom: 0; }
+.app.window-app.os-leveling .lvx-ver-table thead th { padding: 8px 8px 9px; border-bottom-color: var(--line-2); }
+.app.window-app.os-leveling .lvx-ver-table tbody th { width: 1%; white-space: nowrap; font: 400 12px/1.35 var(--f-body); color: var(--mute); }
+.app.window-app.os-leveling .lvx-ver-table td { min-width: 110px; font: 600 15px/1.25 var(--f-num); color: var(--paper-dim); }
+.app.window-app.os-leveling .lvx-ver-table td small { display: block; margin-top: 2px; font: 400 12px/1.3 var(--f-body); color: var(--mute); }
+.app.window-app.os-leveling .lvx-ver-table .is-cur { background: rgba(var(--accent-rgb), 0.08); }
+.app.window-app.os-leveling .lvx-ver-table td.is-cur { color: var(--paper); }
+.app.window-app.os-leveling .lvx-ver-table td.is-diff { color: var(--gold); }
+.app.window-app.os-leveling .lvx-ver-pick {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px; max-width: 220px;
+  padding: 5px 10px 4px; font: 600 13px/1.1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--paper-dim);
+}
+.app.window-app.os-leveling .lvx-ver-pick::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk));
+  background: var(--ink-700); transition: background var(--dur-s) var(--ease-out);
+}
+.app.window-app.os-leveling .lvx-ver-pick:hover::before { background: var(--ink-600); }
+.app.window-app.os-leveling .lvx-ver-pick:hover { color: var(--paper); }
+.app.window-app.os-leveling .lvx-ver-pick[aria-current="true"] { color: var(--accent-ink); }
+.app.window-app.os-leveling .lvx-ver-pick[aria-current="true"]::before { background: var(--accent); }
+.app.window-app.os-leveling .lvx-ver-pick .ic { width: 13px; height: 13px; color: var(--gold); }
+.app.window-app.os-leveling .lvx-ver-pick[aria-current="true"] .ic { color: currentColor; }
+.app.window-app.os-leveling .lvx-ver-note { margin-top: 8px; font-size: 12px; color: var(--mute); }
+.app.window-app.os-leveling .lvx-ver-note b { color: var(--gold); font-weight: 400; }
+
+/* бесконечную пульсацию выключаем совсем: общее правило «1 мс» сделало бы из неё мерцание */
+body.order-no-animations .app.window-app.os-leveling .lvx-teach.is-waiting::before { animation: none !important; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.os-leveling .lvx-teach.is-waiting::before { animation: none; opacity: 1; }
+  .app.window-app.os-leveling .lvx-teach-box .ic { transition: none; }
+}
+
 /* ---------- без анимаций (настройка системы и системная) ---------- */
 body.order-no-animations .app.window-app.os-leveling *,
 body.order-no-animations .app.window-app.os-leveling *::before,
@@ -598,6 +732,14 @@ body.order-no-animations .app.window-app.os-leveling *::after { transition-durat
   clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--cm-ink-2);
 }
 .chat-message .lvx-cm-head div { min-width: 0; }
+.chat-message .lvx-cm-ic {
+  position: relative; width: 32px; height: 32px; flex: none; color: var(--cm-paper);
+  clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--cm-ink-2);
+}
+.chat-message .lvx-cm-ic::after {
+  content: ""; position: absolute; inset: 20%; background: currentColor;
+  -webkit-mask: var(--m) center / contain no-repeat; mask: var(--m) center / contain no-repeat;
+}
 .chat-message .lvx-cm-head strong { display: block; font: 600 14px/1.2 var(--cm-display); letter-spacing: 0.03em; color: var(--cm-paper); }
 .chat-message .lvx-cm-head span { font-size: 12px; color: var(--cm-mute); }
 .chat-message .lvx-cm p { margin: 0; max-width: none; color: var(--cm-dim); font-size: 13px; }
@@ -649,3 +791,50 @@ body.order-no-animations .app.window-app.os-leveling *::after { transition-durat
 .chat-message .lvx-cm-btn.is-accent { color: var(--cm-accent-ink); }
 .chat-message .lvx-cm-btn.is-accent::before { background: var(--cm-accent); box-shadow: none; }
 .chat-message .lvx-cm-btn.is-accent:hover::before { filter: brightness(1.12); }
+
+/* ---------- карточки учителя (ГМу — с бонусом, всем — только кубики) ---------- */
+.chat-message .lvx-cm--teach,
+.chat-message .lvx-cm--teach-result { --cm-mint-rgb: 94, 242, 176; box-shadow: inset 0 0 0 1px rgba(var(--cm-mint-rgb), 0.45); }
+.chat-message .lvx-cm--teach-result { box-shadow: inset 0 0 0 1px rgba(var(--cm-mint-rgb), 0.3); }
+.chat-message .lvx-cm--teach.is-void { opacity: 0.6; box-shadow: inset 0 0 0 1px var(--cm-line); }
+.chat-message .lvx-cm--teach .lvx-cm-title { color: var(--cm-mint) !important; }
+.chat-message .lvx-cm .lvx-cm-note.is-warn { color: var(--cm-gold); }
+.chat-message .lvx-cm-die small { display: block; margin-top: 3px; font-size: 10px; font-weight: 500; opacity: 0.75; }
+
+/* поле, куда ГМ бросает учителя */
+.chat-message .lvx-cm-drop {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; margin: 8px 0; padding: 8px 10px;
+  background: var(--cm-ink-3); outline: 1px dashed var(--cm-line-3); outline-offset: -5px;
+  transition: background 160ms ease-out, outline-color 160ms ease-out;
+}
+.chat-message .lvx-cm-drop.is-over { background: rgba(var(--cm-mint-rgb), 0.14); outline-color: var(--cm-mint); }
+.chat-message .lvx-cm-drop.has-teacher { outline: 0; box-shadow: inset 0 0 0 1px rgba(var(--cm-mint-rgb), 0.5); }
+.chat-message .lvx-cm-drop:focus-visible { outline: 2px solid var(--cm-accent); outline-offset: 2px; }
+.chat-message .lvx-cm-drop img {
+  width: 36px; height: 36px; flex: none; object-fit: cover; border: 0;
+  clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--cm-ink-2);
+}
+.chat-message .lvx-cm-drop > span { min-width: 0; flex: 1; }
+.chat-message .lvx-cm-drop b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-message .lvx-cm-drop small { font: 500 12px/1.2 var(--cm-num); color: var(--cm-mute); }
+.chat-message .lvx-cm-drop-hint { font-size: 12px; color: var(--cm-mute); text-align: center; flex: 1; }
+.chat-message .lvx-cm-x {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: 0; padding: 0;
+  background: none; border: 0; border-radius: 0; box-shadow: inset 0 0 0 1px var(--cm-line-2); color: var(--cm-dim); cursor: pointer;
+}
+.chat-message .lvx-cm-x:hover { color: var(--cm-paper); box-shadow: inset 0 0 0 1px var(--cm-line-3); }
+.chat-message .lvx-cm-x:focus-visible { outline: 2px solid var(--cm-accent); outline-offset: 2px; }
+
+/* поля ГМа: бонус учителя, смежное О.О. */
+.chat-message .lvx-cm-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
+.chat-message .lvx-cm-field > span { font-size: 12px; color: var(--cm-dim); }
+.chat-message .lvx-cm-field small { display: block; font-size: 11px; color: var(--cm-mute); }
+.chat-message .lvx-cm-field :is(input, select) {
+  height: 28px; margin: 0; background: var(--cm-ink-3); border: 1px solid var(--cm-line-2); border-radius: 0;
+  color: var(--cm-paper); font: 600 14px/1 var(--cm-num);
+}
+.chat-message .lvx-cm-field input { flex: none; width: 64px; text-align: center; }
+.chat-message .lvx-cm-field select { min-width: 0; max-width: 100%; font: 13px/1 var(--cm-body); }
+.chat-message .lvx-cm-field :is(input, select):focus-visible { outline: 2px solid var(--cm-accent); outline-offset: 1px; }
+.chat-message .lvx-cm-adj { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin: 8px 0; }
+.chat-message .lvx-cm-adj .lvx-cm-field { flex: 1 1 160px; flex-direction: column; align-items: stretch; gap: 4px; margin: 0; }

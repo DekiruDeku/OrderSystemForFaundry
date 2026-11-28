@@ -1,16 +1,17 @@
 {{!-- Окно «Прокачка»: только каркас. Список, фокус, выбор улучшения и подсказки рисует module/leveling/OrderLevelingApp.js --}}
 <form class="lvx-form" autocomplete="off">
   <div class="lvx-top">
-    <div class="lvx-tabs" role="tablist" aria-label="Тип способностей">
+    <div class="lvx-tabs" role="tablist" aria-label="Что тренировать">
       <button type="button" role="tab" class="lvx-tab" data-tab="Spell" aria-selected="true" aria-controls="{{appId}}-body" id="{{appId}}-tab-Spell">Заклинания</button>
       <button type="button" role="tab" class="lvx-tab" data-tab="Skill" aria-selected="false" aria-controls="{{appId}}-body" id="{{appId}}-tab-Skill" tabindex="-1">Навыки</button>
+      <button type="button" role="tab" class="lvx-tab" data-tab="Char" aria-selected="false" aria-controls="{{appId}}-body" id="{{appId}}-tab-Char" tabindex="-1">Характеристики</button>
     </div>
     <div class="lvx-day"></div>
   </div>
 
   <div class="lvx-body" id="{{appId}}-body" role="tabpanel" aria-labelledby="{{appId}}-tab-Spell">
-    <nav class="lvx-rail" aria-label="Способности по кругам"></nav>
-    <section class="lvx-focus" aria-label="Выбранная способность"></section>
+    <nav class="lvx-rail" aria-label="Список для тренировки"></nav>
+    <section class="lvx-focus" aria-label="Что тренируется"></section>
   </div>
 
   <footer class="lvx-hint"></footer>
