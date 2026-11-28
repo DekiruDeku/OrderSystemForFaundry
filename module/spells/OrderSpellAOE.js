@@ -11,6 +11,7 @@ import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "../skills
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
 import { pickTargetsDialog } from "../apps/OrderMultiTargetPicker.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
+import { withCoverNote } from "../combat/OrderCover.js";
 import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
@@ -464,17 +465,18 @@ async function onSpellAoEDefenseClick(event) {
     defenseType === "block-strength" ? "Блок (Strength)" :
     "Блок (Stamina)";
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${defenseLabel}`
+    title: `Защитный бросок: ${defenseLabel}`,
+    cover: { defender: defenderToken, attacker: canvas.tokens.get(ctx.casterTokenId), attack: "area" }
   });
   if (!defenseSetup) return;
 
   const defenseRoll = await rollActorCharacteristic(defenderActor, defenseAttr, {
     scene: "Магия",
     action: "Защита",
-    source: defenseLabel,
+    source: withCoverNote(defenseLabel, defenseSetup),
     toMessage: false,
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
   });
 
   await emitToGM({

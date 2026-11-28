@@ -11,6 +11,7 @@ import { castDefensiveSpellDefense } from "./OrderSpellDefenseReaction.js";
 import { rollDefensiveSkillDefense } from "../skills/OrderSkillDefenseReaction.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
+import { withCoverNote } from "../combat/OrderCover.js";
 import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
 import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "../combat/OrderDodgeState.js";
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
@@ -485,22 +486,28 @@ async function onSpellDefenseClick(event) {
     }
 
     const defenseSetup = await promptDefenseRollSetup({
-        title: `Защитный бросок: ${defenseLabel}`
+        title: `Защитный бросок: ${defenseLabel}`,
+        cover: {
+            defender: defenderToken,
+            attacker: canvas.tokens.get(ctx.casterTokenId),
+            attack: String(ctx.delivery) === "attack-melee" ? "melee" : "ranged"
+        }
     });
     if (!defenseSetup) return;
 
     // Roll defense
     const defenseRoll = await rollActorCharacteristic(defenderActor, attribute, {
         rollMode: defenseSetup.rollMode,
-        manualModifier: defenseSetup.manualModifier
+        manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
     });
     const defenseInfo = summarizeDefenseRoll(defenseRoll);
     const defenseTotal = Number(defenseInfo.total ?? defenseRoll.total ?? 0);
+    const defenseSummary = withCoverNote(defenseInfo.text, defenseSetup);
 
     if (defenseType === "dodge") {
         await storeDodgeState(
             { actor: defenderActor, token: defenderToken },
-            { total: defenseTotal, rollSummary: defenseInfo.text, nat1: defenseInfo.nat1 }
+            { total: defenseTotal, rollSummary: defenseSummary, nat1: defenseInfo.nat1 }
         );
     }
 
@@ -509,7 +516,7 @@ async function onSpellDefenseClick(event) {
         messageId,
         defenseType,
         defenseTotal,
-        defenseRollSummary: defenseInfo.text,
+        defenseRollSummary: defenseSummary,
         defenseNat1: !!defenseInfo.nat1,
         dodgeReused: false
     });

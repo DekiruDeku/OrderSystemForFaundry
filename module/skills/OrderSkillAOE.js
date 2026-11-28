@@ -557,13 +557,14 @@ async function onSkillAoEDefenseClick(event) {
     defenseType === "block-strength" ? "Блок (Strength)" :
     "Блок (Stamina)";
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${defenseLabel}`
+    title: `Защитный бросок: ${defenseLabel}`,
+    cover: { defender: defenderToken, attacker: canvas.tokens.get(ctx.casterTokenId), attack: "area" }
   });
   if (!defenseSetup) return;
 
   const defenseRoll = await rollActorCharacteristic(defenderActor, defenseAttr, {
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
   });
 
   await emitToGM({

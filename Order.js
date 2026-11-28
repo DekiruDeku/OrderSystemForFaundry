@@ -64,6 +64,7 @@ import { registerArmorDefenseBuffTurnHook } from "./module/combat/OrderArmorDefe
 import { registerOrderMassRoll } from "./module/apps/OrderMassRoll.js";
 import { registerOrderAstralHealth } from "./module/mechanics/OrderAstralHealth.js";
 import { registerActionEconomy } from "./module/core/action-economy.js";
+import { registerOrderCover } from "./module/combat/OrderCover.js";
 import { syncAllManaOverflowDebuffs } from "./module/mechanics/OrderMagicFatigue.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
@@ -608,6 +609,8 @@ Hooks.once("init", function () {
   registerOrderAstralHealth();
   // Экономика действий хода: пулы Основных/Бонусных/особых действий, трата, сброс хода, перемещение
   registerActionEconomy();
+  // Укрытия: зоны-регионы с флагом Order.cover, ПКМ ГМа по зоне открывает настройку
+  registerOrderCover();
 
   // Global level-up summary popup for Skills/Spells (when system.Level increases).
   // У бойцов (Player) его заменяет окно «Прокачка»; диалог остаётся для NPC, дронов и перков.

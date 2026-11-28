@@ -4,6 +4,7 @@ import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "../skills
 import { buildCombatRollFlavor } from "../mechanics/OrderRollFlavor.js";
 import { collectMeleeWeaponDamageBuffs, spendMeleeWeaponDamageBuff } from "./OrderMeleeWeaponBuff.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
+import { withCoverNote } from "./OrderCover.js";
 import { applySpellEffects, normalizeConfiguredEffects } from "../spells/OrderSpellEffects.js";
 import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
 import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "./OrderDodgeState.js";
@@ -1082,27 +1083,29 @@ async function onDefenseClick(event) {
   }
 
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${label}`
+    title: `Защитный бросок: ${label}`,
+    cover: { defender: defenderToken, attacker: canvas.tokens.get(ctx.attackerTokenId), attack: "melee" }
   });
   if (!defenseSetup) return;
 
   const roll = await rollActorCharacteristic(defenderActor, attr, {
     scene: "Ближний бой",
     action: "Защита",
-    source: label,
+    source: withCoverNote(label, defenseSetup),
     toMessage: !isAoE,
     kind: "defense",
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
   });
 
   const defenseInfo = summarizeDefenseRoll(roll);
   const total = Number(defenseInfo.total ?? roll.total ?? 0);
+  const defenseSummary = withCoverNote(defenseInfo.text, defenseSetup);
 
   if (defenseType === "dodge") {
     await storeDodgeState(
       { actor: defenderActor, token: defenderToken },
-      { total, rollSummary: defenseInfo.text, nat1: defenseInfo.nat1 }
+      { total, rollSummary: defenseSummary, nat1: defenseInfo.nat1 }
     );
   }
 
@@ -1112,7 +1115,7 @@ async function onDefenseClick(event) {
     defenderTokenId: isAoE ? defenderTokenId : undefined,
     defenseType,
     defenseTotal: total,
-    defenseRollSummary: defenseInfo.text,
+    defenseRollSummary: defenseSummary,
     defenseNat1: !!defenseInfo.nat1,
     dodgeReused: false,
     defenderUserId: game.user.id
@@ -1238,18 +1241,20 @@ async function onDefenseVsPreemptClick(event) {
         defenseType === "block-stamina" ? "Блок (Stamina)" :
           "Защита";
 
+  // Защищается исходный атакующий, бьёт на опережение исходная цель.
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${label}`
+    title: `Защитный бросок: ${label}`,
+    cover: { defender: attackerToken, attacker: canvas.tokens.get(ctx.defenderTokenId), attack: "melee" }
   });
   if (!defenseSetup) return;
 
   const roll = await rollActorCharacteristic(attackerActor, attr, {
     scene: "Удар на опережение",
     action: "Защита",
-    source: label,
+    source: withCoverNote(label, defenseSetup),
     kind: "defense",
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
   });
 
   const total = Number(roll.total ?? 0);

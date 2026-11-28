@@ -1,4 +1,12 @@
 
+import {
+  activateCoverControl,
+  applyCoverRollMode,
+  buildCoverControlHtml,
+  evaluateDefenseCover,
+  readCoverChoice
+} from "../combat/OrderCover.js";
+
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
 
@@ -25,13 +33,31 @@ export function getDefenseD20Formula(mode = "normal") {
   return "1d20";
 }
 
+/**
+ * Диалог защитного броска.
+ * @param {object} [options.cover]  Укрытие: { defender, attacker, attack: "ranged"|"melee"|"area" }.
+ *   Без него строки «Укрытие» нет (спасброски).
+ * @returns {Promise<null|{rollMode, manualModifier, characteristic, cover, coverBonus}>}
+ *   rollMode уже учитывает надёжное укрытие; coverBonus (ненадёжное) прибавляется к броску отдельно.
+ */
 export async function promptDefenseRollSetup({
   title = "Настройка защитного броска",
   defaultRollMode = "normal",
   defaultManualModifier = 0,
   characteristics = [],
-  defaultCharacteristic = ""
+  defaultCharacteristic = "",
+  cover = null
 } = {}) {
+  let coverEval = null;
+  if (cover?.defender) {
+    try {
+      coverEval = evaluateDefenseCover(cover);
+    } catch (err) {
+      console.warn("Order | cover: не удалось проверить укрытие", err);
+    }
+  }
+  const coverControlHtml = buildCoverControlHtml(coverEval);
+
   const initialManual = Number(defaultManualModifier ?? 0) || 0;
   const characteristicOptions = Array.isArray(characteristics)
     ? Array.from(new Set(characteristics.map((v) => String(v || "").trim()).filter(Boolean)))
@@ -78,10 +104,13 @@ export async function promptDefenseRollSetup({
       const selectedCharacteristic = hasCharacteristicChoice
         ? String(html.find("#order-defense-characteristic").val() || resolvedCharacteristic || "").trim()
         : resolvedCharacteristic;
+      const chosenCover = readCoverChoice(html, coverEval);
       done({
-        rollMode: normalizeRollMode(rollMode),
+        rollMode: applyCoverRollMode(normalizeRollMode(rollMode), chosenCover),
         manualModifier,
-        characteristic: selectedCharacteristic
+        characteristic: selectedCharacteristic,
+        cover: chosenCover,
+        coverBonus: chosenCover?.type === "unreliable" ? chosenCover.value : 0
       });
     };
 
@@ -94,6 +123,7 @@ export async function promptDefenseRollSetup({
             <input type="number" id="order-defense-manual-mod" value="${initialManual}" />
           </div>
           ${characteristicControlHtml}
+          ${coverControlHtml}
         </form>
       `,
       buttons: {
@@ -111,6 +141,7 @@ export async function promptDefenseRollSetup({
         }
       },
       default: normalizeRollMode(defaultRollMode),
+      render: (html) => activateCoverControl(html, coverEval),
       close: () => done(null)
     }).render(true);
   });

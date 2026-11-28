@@ -4,6 +4,7 @@ import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "../skills
 import { buildCombatRollFlavor } from "../mechanics/OrderRollFlavor.js";
 import { collectWeaponAoETargetIds } from "./OrderWeaponAoE.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
+import { coverNote, withCoverNote } from "./OrderCover.js";
 import { buildWeaponAttackFormula, getWeaponAttackEntries, getWeaponAttackEntryLabel, resolveWeaponAttackSelection } from "./OrderWeaponAttackFormula.js";
 import { applyComputedDamageToItem } from "../mechanics/OrderDamageFormula.js";
 import { applySpellEffects, normalizeConfiguredEffects } from "../spells/OrderSpellEffects.js";
@@ -1215,7 +1216,9 @@ async function rollActorCharacteristic(actor, attribute, {
   source = null,
   toMessage = true,
   rollMode = "normal",
-  manualModifier = 0
+  manualModifier = 0,
+  coverBonus = 0,
+  coverText = ""
 } = {}) {
   const externalDefenseMod = getExternalRollModifierFromEffects(actor, "defense");
   const flavor = buildCombatRollFlavor({
@@ -1226,8 +1229,10 @@ async function rollActorCharacteristic(actor, attribute, {
     characteristic: attribute,
     applyModifiers: true,
     manualMod: Number(manualModifier ?? 0) || 0,
-    effectsMod: externalDefenseMod
+    effectsMod: externalDefenseMod,
+    extra: coverText ? [coverText] : []
   });
+  coverBonus = Number(coverBonus ?? 0) || 0;
 
   if (isActorCharacteristicHidden(actor, attribute)) {
     const autoRoll = makeAutoSuccessRoll(actor, attribute, { flavor });
@@ -1247,6 +1252,7 @@ async function rollActorCharacteristic(actor, attribute, {
   if (mods !== 0) parts.push(mods > 0 ? `+ ${mods}` : `- ${Math.abs(mods)}`);
   if (externalDefenseMod !== 0) parts.push(externalDefenseMod > 0 ? `+ ${externalDefenseMod}` : `- ${Math.abs(externalDefenseMod)}`);
   if (manualModifier !== 0) parts.push(manualModifier > 0 ? `+ ${manualModifier}` : `- ${Math.abs(manualModifier)}`);
+  if (coverBonus > 0) parts.push(`+ ${coverBonus}`);
 
   const roll = await new Roll(parts.join(" ")).roll();
 
@@ -1462,7 +1468,8 @@ async function onRangedDefenseClick(event) {
   }
 
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${label}`
+    title: `Защитный бросок: ${label}`,
+    cover: { defender: defenderToken, attacker: canvas.tokens.get(ctx.attackerTokenId), attack: "ranged" }
   });
   if (!defenseSetup) return;
 
@@ -1472,16 +1479,19 @@ async function onRangedDefenseClick(event) {
     source: label,
     toMessage: !isAoE,
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier,
+    coverBonus: defenseSetup.coverBonus,
+    coverText: coverNote(defenseSetup.cover)
   });
 
   const defenseInfo = summarizeDefenseRoll(defenseRoll);
   const defenseTotal = Number(defenseInfo.total ?? defenseRoll.total ?? 0);
+  const defenseSummary = withCoverNote(defenseInfo.text, defenseSetup);
 
   if (defenseType === "dodge") {
     await storeDodgeState(
       { actor: defenderActor, token: defenderToken },
-      { total: defenseTotal, rollSummary: defenseInfo.text, nat1: defenseInfo.nat1 }
+      { total: defenseTotal, rollSummary: defenseSummary, nat1: defenseInfo.nat1 }
     );
   }
 
@@ -1491,7 +1501,7 @@ async function onRangedDefenseClick(event) {
     defenderTokenId: isAoE ? defenderTokenId : undefined,
     defenseType,
     defenseTotal,
-    defenseRollSummary: defenseInfo.text,
+    defenseRollSummary: defenseSummary,
     defenseNat1: !!defenseInfo.nat1,
     dodgeReused: false,
     defenderUserId: game.user.id

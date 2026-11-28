@@ -11,6 +11,7 @@ import { castDefensiveSpellDefense } from "../spells/OrderSpellDefenseReaction.j
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "../spells/OrderSpellEffects.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
+import { withCoverNote } from "../combat/OrderCover.js";
 import { formatCharacteristicCheckTotal, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
 import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "../combat/OrderDodgeState.js";
 import { getActorArmorDefenseBonus } from "../combat/OrderArmorDefenseBuff.js";
@@ -447,21 +448,27 @@ async function onSkillDefenseClick(event) {
   }
 
   const defenseSetup = await promptDefenseRollSetup({
-    title: `Защитный бросок: ${defenseLabel}`
+    title: `Защитный бросок: ${defenseLabel}`,
+    cover: {
+      defender: defenderToken,
+      attacker: canvas.tokens.get(ctx.attackerTokenId),
+      attack: String(ctx.delivery) === "attack-melee" ? "melee" : "ranged"
+    }
   });
   if (!defenseSetup) return;
 
   const roll = await rollActorCharacteristic(defenderActor, attribute, {
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
   });
   const defenseInfo = summarizeDefenseRoll(roll);
   const defenseTotal = Number(defenseInfo.total ?? roll.total ?? 0) || 0;
+  const defenseSummary = withCoverNote(defenseInfo.text, defenseSetup);
 
   if (defenseType === "dodge") {
     await storeDodgeState(
       { actor: defenderActor, token: defenderToken },
-      { total: defenseTotal, rollSummary: defenseInfo.text, nat1: defenseInfo.nat1 }
+      { total: defenseTotal, rollSummary: defenseSummary, nat1: defenseInfo.nat1 }
     );
   }
 
@@ -470,7 +477,7 @@ async function onSkillDefenseClick(event) {
     messageId,
     defenseType,
     defenseTotal,
-    defenseRollSummary: defenseInfo.text,
+    defenseRollSummary: defenseSummary,
     defenseNat1: !!defenseInfo.nat1,
     dodgeReused: false
   });
