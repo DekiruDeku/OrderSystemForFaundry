@@ -58,6 +58,28 @@ const BIO_TEXTS = [
 ];
 
 const DEFAULT_CROP = { x: 50, y: 15, s: 1 };
+
+/* Валюта: три отдельных кошелька (system.gacs, system.dollars, system.yens).
+   Курс по рулбуку (Экономика, с. 54): 1 ГАЦ = 100 долларов = 13 000 иен. */
+const CURRENCIES = [
+  { id: "gac", field: "gacs", name: "ГАЦ", sign: "ГАЦ", rate: 1, digits: 2 },
+  { id: "usd", field: "dollars", name: "Доллары", sign: "$", rate: 100, digits: 2 },
+  { id: "jpy", field: "yens", name: "Иены", sign: "¥", rate: 13000, digits: 0 }
+];
+const CURRENCY_KEY = "order.osx.currency";
+/* Рулбук: ГАЦ можно перевести в иены, но не обратно. Чтобы не обходить это через доллары,
+   в ГАЦ не переводится ничего; доллары и иены меняются между собой свободно. */
+const EXCHANGE_INTO_GAC = false;
+const currencyById = (id) => CURRENCIES.find((c) => c.id === id) ?? CURRENCIES[0];
+const canExchange = (from, to) => from.id !== to.id && (EXCHANGE_INTO_GAC || to.id !== "gac");
+const roundTo = (v, d) => { const p = 10 ** d; return Math.round((Number(v) || 0) * p) / p; };
+const moneyText = (v, cur) => roundTo(v, cur.digits).toLocaleString("ru-RU", { maximumFractionDigits: cur.digits });
+const moneyRaw = (v, cur) => String(roundTo(v, cur.digits));
+const parseMoney = (v) => Number(String(v ?? "").replace(/[\s ]/g, "").replace(",", "."));
+const walletOf = (sys, cur) => roundTo(sys?.[cur.field], cur.digits);
+// Результат обмена округляется вниз: иначе обмен мелочью туда-обратно рождал бы деньги
+const exchangeOut = (amount, from, to) => { const p = 10 ** to.digits; return Math.floor(((amount * to.rate) / from.rate) * p + 1e-6) / p; };
+const RATE_TEXT = "1 ГАЦ = 100 $ = 13 000 ¥";
 const ORDER_RED = "#e3172f";
 
 /* Центральные алерты. Иконки обводкой, viewBox 64×64 */
@@ -90,7 +112,7 @@ const GUIDE = [
   [".osx-resources", "Показатели", "Здоровье, магическая усталость и стресс. Введите новое число: лист покажет урон, лечение или нагрузку. На пределе по центру выйдет предупреждение."],
   [".osx-effects", "Активные эффекты", "«Дебафф» накладывает состояние со стадией. Наведите на эффект, чтобы сменить стадию или снять его."],
   [".osx-menu", "Разделы", "Биография, инвентарь, снаряжение и способности. С клавиатуры меню листается стрелками."],
-  [".osx-hintbar", "Строка подсказок", "Показывает, что сделает клик по элементу под курсором. Справа баланс ГАЦ: клик открывает инвентарь."],
+  [".osx-hintbar", "Строка подсказок", "Показывает, что сделает клик по элементу под курсором. Справа кошелёк: клик открывает инвентарь, ПКМ переключает счёт с деньгами (ГАЦ, доллары, иены), наведение на валюту показывает другие счета."],
   [".window-header", "Шапка окна", "Edit включает правку. Кнопка с динамиком выключает звук листа, «Вид» открывает громкость, анимации и цвет листа."]
 ];
 
@@ -664,6 +686,12 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     this._osxApplyScheme();
     this._osxSyncHeader();
     this._osxSyncView();
+    this._osxApplyCurrency(form);
+    const exPop = app.querySelector(":scope > .osx-exchange:not([hidden])");
+    if (exPop) {
+      if (this.actor?.isOwner) { this._osxSyncExchange(exPop); requestAnimationFrame(() => this._osxPlaceExchange(exPop)); }
+      else this._osxToggleExchange(false, { silent: true });
+    }
     this._osxHintSrc = null;
     this._osxRenderHint(null);
 
@@ -706,11 +734,16 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       const guide = app.querySelector(":scope > .osx-guide:not([hidden])");
       const view = app.querySelector(":scope > .osx-view:not([hidden])");
       const emblems = app.querySelector(":scope > .osx-emblems:not([hidden])");
+      const exchange = app.querySelector(":scope > .osx-exchange:not([hidden])");
       if (e.key === "Escape") {
-        if (!guide && !view && !emblems && !this._osxCropDraft) return;
+        if (!guide && !view && !emblems && !exchange && !this._osxCropDraft) return;
         e.preventDefault();
         e.stopPropagation();
         if (guide) this._osxGuideClose();
+        else if (exchange) {
+          this._osxToggleExchange(false);
+          this.form?.querySelector(".osx-ex-open")?.focus({ preventScroll: true });
+        }
         else if (this._osxCropDraft) this._osxEndCrop(false);
         else if (emblems) {
           this._osxToggleEmblems(false);
@@ -731,6 +764,8 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       if (view && !e.target.closest?.(".osx-view, .osx-view-toggle")) this._osxToggleView(false);
       const emblems = app.querySelector(":scope > .osx-emblems:not([hidden])");
       if (emblems && !e.target.closest?.(".osx-emblems, .osx-rank-swap, .osx-rank-emblem")) this._osxToggleEmblems(false);
+      const exchange = app.querySelector(":scope > .osx-exchange:not([hidden])");
+      if (exchange && !e.target.closest?.(".osx-exchange, .inventory-gacs")) this._osxToggleExchange(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown, true);
@@ -782,6 +817,287 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     const pos = super.setPosition(position);
     if (this._osxGuideStep >= 0) requestAnimationFrame(() => this._osxGuideShow(this._osxGuideStep, true));
     return pos;
+  }
+
+  /* ================================================================== ВАЛЮТА */
+  // Три кошелька. Валюта показа общая для листов этого клиента и помнится между сессиями;
+  // ПКМ переключает её только между счетами, где есть деньги. ЛКМ по карточке открывает обмен.
+
+  _osxCurrencyId() {
+    return currencyById(store.get(CURRENCY_KEY, "gac")).id;
+  }
+
+  _osxWallets() {
+    const sys = this.actor?.system || {};
+    return Object.fromEntries(CURRENCIES.map((c) => [c.id, walletOf(sys, c)]));
+  }
+
+  _osxSetCurrency(id, fx = true) {
+    store.set(CURRENCY_KEY, currencyById(id).id);
+    for (const app of Object.values(ui.windows ?? {})) {
+      if (app instanceof OrderPlayerSheetX && app.rendered) app._osxApplyCurrency(app.form, fx && app === this);
+    }
+  }
+
+  _osxCycleCurrency(src) {
+    // Недописанная сумма сохраняется в своём кошельке до переключения
+    const typing = this.form?.querySelector(".inventory-gacs input");
+    if (typing && document.activeElement === typing) typing.blur();
+    const w = this._osxWallets();
+    const i = CURRENCIES.findIndex((c) => c.id === this._osxCurrencyId());
+    const next = [1, 2].map((k) => CURRENCIES[(i + k) % CURRENCIES.length]).find((c) => w[c.id] > 0);
+    if (!next) {
+      sfx("errorLow");
+      if (src && !calm()) { src.classList.remove("is-cur-deny"); reflow(src); src.classList.add("is-cur-deny"); }
+      return;
+    }
+    sfx("convertLow");
+    this._osxSetCurrency(next.id);
+  }
+
+  /** Сумма и подпись выбранного кошелька в нижней строке и в карточке инвентаря + окошко с другими счетами */
+  _osxApplyCurrency(form = this.form, fx = false) {
+    if (!form) return;
+    const cur = currencyById(this._osxCurrencyId());
+    const w = this._osxWallets();
+    const others = CURRENCIES.filter((c) => c.id !== cur.id);
+    const popHtml = `<div class="osx-cur-pop-title">Другие счета</div>${others.map((c) =>
+      `<div class="osx-cur-pop-row${w[c.id] > 0 ? "" : " is-empty"}"><em>${esc(c.name)}</em><strong>${moneyText(w[c.id], c)} ${esc(c.sign)}</strong></div>`).join("")}`;
+    const flip = [];
+
+    form.querySelectorAll(".osx-gacs").forEach((el) => {
+      el.dataset.cur = cur.id;
+      const b = el.querySelector("b"), s = el.querySelector(".osx-cur-sign");
+      if (b) { b.textContent = moneyText(w[cur.id], cur); flip.push(b); }
+      if (s) { s.textContent = cur.sign; flip.push(s); }
+      const pop = el.querySelector(".osx-cur-pop");
+      if (pop) pop.innerHTML = popHtml;
+      el.setAttribute("aria-label", `${cur.name}: ${moneyText(w[cur.id], cur)} ${cur.sign}. ${others.map((c) => `${c.name}: ${moneyText(w[c.id], c)}`).join(", ")}`);
+    });
+
+    const card = form.querySelector(".inventory-gacs");
+    if (card) {
+      card.dataset.cur = cur.id;
+      const name = card.querySelector(".osx-cur-name");
+      if (name) { name.textContent = cur.name; flip.push(name); }
+      card.querySelectorAll(".osx-cur-pips [data-cur]").forEach((p) => {
+        p.classList.toggle("is-on", p.dataset.cur === cur.id);
+        p.classList.toggle("is-empty", !(w[p.dataset.cur] > 0));
+      });
+      const pop = card.querySelector(".osx-cur-pop");
+      if (pop) pop.innerHTML = popHtml;
+      const inp = card.querySelector("input");
+      if (inp && document.activeElement !== inp) {
+        inp.name = `data.${cur.field}`;
+        inp.dataset.dtype = "Number";
+        inp.value = moneyRaw(w[cur.id], cur);
+        inp.setAttribute("aria-label", `Счёт: ${cur.name}`);
+        flip.push(inp);
+      }
+    }
+
+    if (!fx || calm()) return;
+    for (const el of flip) { el.classList.remove("is-cur-flip"); reflow(el); el.classList.add("is-cur-flip"); }
+    setTimeout(() => flip.forEach((el) => el.classList.remove("is-cur-flip")), 520);
+  }
+
+  /* --- обмен валют: живёт на уровне окна листа, встаёт под карточкой кошелька --- */
+  _osxToggleExchange(force, { silent = false } = {}) {
+    const app = this.element?.[0];
+    if (!app) return;
+    let pop = app.querySelector(":scope > .osx-exchange");
+    const open = (force ?? (!pop || pop.hidden)) && !!this.actor?.isOwner;
+    if (!pop && !open) return;
+    if (!pop) pop = this._osxBuildExchange(app);
+    if (pop.hidden === !open) return;
+    if (open) {
+      const w = this._osxWallets();
+      const view = currencyById(this._osxCurrencyId());
+      const from = w[view.id] > 0 ? view : CURRENCIES.find((c) => w[c.id] > 0) ?? view;
+      const to = CURRENCIES.find((c) => canExchange(from, c)) ?? CURRENCIES[1];
+      this._osxEx = { from: from.id, to: to.id };
+      pop.querySelector(".osx-ex-amount input").value = "";
+      this._osxSyncExchange(pop);
+      this._osxPlaceExchange(pop);
+    }
+    pop.hidden = !open;
+    if (!silent) sfx(open ? "open" : "close");
+    if (open) pop.querySelector(".osx-ex-amount input")?.focus({ preventScroll: true });
+  }
+
+  _osxBuildExchange(app) {
+    const pop = document.createElement("div");
+    pop.className = "osx-exchange";
+    pop.hidden = true;
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Обмен валют");
+    const uid = `${String(this.id || this.actor.id).replace(/[^\w-]/g, "")}-ex`;
+    const seg = (side, label) => `<div class="osx-ex-row"><span class="osx-ex-lab" id="${uid}-${side}">${label}</span>
+      <div class="osx-ex-seg" role="radiogroup" aria-labelledby="${uid}-${side}" data-side="${side}">
+        ${CURRENCIES.map((c) => `<button type="button" role="radio" data-cur="${c.id}" aria-checked="false"><span class="osx-ex-sign">${esc(c.sign)}</span><span class="osx-ex-bal"></span></button>`).join("")}
+      </div></div>`;
+    pop.innerHTML = `<div class="osx-ex-title">Обмен валют<span class="osx-ex-rate">${RATE_TEXT}</span></div>
+      ${seg("from", "Откуда")}
+      ${seg("to", "Куда")}
+      <label class="osx-ex-amount"><span class="osx-ex-lab">Сумма</span><input type="text" inputmode="decimal" autocomplete="off" placeholder="0" /><em class="osx-ex-unit"></em></label>
+      <div class="osx-ex-quick">${[["0.25", "25%"], ["0.5", "50%"], ["1", "Всё"]].map(([k, t]) => `<button type="button" data-part="${k}">${t}</button>`).join("")}</div>
+      <div class="osx-ex-preview" aria-live="polite"></div>
+      <div class="osx-ex-actions"><button type="button" class="osx-btn" data-ex="go">Перевести</button><button type="button" class="osx-ex-cancel" data-ex="cancel">Отмена</button></div>
+      <div class="osx-ex-rule">По рулбуку ГАЦ переводятся в валюту, но не обратно.</div>`;
+    app.appendChild(pop);
+
+    pop.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button");
+      if (!b || b.disabled) return;
+      const side = b.closest(".osx-ex-seg")?.dataset.side;
+      if (side) {
+        this._osxEx[side] = b.dataset.cur;
+        if (side === "from") {
+          const from = currencyById(this._osxEx.from);
+          if (!canExchange(from, currencyById(this._osxEx.to))) this._osxEx.to = (CURRENCIES.find((c) => canExchange(from, c)) ?? CURRENCIES[1]).id;
+          pop.querySelector(".osx-ex-amount input").value = "";
+        }
+        sfx("hover");
+        this._osxSyncExchange(pop);
+        return;
+      }
+      if (b.dataset.part) {
+        const from = currencyById(this._osxEx.from);
+        const bal = this._osxWallets()[from.id];
+        const p = 10 ** from.digits;
+        const v = b.dataset.part === "1" ? bal : Math.floor(bal * Number(b.dataset.part) * p) / p;
+        pop.querySelector(".osx-ex-amount input").value = moneyRaw(v, from);
+        sfx("hover");
+        this._osxSyncExchange(pop);
+        return;
+      }
+      if (b.dataset.ex === "cancel") this._osxToggleExchange(false);
+      if (b.dataset.ex === "go") this._osxDoExchange(pop);
+    });
+    const amount = pop.querySelector(".osx-ex-amount input");
+    amount.addEventListener("input", () => this._osxSyncExchange(pop));
+    amount.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter") return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this._osxDoExchange(pop);
+    });
+    pop.addEventListener("animationend", (e) => { if (e.animationName === "osx-cur-deny") pop.classList.remove("is-cur-deny"); });
+    return pop;
+  }
+
+  /** Перерисовать балансы, доступные кнопки и предпросмотр; вернуть проверенную сделку или null */
+  _osxSyncExchange(pop) {
+    const w = this._osxWallets();
+    const from = currencyById(this._osxEx?.from), to = currencyById(this._osxEx?.to);
+    pop.querySelectorAll(".osx-ex-seg").forEach((segEl) => {
+      const side = segEl.dataset.side;
+      segEl.querySelectorAll("button[data-cur]").forEach((b) => {
+        const c = currencyById(b.dataset.cur);
+        b.querySelector(".osx-ex-bal").textContent = moneyText(w[c.id], c);
+        b.setAttribute("aria-checked", String(c.id === (side === "from" ? from.id : to.id)));
+        b.disabled = side === "from" ? !(w[c.id] > 0) : !canExchange(from, c);
+        b.title = side === "to" && c.id === "gac" && !canExchange(from, c) && from.id !== "gac" ? "По рулбуку в ГАЦ не переводят" : "";
+      });
+    });
+    pop.querySelector(".osx-ex-unit").textContent = from.sign;
+    const raw = pop.querySelector(".osx-ex-amount input").value;
+    const amt = roundTo(parseMoney(raw), from.digits);
+    const bal = w[from.id];
+    const prev = pop.querySelector(".osx-ex-preview");
+    const go = pop.querySelector('[data-ex="go"]');
+    let deal = null, msg = "", bad = false;
+    if (!(bal > 0)) { msg = "На счетах нет денег для обмена"; bad = true; }
+    else if (!canExchange(from, to)) { msg = "Выберите, куда перевести"; bad = true; }
+    else if (!String(raw).trim()) msg = `Доступно: ${moneyText(bal, from)} ${from.sign}`;
+    else if (!Number.isFinite(amt) || amt <= 0) { msg = "Введите сумму больше нуля"; bad = true; }
+    else if (amt > bal) { msg = `Не хватает: на счёте ${moneyText(bal, from)} ${from.sign}`; bad = true; }
+    else {
+      const out = exchangeOut(amt, from, to);
+      if (out <= 0) { msg = `Слишком мало: получится меньше 1 ${to.digits ? "цента" : to.sign}`; bad = true; }
+      else {
+        deal = { from, to, amt, out };
+        msg = `<b>−${moneyText(amt, from)} ${esc(from.sign)}</b><i aria-hidden="true">→</i><b class="is-gain">+${moneyText(out, to)} ${esc(to.sign)}</b>
+          <small>Останется ${moneyText(bal - amt, from)} ${esc(from.sign)} · станет ${moneyText(w[to.id] + out, to)} ${esc(to.sign)}</small>`;
+      }
+    }
+    prev.innerHTML = deal ? msg : esc(msg);
+    prev.classList.toggle("is-bad", bad);
+    go.disabled = !deal;
+    return deal;
+  }
+
+  _osxPlaceExchange(pop) {
+    const app = this.element?.[0];
+    if (!app) return;
+    const anchor = this.form?.querySelector(".inventory-gacs");
+    const a = app.getBoundingClientRect();
+    const k = app.offsetWidth ? a.width / app.offsetWidth : 1;
+    const r = anchor?.getBoundingClientRect();
+    if (!r || !r.width) { pop.style.left = `${Math.max(8, Math.round(app.offsetWidth / 2 - 150))}px`; pop.style.top = "30%"; return; }
+    const left = Math.round((r.left - a.left) / k);
+    pop.style.left = `${Math.max(8, Math.min(left, app.offsetWidth - 308))}px`;
+    pop.style.top = `${Math.round((r.bottom - a.top) / k) + 10}px`;
+  }
+
+  async _osxDoExchange(pop) {
+    const deal = this._osxSyncExchange(pop);
+    if (!deal || !this.actor?.isOwner) {
+      sfx("errorLow");
+      if (!calm()) { pop.classList.remove("is-cur-deny"); reflow(pop); pop.classList.add("is-cur-deny"); }
+      return;
+    }
+    const { from, to, amt, out } = deal;
+    const w = this._osxWallets();
+    const left = roundTo(w[from.id] - amt, from.digits);
+    this._osxToggleExchange(false, { silent: true });
+    // Опустевший кошелёк больше не показываем: переходим на счёт, куда пришли деньги
+    if (left <= 0 && this._osxCurrencyId() === from.id) store.set(CURRENCY_KEY, to.id);
+    sfx("convertLow");
+    await this.actor.update({
+      [`system.${from.field}`]: left,
+      [`system.${to.field}`]: roundTo(w[to.id] + out, to.digits)
+    });
+  }
+
+  /** Кошелёк изменился: счётчик крутится к новому значению, суммы всплывают над карточкой */
+  _osxWalletFx(prev, now, form, quiet) {
+    const cur = currencyById(this._osxCurrencyId());
+    const changed = CURRENCIES.filter((c) => (prev[c.id] ?? 0) !== (now[c.id] ?? 0));
+    if (!changed.length) return;
+    const total = (o) => CURRENCIES.reduce((s, c) => s + (o[c.id] ?? 0) / c.rate, 0);
+    // обмен уже озвучен convertLow; пополнение и трата — своими звуками
+    const exchanged = changed.length > 1 && Math.abs(total(prev) - total(now)) < 0.01;
+    if (!exchanged) sfx(total(now) > total(prev) ? "pick" : "drop");
+    if (quiet) return;
+
+    if (changed.includes(cur)) {
+      const b = form.querySelector(".osx-gacs b");
+      const from = prev[cur.id] ?? 0, to = now[cur.id] ?? 0, t0 = performance.now();
+      const tick = (t) => {
+        if (!b?.isConnected) return;
+        const k = Math.min(1, (t - t0) / 520), e = 1 - Math.pow(1 - k, 3);
+        b.textContent = moneyText(k < 1 ? from + (to - from) * e : to, cur);
+        if (k < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    const card = form.querySelector(".inventory-gacs");
+    if (!card) return;
+    changed.forEach((c, i) => {
+      const d = (now[c.id] ?? 0) - (prev[c.id] ?? 0);
+      const el = document.createElement("span");
+      el.className = `osx-cur-float ${d > 0 ? "is-gain" : "is-loss"}`;
+      el.setAttribute("aria-hidden", "true");
+      el.style.marginLeft = `${(i - (changed.length - 1) / 2) * 84}px`;
+      el.style.animationDelay = `${i * 110}ms`;
+      el.textContent = `${d > 0 ? "+" : "−"}${moneyText(Math.abs(d), c)} ${c.sign}`;
+      card.appendChild(el);
+      setTimeout(() => el.remove(), 1500 + i * 110);
+      const pip = card.querySelector(`.osx-cur-pips [data-cur="${c.id}"]`);
+      if (pip) { pip.classList.remove("is-ping"); reflow(pip); pip.classList.add("is-ping"); }
+    });
   }
 
   /* ================================================================== СТРОКА-ХИНТ */
@@ -875,13 +1191,29 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       this.actor.osToggleAstralHealth?.();
     });
 
-    // ГАЦ в строке-хинте: открыть инвентарь и поле суммы
-    form.querySelector(".osx-gacs")?.addEventListener("click", () => {
+    // Кошельки: ПКМ — следующий счёт с деньгами, ЛКМ по карточке — обмен, наведение на название — другие счета
+    form.querySelectorAll(".osx-gacs, .inventory-gacs").forEach((el) => {
+      el.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this._osxCycleCurrency(el);
+      });
+      const peek = el.querySelector("[data-cur-peek]");
+      peek?.addEventListener("pointerenter", () => el.classList.add("is-peek"));
+      peek?.addEventListener("pointerleave", () => el.classList.remove("is-peek"));
+      el.addEventListener("animationend", (e) => { if (e.animationName === "osx-cur-deny") el.classList.remove("is-cur-deny"); });
+    });
+    form.querySelector(".inventory-gacs")?.addEventListener("click", (e) => {
+      if (e.button !== 0 || e.target.closest("input")) return;
+      e.preventDefault(); // подпись — label: без этого клик уводит фокус в поле суммы
+      this._osxToggleExchange();
+    });
+
+    // Кошелёк в строке-хинте: открыть инвентарь и обмен под карточкой
+    form.querySelector(".osx-gacs")?.addEventListener("click", (e) => {
+      if (e.target.closest?.(".osx-cur-pop")) return;
       this._osxSwitchTab("inventory");
-      setTimeout(() => {
-        const inp = this.form?.querySelector('input[name="data.gacs"]');
-        if (inp) { inp.focus(); inp.select?.(); }
-      }, calm() ? 0 : 260);
+      setTimeout(() => this._osxToggleExchange(true), calm() ? 0 : 280);
     });
 
     // Звуки нажатий: только запуск бросков и диалогов, результат озвучивает diff после рендера
@@ -1280,7 +1612,7 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     for (const k of STAT_KEYS) stats[k] = { value: num(s[k]?.value), filled: num(s[k]?.filledSegments) };
     const effects = new Map();
     for (const e of this.actor.effects ?? []) effects.set(e.id, num(e.flags?.Order?.stateKey));
-    return { res, stats, effects, rank: num(s.Rank), emblem: this._osxEmblem().id, gacs: num(s.gacs), img: this.actor.img, edit: !!this._osEditMode, astral: !!s.AstralHealth?.active };
+    return { res, stats, effects, rank: num(s.Rank), emblem: this._osxEmblem().id, wallets: this._osxWallets(), img: this.actor.img, edit: !!this._osEditMode, astral: !!s.AstralHealth?.active };
   }
 
   _osxDiff(prev, now, form) {
@@ -1386,21 +1718,8 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       if (effSound === "stamp") this._osxTrauma(0.12);
     }
 
-    // ГАЦ
-    if (now.gacs !== prev.gacs) {
-      sfx(now.gacs > prev.gacs ? "pick" : "drop");
-      const b = form.querySelector(".osx-gacs b");
-      if (b && !quiet) {
-        const from = prev.gacs, to = now.gacs, t0 = performance.now();
-        const tick = (t) => {
-          if (!b.isConnected) return;
-          const k = Math.min(1, (t - t0) / 520), e = 1 - Math.pow(1 - k, 3);
-          b.textContent = Math.round(from + (to - from) * e).toLocaleString("ru-RU");
-          if (k < 1) requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }
-    }
+    // Кошельки
+    this._osxWalletFx(prev.wallets ?? {}, now.wallets ?? {}, form, quiet);
   }
 
   /** Смена обычного ⇄ астрального здоровья: строка перекрашивается и «переворачивается», без урона и лечения */

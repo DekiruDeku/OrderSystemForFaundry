@@ -247,9 +247,11 @@
 
         <div id="inventory" class="tab-bar os-left-tab">
           <div class="inventory-capacity">
-            <div class="inventory-gacs osx-cap-card" data-hint="ГАЦ~введите сумму, валюта Ордена">
-              <label class="osx-label" for="{{osx.uid}}-gacs">ГАЦ</label>
-              <input id="{{osx.uid}}-gacs" type="text" inputmode="numeric" name="data.gacs" value="{{data.gacs}}" data-dtype="Number" />
+            <div class="inventory-gacs osx-cap-card" data-cur="gac" data-hint="ЛКМ~обмен валют по курсу рулбука|ПКМ~следующий счёт, где есть деньги|Валюта~наведите, чтобы увидеть другие счета|Число~поправить сумму этого счёта">
+              <label class="osx-label" for="{{osx.uid}}-gacs"><span class="osx-cur-name" data-cur-peek data-hint-key="Валюта">ГАЦ</span><span class="osx-cur-pips" aria-hidden="true"><i data-cur="gac" class="is-on">ГАЦ</i><i data-cur="usd">$</i><i data-cur="jpy">¥</i></span></label>
+              <input id="{{osx.uid}}-gacs" type="text" inputmode="decimal" name="data.gacs" value="{{data.gacs}}" data-dtype="Number" data-hint-key="Число" />
+              <button type="button" class="osx-ex-open" aria-label="Обмен валют" data-hint-key="ЛКМ">⇄</button>
+              <div class="osx-cur-pop" role="tooltip"></div>
             </div>
             <div class="osx-cap-card {{#if osx.inv.capOver}}is-over{{/if}}" data-hint="Грузоподъёмность~считает система, предметы вне хранилища">
               <span class="osx-label">Грузоподъёмность</span>
@@ -306,8 +308,9 @@
 
   <footer class="osj-hintbar osx-hintbar">
     <div class="osj-hint osx-hint" aria-live="polite"></div>
-    <div class="osj-gacs osx-gacs" role="button" tabindex="0" data-hint="ГАЦ~валюта Ордена|ЛКМ~открыть инвентарь и изменить сумму">
-      <b>{{osx.gacsText}}</b><span>ГАЦ</span>
+    <div class="osj-gacs osx-gacs" role="button" tabindex="0" data-cur="gac" data-hint="Кошелёк~ГАЦ, доллары, иены|ЛКМ~открыть инвентарь и обмен|ПКМ~следующий счёт, где есть деньги|Валюта~наведите, чтобы увидеть другие счета">
+      <b>{{osx.gacsText}}</b><span class="osx-cur-sign" data-cur-peek data-hint-key="Валюта">ГАЦ</span>
+      <div class="osx-cur-pop" role="tooltip"></div>
     </div>
   </footer>
 </form>

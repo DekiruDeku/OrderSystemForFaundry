@@ -677,6 +677,112 @@ body.order-no-animations .app.window-app.osx .osx-res.is-astral-swap .osx-astral
 .app.window-app.osx .osx-gacs span { font: 600 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
 .app.window-app.osx .osx-gacs:hover b { color: var(--gold); }
 
+/* =========================================================================
+   КОШЕЛЬКИ: ГАЦ, доллары, иены. ПКМ — счёт с деньгами, ЛКМ — обмен, наведение на валюту — другие счета
+   ========================================================================= */
+.app.window-app.osx .inventory-gacs { position: relative; cursor: pointer; transition: border-color var(--dur-s) ease, background-color var(--dur-s) ease; }
+.app.window-app.osx .inventory-gacs:hover { border-color: rgba(240, 195, 90, 0.5); background: rgba(240, 195, 90, 0.09); }
+.app.window-app.osx .inventory-gacs .osx-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; cursor: pointer; }
+.app.window-app.osx .inventory-gacs input { cursor: text; padding-right: 30px; }
+.app.window-app.osx .osx-cur-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-block; cursor: help; border-bottom: 1px dotted rgba(240, 195, 90, 0.45); }
+.app.window-app.osx .osx-cur-pips { display: inline-flex; gap: 3px; flex: none; }
+.app.window-app.osx .osx-cur-pips i { font: 600 9px/1 var(--f-display); font-style: normal; letter-spacing: 0.06em; padding: 2px 4px; color: var(--paper-dim); border: 1px solid rgba(240, 195, 90, 0.3); transform: skewX(-14deg); transition: color 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out), opacity 160ms ease; }
+.app.window-app.osx .osx-cur-pips i.is-empty { opacity: 0.38; border-style: dashed; }
+.app.window-app.osx .osx-cur-pips i.is-on { color: #14101a; background: var(--gold); border-color: var(--gold); opacity: 1; border-style: solid; }
+.app.window-app.osx .osx-cur-pips i.is-ping { animation: osx-cur-ping 620ms var(--ease-snap); }
+
+/* кнопка обмена в углу карточки */
+.app.window-app.osx .osx-ex-open { position: absolute; right: 8px; bottom: 8px; width: 24px; height: 24px; margin: 0; padding: 0; display: grid; place-items: center; font: 700 14px/1 var(--f-num); color: var(--gold); background: transparent; border: 1px solid rgba(240, 195, 90, 0.45); border-radius: 0; transform: skewX(-10deg); cursor: pointer; transition: background-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press); }
+.app.window-app.osx .inventory-gacs:hover .osx-ex-open, .app.window-app.osx .osx-ex-open:focus-visible { background: var(--gold); color: #14101a; }
+.app.window-app.osx .osx-ex-open:active { transform: skewX(-10deg) scale(0.9); }
+
+/* окошко «Другие счета» */
+.app.window-app.osx .osx-cur-pop { position: absolute; z-index: 30; left: 6px; top: calc(100% + 6px); min-width: 176px; padding: 8px 10px; background: var(--ink-800); border: 1px solid rgba(240, 195, 90, 0.35); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.6); opacity: 0; visibility: hidden; transform: translateY(-6px); pointer-events: none; transition: opacity 120ms ease, transform 180ms var(--ease-enter), visibility 0s linear 180ms; cursor: default; }
+.app.window-app.osx .osx-gacs { position: relative; }
+.app.window-app.osx .osx-gacs .osx-cur-pop { left: auto; right: -4px; top: auto; bottom: calc(100% + 10px); transform: translateY(6px); }
+.app.window-app.osx .is-peek > .osx-cur-pop { opacity: 1; visibility: visible; transform: none; transition: opacity 120ms ease, transform 180ms var(--ease-enter), visibility 0s; }
+.app.window-app.osx .osx-cur-pop::before { content: ""; position: absolute; left: 0; top: 0; width: 26px; height: 2px; background: var(--gold); }
+.app.window-app.osx .osx-cur-pop-title { margin-bottom: 6px; font: 600 10px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+.app.window-app.osx .osx-cur-pop-row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 3px 0; }
+.app.window-app.osx .osx-cur-pop-row + .osx-cur-pop-row { border-top: 1px solid var(--line); }
+.app.window-app.osx .osx-cur-pop-row em { font: 500 11.5px/1.2 var(--f-display); font-style: normal; letter-spacing: 0.06em; color: var(--paper-dim); text-transform: none; }
+.app.window-app.osx .osx-cur-pop-row strong { font: 700 14px/1 var(--f-num); color: #fff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.app.window-app.osx .osx-cur-pop-row.is-empty strong { color: var(--mute); font-weight: 500; }
+
+/* смена счёта и отказ */
+.app.window-app.osx .is-cur-flip { display: inline-block; animation: osx-cur-flip 420ms var(--ease-snap) both; }
+.app.window-app.osx .inventory-gacs input.is-cur-flip { display: block; }
+.app.window-app.osx .is-cur-deny { animation: osx-cur-deny 300ms var(--ease-out); }
+
+/* суммы обмена всплывают над карточкой */
+.app.window-app.osx .osx-cur-float { position: absolute; left: 50%; top: 4px; z-index: 5; font: 800 17px/1 var(--f-num); white-space: nowrap; pointer-events: none; text-shadow: 0 2px 0 var(--ink-900), 0 0 12px rgba(0, 0, 0, 0.8); animation: osx-float-num 1300ms var(--ease-out) both; }
+.app.window-app.osx .osx-cur-float.is-gain { color: var(--gold); }
+.app.window-app.osx .osx-cur-float.is-loss { color: var(--paper-dim); }
+
+/* окно обмена: на уровне окна, под карточкой кошелька */
+.app.window-app.osx > .osx-exchange {
+  position: absolute; z-index: 45;
+  width: 300px; padding: 12px 14px 12px;
+  display: grid; gap: 10px;
+  background: var(--ink-800);
+  border: 1px solid rgba(240, 195, 90, 0.4);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.65);
+  color: var(--paper-dim);
+  transform-origin: 24px 0;
+  animation: osx-ex-in 260ms var(--ease-snap);
+}
+.app.window-app.osx > .osx-exchange[hidden] { display: none; }
+.app.window-app.osx > .osx-exchange.is-cur-deny { animation: osx-cur-deny 300ms var(--ease-out); }
+.app.window-app.osx > .osx-exchange::before { content: ""; position: absolute; left: 0; top: 0; width: 40px; height: 2px; background: var(--gold); }
+.app.window-app.osx .osx-ex-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 600 13px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); }
+.app.window-app.osx .osx-ex-rate { font: 500 10.5px/1 var(--f-num); letter-spacing: 0.02em; text-transform: none; color: var(--gold); white-space: nowrap; }
+.app.window-app.osx .osx-ex-row { display: grid; gap: 5px; }
+.app.window-app.osx .osx-ex-lab { font: 600 10px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osx .osx-ex-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.app.window-app.osx .osx-ex-seg button {
+  display: grid; gap: 4px; justify-items: start; margin: 0; padding: 6px 8px;
+  background: rgba(255, 240, 244, 0.04); border: 1px solid var(--line); border-radius: 0;
+  color: var(--paper-dim); cursor: pointer; text-align: left;
+  transition: background-color var(--dur-s) ease, border-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osx .osx-ex-seg button:hover:not(:disabled), .app.window-app.osx .osx-ex-seg button:focus-visible { border-color: rgba(240, 195, 90, 0.6); color: #fff; }
+.app.window-app.osx .osx-ex-seg button:active:not(:disabled) { transform: scale(0.96); }
+.app.window-app.osx .osx-ex-seg button[aria-checked="true"] { background: rgba(240, 195, 90, 0.16); border-color: var(--gold); color: #fff; }
+.app.window-app.osx .osx-ex-seg button:disabled { opacity: 0.35; cursor: not-allowed; }
+.app.window-app.osx .osx-ex-sign { font: 600 11px/1 var(--f-display); letter-spacing: 0.1em; color: var(--gold); }
+.app.window-app.osx .osx-ex-bal { font: 700 13px/1 var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.app.window-app.osx .osx-ex-amount { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-2); background: rgba(255, 240, 244, 0.03); cursor: text; }
+.app.window-app.osx .osx-ex-amount:focus-within { border-color: var(--gold); }
+.app.window-app.osx .osx-exchange .osx-ex-amount input { min-width: 0; width: 100%; height: auto; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; font: 800 20px/1.1 var(--f-num); color: #fff; font-variant-numeric: tabular-nums; text-align: right; }
+.app.window-app.osx .osx-ex-unit { font: 600 12px/1 var(--f-display); font-style: normal; letter-spacing: 0.1em; color: var(--gold); }
+.app.window-app.osx .osx-ex-quick { display: flex; gap: 4px; }
+.app.window-app.osx .osx-ex-quick button { flex: 1; height: 22px; margin: 0; padding: 0; font: 600 10.5px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); background: transparent; border: 1px solid var(--line); border-radius: 0; cursor: pointer; transition: color var(--dur-s) ease, border-color var(--dur-s) ease; }
+.app.window-app.osx .osx-ex-quick button:hover, .app.window-app.osx .osx-ex-quick button:focus-visible { color: #fff; border-color: rgba(240, 195, 90, 0.6); }
+.app.window-app.osx .osx-ex-preview { min-height: 38px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0 0; border-top: 1px solid var(--line); font: 500 12px/1.3 var(--f-display); color: var(--paper-dim); }
+.app.window-app.osx .osx-ex-preview b { font: 800 16px/1 var(--f-num); color: #fff; font-variant-numeric: tabular-nums; }
+.app.window-app.osx .osx-ex-preview b.is-gain { color: var(--gold); }
+.app.window-app.osx .osx-ex-preview i { font-style: normal; color: var(--mute); }
+.app.window-app.osx .osx-ex-preview small { flex-basis: 100%; font-size: 11px; color: var(--mute); }
+.app.window-app.osx .osx-ex-preview.is-bad { color: var(--red-text); }
+.app.window-app.osx .osx-ex-actions { display: flex; align-items: center; gap: 10px; }
+.app.window-app.osx .osx-exchange .osx-btn { background: var(--gold); color: #14101a; }
+.app.window-app.osx .osx-exchange .osx-btn:disabled { opacity: 0.4; cursor: not-allowed; filter: grayscale(0.6); }
+.app.window-app.osx .osx-ex-cancel { height: 30px; margin: 0; padding: 0 10px; width: auto; font: 600 12px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); background: transparent; border: 0; cursor: pointer; }
+.app.window-app.osx .osx-ex-cancel:hover, .app.window-app.osx .osx-ex-cancel:focus-visible { color: #fff; }
+.app.window-app.osx .osx-ex-rule { font: 500 10.5px/1.3 var(--f-display); color: var(--mute); }
+
+@keyframes osx-cur-flip {
+  0% { transform: translateY(-85%) skewX(-12deg); opacity: 0; filter: blur(2px); }
+  55% { opacity: 1; filter: none; }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes osx-cur-deny { 0%, 100% { translate: 0 0; } 20% { translate: -6px 0; } 45% { translate: 5px 0; } 70% { translate: -3px 0; } }
+@keyframes osx-cur-ping { 0% { transform: skewX(-14deg) scale(1.6); } 100% { transform: skewX(-14deg); } }
+@keyframes osx-ex-in { 0% { opacity: 0; transform: translateY(-14px) scale(0.92); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osx > .osx-exchange, .app.window-app.osx .osx-cur-float { animation: none; }
+}
+
 /* портрет: инструменты кадра и смены картинки только в режиме Edit */
 .app.window-app.osx:not(.is-edit) .osx-portrait-tools { display: none; }
 .app.window-app.osx:not(.is-edit) .osx-portrait-img { cursor: default; }
