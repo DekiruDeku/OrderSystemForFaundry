@@ -18,7 +18,8 @@
     "module/ui/OrderClientSettings.js",
     "module/ui/OrderPlayerRating.js",
     "module/ui/token-hud/OrderTokenHud.js",
-    "module/mechanics/OrderTokenStealth.js"
+    "module/mechanics/OrderTokenStealth.js",
+    "module/ui/academy/academy.js"
   ],
   "socket": true,
   "styles": [
@@ -51,6 +52,9 @@
     },
     {
       "src": "styles/order-leveling.css"
+    },
+    {
+      "src": "styles/order-academy.css"
     }
   ],
   "packs": [

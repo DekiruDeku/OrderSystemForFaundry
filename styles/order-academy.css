@@ -1,0 +1,1300 @@
+/* =========================================================================
+   «Академия» — мастер создания персонажа, мастер повышения ранга, листы класса и расы.
+   Файл собран из стилей прототипа «Академии» (creation-concept/css/creation.css).
+   Стоит поверх styles/order-item-x.css системы: те же токены, плашки, кольца, слой эффектов.
+   ========================================================================= */
+
+/* ---------- окна: минимальный размер, чтобы сетка мастера не ломалась ---------- */
+.app.window-app.osi.osa { min-width: min(900px, calc(100vw - 32px)); min-height: min(600px, calc(100vh - 32px)); }
+.app.window-app.osi.osa.osa-rank { min-width: min(860px, calc(100vw - 32px)); min-height: min(580px, calc(100vh - 32px)); }
+.app.window-app.osi.osk { min-width: min(760px, calc(100vw - 32px)); min-height: min(520px, calc(100vh - 32px)); }
+
+/* ---------- подсказка кнопки «?» мастера: системная, висит на body ---------- */
+body > .os-ccw-floating-tooltip {
+  padding: 9px 12px 10px;
+  font: 400 13px/1.4 "OSX Hauss", "Signika", sans-serif;
+  text-align: start; color: #f4eff1;
+  background: #09080c;
+  border: 0; border-radius: 0;
+  border-left: 3px solid #e3172f;
+  box-shadow: inset 0 0 0 1px rgba(255, 240, 244, 0.16), 0 14px 30px rgba(0, 0, 0, 0.55);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%);
+}
+
+/* =========================================================================
+   ОПБСАН · «Выпуск из Академии»
+   Помощник создания персонажа (.os-ccw.osa), повышение ранга (.os-rankup.osa-rank),
+   листы класса и расы «Кодекс + конструктор» (.osk).
+   Стоит поверх arsenal.css: те же токены, плашки, кольца, слой эффектов.
+   Префиксы: osa (мастера), osk (кодекс). osc занят скином чата, osx — листом бойца.
+   ========================================================================= */
+
+/* =========================================================================
+   ОКНО МАСТЕРА: сетка «шапка / дорожка · сцена · досье / кнопки / хинт»
+   ========================================================================= */
+.app.window-app.osi.osa .osa-form {
+  position: relative; flex: 1; min-height: 0; margin: 0;
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr) 276px;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "head head head"
+    "path stage dos"
+    "foot foot foot"
+    "hint hint hint";
+}
+@container (max-width: 1020px) { .app.window-app.osi.osa .osa-form { grid-template-columns: 172px minmax(0, 1fr) 252px; } }
+.app.window-app.osi.osa .osi-hint { grid-area: hint; }
+.app.window-app.osi.osa .osa-path,
+.app.window-app.osi.osa .osa-dossier,
+.app.window-app.osi.osa .os-ccw-header,
+.app.window-app.osi.osa .os-ccw-footer,
+.app.window-app.osi.osa .osi-hint { transition: opacity 260ms ease, filter 260ms ease; }
+
+/* фон мастера: кольца левее центра сцены, гигантское слово слева, скан-полоса и пыль */
+.app.window-app.osi.osa .osi-orbit {
+  left: 56%; top: 58%;
+  transform: translate(-50%, -50%) translate(var(--ox, 0px), var(--oy, 0px)) rotate(var(--kick, 0deg)) scale(var(--kick-s, 1));
+  transition: transform 760ms var(--ease-snap), opacity var(--dur-l) ease;
+}
+/* кольца стоят в центре сцены только на бросках d20/d12 и обрамляют кость;
+   на остальных шагах уходят вправо-вниз и гаснут, чтобы линии знака не резали текст карточек */
+.app.window-app.osi.osa:not([data-step="1"]):not([data-step="2"]) .osi-orbit { --ox: 150px; --oy: 70px; opacity: 0.4; }
+.app.window-app.osi.osa .osi-giant { left: 190px; right: auto; bottom: -2%; font-size: clamp(84px, 19cqh, 150px); }
+.app.window-app.osi.osa .osi-giant.is-swap { animation: osa-giant-swap 640ms var(--ease-out); }
+.app.window-app.osi.osa.has-el .osi-sigil { stroke: color-mix(in srgb, var(--el) 55%, transparent); }
+.app.window-app.osi .osa-bd-scan {
+  position: absolute; left: 0; right: 0; top: -30%; height: 30%;
+  background: linear-gradient(180deg, transparent, rgba(var(--red-rgb), 0.05) 70%, rgba(var(--line-rgb), 0.07) 96%, transparent);
+  animation: osa-scan 11s linear infinite;
+}
+.app.window-app.osi .osa-bd-dust {
+  position: absolute; left: 0; right: 0; top: 0; bottom: -280px;
+  background-image:
+    radial-gradient(circle, rgba(var(--line-rgb), 0.16) 0 1px, transparent 1.6px),
+    radial-gradient(circle, rgba(var(--red-rgb), 0.3) 0 1px, transparent 1.6px);
+  background-size: 140px 140px, 280px 280px;
+  background-position: 30px 40px, 110px 190px;
+  opacity: 0.7;
+  animation: osa-dust 46s linear infinite;
+}
+
+/* ---------- шапка: номер шага, название, сегменты ---------- */
+.app.window-app.osi.osa .os-ccw-header {
+  grid-area: head;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: end; gap: 0 16px;
+  padding: 16px 22px 0;
+  background: linear-gradient(180deg, rgba(var(--shade-rgb), 0.55), rgba(var(--shade-rgb), 0.15));
+}
+.app.window-app.osi .osa-stepno { display: flex; align-items: baseline; gap: 2px; padding-bottom: 3px; }
+.app.window-app.osi .osa-stepno b {
+  font: 800 50px/0.8 var(--f-num); font-variant-numeric: tabular-nums;
+  color: var(--white); text-shadow: 4px 4px 0 rgba(var(--red-rgb), 0.85);
+}
+.app.window-app.osi .osa-stepno span { font: 700 15px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-headtext { min-width: 0; display: grid; gap: 7px; padding-bottom: 4px; }
+.app.window-app.osi.osa .os-ccw-title {
+  margin: 0;
+  font: 600 30px/1 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase;
+  color: var(--white);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app.window-app.osi.osa .os-ccw-progress { font: 500 11.5px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-segs {
+  grid-column: 1 / -1;
+  display: flex; gap: 4px;
+  margin: 13px 0 0; padding: 0 0 13px; list-style: none;
+  border-bottom: 1px solid var(--line-2);
+}
+.app.window-app.osi .osa-segs li {
+  flex: 1; height: 4px;
+  background: rgba(var(--line-rgb), 0.1);
+  transform: skewX(-24deg);
+  transition: background-color 320ms ease, transform 320ms var(--ease-snap);
+}
+.app.window-app.osi .osa-segs li.is-done { background: rgba(var(--accent-rgb), 0.5); }
+.app.window-app.osi .osa-segs li.is-current { background: var(--accent); transform: skewX(-24deg) scaleY(1.75); }
+.app.window-app.osi.osa .os-ccw-header.is-enter .os-ccw-title { animation: osa-title-in 440ms var(--ease-out); }
+.app.window-app.osi.osa .os-ccw-header.is-enter .osa-stepno b { animation: osi-slam 420ms var(--ease-snap); }
+
+/* ---------- дорожка шагов (слева) ---------- */
+.app.window-app.osi .osa-path {
+  grid-area: path;
+  position: relative; min-height: 0;
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+  padding: 14px 0 14px 12px;
+  background: linear-gradient(90deg, rgba(var(--shade-rgb), 0.6), rgba(var(--shade-rgb), 0.25));
+  border-right: 1px solid var(--line);
+}
+.app.window-app.osi .osa-path::-webkit-scrollbar { display: none; }
+/* шаги прокручиваются без полосы: край гаснет, если за ним есть ещё шаги */
+.app.window-app.osi .osa-path.has-more { mask-image: linear-gradient(180deg, #000 calc(100% - 40px), transparent); }
+.app.window-app.osi .osa-path.has-less { mask-image: linear-gradient(180deg, transparent, #000 40px); }
+.app.window-app.osi .osa-path.has-less.has-more { mask-image: linear-gradient(180deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+.app.window-app.osi .osa-path ol { list-style: none; margin: 0; padding: 0; }
+.app.window-app.osi .osa-node {
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 10px;
+  min-height: 36px; padding: 5px 12px 5px 8px;
+  font: 500 13px/1.12 var(--f-display); letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--mute);
+  transition: color 220ms ease;
+}
+.app.window-app.osi .osa-node > span { min-width: 0; hyphens: manual; }
+/* соединительная линия: от центра метки вверх к предыдущему шагу */
+.app.window-app.osi .osa-node::before {
+  content: ""; position: absolute; z-index: -1;
+  left: 15.5px; bottom: 50%; height: 100%; width: 1px;
+  background: var(--line-2);
+  transition: background-color 320ms ease;
+}
+.app.window-app.osi .osa-node:first-child::before { display: none; }
+.app.window-app.osi .osa-node.is-done + .osa-node::before { background: rgba(var(--accent-rgb), 0.6); }
+.app.window-app.osi .osa-node-mark { position: relative; flex: none; display: grid; place-items: center; width: 16px; height: 16px; }
+.app.window-app.osi .osa-node-mark::before {
+  content: ""; position: absolute; inset: 3px;
+  transform: rotate(45deg);
+  background: var(--ink-900);
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+  transition: inset 260ms var(--ease-snap), background-color 220ms ease, box-shadow 220ms ease;
+}
+.app.window-app.osi .osa-node-mark .ic { position: relative; width: 10px; height: 10px; stroke-width: 3.2; color: var(--ink-900); }
+.app.window-app.osi .osa-node.is-done { color: var(--paper-dim); }
+.app.window-app.osi .osa-node.is-done .osa-node-mark::before { inset: 1.5px; background: var(--paper-dim); box-shadow: none; }
+.app.window-app.osi .osa-node.is-current { color: var(--accent-ink); font-weight: 600; }
+.app.window-app.osi .osa-node.is-current .osa-node-mark::before { inset: 1px; background: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22); animation: osa-mark-pulse 2.6s ease-in-out infinite; }
+.app.window-app.osi .osa-node.is-new { animation: osa-node-in 460ms var(--ease-out) both; overflow: hidden; }
+.app.window-app.osi .osa-node.is-out { animation: osa-node-out 320ms var(--ease-exit) forwards; overflow: hidden; pointer-events: none; }
+
+/* курсор текущего шага: плашка цвета игрока, справа белая кромка */
+.app.window-app.osi .osa-path-cursor {
+  position: absolute; left: 28px; right: 0; top: 0; z-index: 0;
+  height: var(--ch, 36px);
+  transform: translateY(var(--cy, 0px));
+  background: var(--accent);
+  clip-path: polygon(9px 0, 100% 0, 100% 100%, 0 100%);
+  transition: transform 440ms var(--ease-snap), height 300ms var(--ease-out);
+  pointer-events: none;
+}
+/* остриё курсора: треугольный вырез у края сцены, как стрелка выбора в меню JRPG */
+.app.window-app.osi .osa-path-cursor::after { content: ""; position: absolute; right: 0; top: 50%; width: 8px; height: 14px; transform: translateY(-50%); background: var(--paper); clip-path: polygon(100% 0, 100% 100%, 0 50%); }
+
+/* ---------- сцена шага ---------- */
+.app.window-app.osi .osa-stagewrap { grid-area: stage; position: relative; min-width: 0; min-height: 0; display: flex; overflow: hidden; }
+.app.window-app.osi.osa .os-ccw-body {
+  flex: 1; min-width: 0;
+  overflow-y: auto; overflow-x: hidden;
+  padding: 18px 26px 30px;
+  container-type: inline-size;
+  scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent;
+}
+.app.window-app.osi.osa .os-ccw-body::-webkit-scrollbar { width: 6px; }
+.app.window-app.osi.osa .os-ccw-body::-webkit-scrollbar-thumb { background: var(--red-deep); }
+.app.window-app.osi .osa-stage { display: flex; flex-direction: column; gap: 16px; }
+.app.window-app.osi .osa-sec { margin: 0; }
+.app.window-app.osi .osa-stage.is-enter-r { animation: osi-pane-r 420ms var(--ease-out); }
+.app.window-app.osi .osa-stage.is-enter-l { animation: osi-pane-l 420ms var(--ease-out); }
+.app.window-app.osi .osa-stage.is-enter-r > .osa-sec,
+.app.window-app.osi .osa-stage.is-enter-l > .osa-sec { animation: osi-sec-in 460ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 45ms + 70ms); }
+
+/* текст сцены */
+.app.window-app.osi .osa-lead { margin: 0; max-width: 70ch; font-size: 15px; line-height: 1.55; color: var(--paper-dim); text-wrap: pretty; }
+.app.window-app.osi .osa-lead strong,
+.app.window-app.osi.osa .notes strong { color: var(--white); font-weight: 700; }
+.app.window-app.osi.osa .notes { margin: 0; max-width: 72ch; font-size: 12.5px; line-height: 1.5; color: var(--mute); text-wrap: pretty; }
+.app.window-app.osi.osa .notes.is-error {
+  display: flex; align-items: flex-start; gap: 8px;
+  padding: 9px 12px;
+  color: var(--paper-dim);
+  background: rgba(var(--blood-rgb), 0.1); box-shadow: inset 0 0 0 1px var(--blood);
+}
+.app.window-app.osi.osa .notes.is-error .ic { margin-top: 1px; color: var(--blood); }
+.app.window-app.osi .osa-note { padding: 10px 14px; max-width: none; color: var(--paper-dim); background: rgba(var(--line-rgb), 0.035); box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi.osa .osa-note { max-width: none; color: var(--paper-dim); }
+.app.window-app.osi .osa-h3 {
+  display: flex; align-items: center; gap: 10px; margin: 0;
+  font: 600 15px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--paper);
+}
+.app.window-app.osi .osa-h3 > span { white-space: nowrap; }
+.app.window-app.osi .osa-h3::after { content: ""; flex: 1; order: 2; height: 1px; background: var(--line-2); }
+.app.window-app.osi .osa-h3 > b { order: 3; }
+.app.window-app.osi .osa-block { display: grid; gap: 10px; }
+.app.window-app.osi.osa .form-group { display: grid; gap: 6px; margin: 0; }
+.app.window-app.osi.osa .form-group > label { font: 500 11px/1.2 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+
+/* ---------- досье (справа) ---------- */
+.app.window-app.osi .osa-dossier {
+  grid-area: dos;
+  display: flex; flex-direction: column; gap: 12px;
+  min-width: 0; min-height: 0;
+  padding: 14px 16px 12px;
+  background: linear-gradient(270deg, rgba(var(--shade-rgb), 0.65), rgba(var(--shade-rgb), 0.35));
+  border-left: 1px solid var(--line);
+}
+.app.window-app.osi .osa-dos-id { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 12px; }
+.app.window-app.osi .osa-dos-name { display: grid; gap: 6px; min-width: 0; }
+.app.window-app.osi .osa-dos-name b {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  font: 600 17px/1.08 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase;
+  color: var(--white); overflow-wrap: anywhere;
+}
+.app.window-app.osi .osa-dos-name span { font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-rankval { font: 800 13px/1 var(--f-num); font-style: normal; color: var(--white); }
+
+/* фото: рамка со скосами, арт расы на костяной подложке (белый фон артов уходит в multiply) */
+.app.window-app.osi .osa-photo { position: relative; width: 84px; height: 84px; display: grid; place-items: center; isolation: isolate; }
+.app.window-app.osi .osa-photo::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: var(--ink-700);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.app.window-app.osi .osa-photo::after { content: ""; position: absolute; right: -5px; bottom: -5px; z-index: -2; width: 24px; height: 24px; background: var(--red); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.app.window-app.osi .osa-photo > img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 16%;
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.app.window-app.osi .osa-photo.has-art::before { background: var(--bone); }
+.app.window-app.osi .osa-photo.has-art > img { mix-blend-mode: multiply; }
+.app.window-app.osi .osa-photo.is-emblem::before { background: var(--ink-700); }
+.app.window-app.osi .osa-photo.is-emblem > img { mix-blend-mode: normal; object-position: 50% 50%; }
+.app.window-app.osi .osa-photo-empty { width: 64%; height: 64%; margin-top: 12%; fill: rgba(var(--line-rgb), 0.13); }
+.app.window-app.osi .osa-photo-badge {
+  position: absolute; left: -7px; bottom: -7px; z-index: 1;
+  width: 34px; height: 34px; overflow: hidden;
+  box-shadow: 0 0 0 2px var(--void);
+}
+.app.window-app.osi .osa-photo-badge img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.app.window-app.osi .osa-photo-stamp {
+  position: absolute; left: 50%; top: 56%; z-index: 2;
+  padding: 3px 8px 4px;
+  font: 700 12px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap;
+  color: var(--white); background: var(--red);
+  box-shadow: 3px 3px 0 var(--paper);
+  transform: translate(-50%, -50%) rotate(-14deg);
+  opacity: 0; pointer-events: none;
+}
+.app.window-app.osi .osa-photo.is-final .osa-photo-stamp { opacity: 1; }
+.app.window-app.osi .osa-photo.is-stamped .osa-photo-stamp { animation: osa-stamp-photo 480ms var(--ease-snap); }
+.app.window-app.osi .osa-photo.is-stamped { animation: osa-photo-hit 420ms var(--ease-out); }
+
+/* фото ранга: вместо арта большая цифра */
+.app.window-app.osi .osa-photo--rank { align-content: center; gap: 3px; }
+.app.window-app.osi .osa-photo--rank::before { background: linear-gradient(160deg, var(--ink-700) 40%, rgba(var(--accent-rgb), 0.3)); }
+.app.window-app.osi .osa-rankbig { font: 800 48px/0.85 var(--f-num); color: var(--white); text-shadow: 3px 3px 0 rgba(var(--red-rgb), 0.85); font-variant-numeric: tabular-nums; }
+.app.window-app.osi .osa-photo--rank > span:not(.osa-photo-stamp) { font: 500 10.5px/1 var(--f-display); letter-spacing: 0.24em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-photo--rank.is-stamped .osa-rankbig { animation: osi-slam 520ms var(--ease-snap); }
+
+/* метки досье */
+.app.window-app.osi .osa-dos-tags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 0; }
+.app.window-app.osi .osa-dos-tags > div {
+  min-width: 0; padding: 6px 8px 7px;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  transition: box-shadow 220ms ease, background-color 220ms ease;
+}
+.app.window-app.osi .osa-dos-tags dt { margin: 0 0 4px; font: 500 10.5px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-dos-tags dd {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; margin: 0;
+  font: 600 13px/1.15 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--paper);
+  min-width: 0; overflow-wrap: anywhere;
+}
+.app.window-app.osi .osa-dos-tags dd b { font: 800 13px/1 var(--f-num); color: var(--mint); }
+.app.window-app.osi .osa-dos-tags > div.is-pending { background: rgba(var(--accent-rgb), 0.08); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-dos-tags > div.is-pending dd b { color: var(--accent); }
+.app.window-app.osi .osa-dos-tags .osa-arrow { color: var(--mute); }
+.app.window-app.osi .osa-el { display: inline-grid; place-items: center; flex: none; color: var(--wc); }
+.app.window-app.osi .osa-el .ic { width: 14px; height: 14px; }
+
+/* таблица характеристик: колонки вкладов (Р, К, А, ранг) и итог */
+.app.window-app.osi .osa-dos-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  margin: 0 -6px; padding: 0 6px;
+  scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent;
+}
+.app.window-app.osi .osa-stats { width: 100%; margin: 0; border-collapse: collapse; border: 0; background: none; font-variant-numeric: tabular-nums; }
+.app.window-app.osi .osa-stats thead th {
+  position: sticky; top: 0; z-index: 1;
+  padding: 0 0 6px;
+  font: 600 10.5px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; text-align: center;
+  color: var(--mute);
+  background: var(--ink-900);
+  border: 0; border-bottom: 1px solid var(--line-2);
+}
+.app.window-app.osi .osa-stats thead th:first-child { text-align: left; }
+.app.window-app.osi .osa-stats tbody tr { border-bottom: 1px solid var(--line); }
+.app.window-app.osi .osa-stats tbody th {
+  padding: 5px 4px 5px 0; border: 0;
+  font: 500 12.5px/1.1 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; text-align: left; white-space: nowrap;
+  color: var(--paper);
+}
+.app.window-app.osi .osa-stats tbody th em { margin-left: 5px; font: 700 10.5px/1 var(--f-num); font-style: normal; color: var(--mint); }
+.app.window-app.osi .osa-stats td { width: 24px; padding: 5px 0; border: 0; text-align: center; font: 700 12px/1 var(--f-num); color: var(--paper-dim); }
+.app.window-app.osi .osa-stats td.is-zero { color: rgba(var(--line-rgb), 0.2); }
+.app.window-app.osi .osa-stats td.is-pos { color: var(--mint); }
+.app.window-app.osi .osa-stats td.is-neg { color: var(--blood); }
+.app.window-app.osi .osa-stats td.is-pending { color: var(--accent); background: rgba(var(--accent-rgb), 0.12); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.55); animation: osa-pending 1.5s ease-in-out infinite; }
+.app.window-app.osi .osa-stats td.is-pending.is-neg { color: var(--blood); background: rgba(var(--blood-rgb), 0.12); box-shadow: inset 0 0 0 1px rgba(var(--blood-rgb), 0.5); }
+.app.window-app.osi .osa-stats td.osa-total { position: relative; width: 34px; padding-right: 2px; text-align: right; }
+.app.window-app.osi .osa-stats td.osa-total b { font: 800 15px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-stats tr.is-up { animation: osa-row-up 760ms var(--ease-out); }
+.app.window-app.osi .osa-stats tr.is-down { animation: osa-row-down 760ms var(--ease-out); }
+.app.window-app.osi .osa-float {
+  position: absolute; right: calc(100% + 2px); top: 50%;
+  font: 800 12px/1 var(--f-num); white-space: nowrap; pointer-events: none;
+  animation: osa-float 900ms var(--ease-out) forwards;
+}
+.app.window-app.osi .osa-float.is-pos { color: var(--mint); }
+.app.window-app.osi .osa-float.is-neg { color: var(--blood); }
+@container (max-width: 1020px) { .app.window-app.osi .osa-stats td { width: 21px; } .app.window-app.osi .osa-stats tbody th { font-size: 12px; } }
+
+.app.window-app.osi .osa-dos-budgets { display: flex; gap: 5px; }
+.app.window-app.osi .osa-dos-budgets span {
+  flex: 1; display: flex; align-items: baseline; gap: 3px;
+  padding: 6px 8px;
+  font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim);
+  background: rgba(var(--line-rgb), 0.04);
+}
+.app.window-app.osi .osa-dos-budgets b { margin-left: auto; font: 800 18px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-dos-budgets small { font: 600 11px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-dos-budgets .is-full { box-shadow: inset 0 0 0 1px var(--mint); }
+.app.window-app.osi .osa-dos-budgets .is-full b { color: var(--mint); }
+
+/* ---------- кнопки внизу ---------- */
+.app.window-app.osi.osa .os-ccw-footer {
+  grid-area: foot;
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 22px;
+  border-top: 1px solid var(--line-2);
+  background: rgba(var(--shade-rgb), 0.55);
+}
+.app.window-app.osi.osa .os-ccw-spacer { flex: 1; }
+.app.window-app.osi .osa-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 38px; padding: 0 18px 0 14px;
+  font: 600 14px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap;
+  color: var(--paper);
+  background: rgba(var(--line-rgb), 0.07);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  transition: background-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi.osa .osa-btn { background: rgba(var(--line-rgb), 0.07); box-shadow: inset 0 0 0 1px var(--line-2); }
+.app.window-app.osi .osa-btn .ic { transition: transform var(--dur-s) var(--ease-enter); }
+.app.window-app.osi.osa .osa-btn:hover { color: var(--white); background: rgba(var(--line-rgb), 0.14); }
+.app.window-app.osi.osa .osa-btn:active { transform: scale(0.96); }
+.app.window-app.osi.osa .osa-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper); }
+.app.window-app.osi.osa .osa-btn.is-ghost { color: var(--paper-dim); background: transparent; box-shadow: none; }
+.app.window-app.osi.osa .osa-btn.is-ghost:hover { color: var(--white); background: rgba(var(--line-rgb), 0.07); }
+.app.window-app.osi.osa .osa-btn.os-ccw-primary { min-width: 150px; padding: 0 16px 0 20px; color: var(--white); background: var(--red); box-shadow: none; }
+.app.window-app.osi.osa .osa-btn.os-ccw-primary:hover { background: var(--red-hot); }
+.app.window-app.osi.osa .osa-btn.os-ccw-primary:hover .ic { transform: translateX(3px); }
+.app.window-app.osi.osa .osa-btn.os-ccw-primary:focus-visible { box-shadow: inset 0 0 0 2px var(--white), inset 0 0 0 4px var(--red-deep); }
+.app.window-app.osi.osa .osa-btn[data-action="back"]:hover .ic { transform: translateX(-3px); }
+.app.window-app.osi .osa-btn.is-deny { animation: osa-deny 380ms var(--ease-out); }
+
+/* мини-кнопки ячеек и бросков */
+.app.window-app.osi.osa .os-ccw-mini {
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 32px; padding: 0 14px 0 11px;
+  font: 600 12.5px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap;
+  color: var(--paper);
+  background: rgba(var(--line-rgb), 0.08);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  transition: background-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi.osa .os-ccw-mini .ic { width: 14px; height: 14px; }
+.app.window-app.osi.osa .os-ccw-mini:hover { color: var(--white); background: rgba(var(--line-rgb), 0.16); }
+.app.window-app.osi.osa .os-ccw-mini:active { transform: scale(0.95); }
+.app.window-app.osi.osa .os-ccw-mini:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper); }
+.app.window-app.osi.osa .os-ccw-mini.osa-roll-btn { height: 38px; padding: 0 18px 0 14px; font-size: 14px; color: var(--white); background: var(--red); box-shadow: none; }
+.app.window-app.osi.osa .os-ccw-mini.osa-roll-btn:hover { background: var(--red-hot); }
+.app.window-app.osi.osa .os-ccw-mini.osa-roll-btn .ic { width: 17px; height: 17px; }
+
+/* =========================================================================
+   ШАГ «СТАРТ»
+   ========================================================================= */
+.app.window-app.osi .osa-hero { display: grid; gap: 14px; padding: 4px 0 2px; }
+.app.window-app.osi .osa-display {
+  margin: 0;
+  font: 700 clamp(40px, 9.5cqi, 64px)/0.92 var(--f-display); letter-spacing: -0.005em; text-transform: uppercase;
+  color: var(--white);
+  text-shadow: 5px 5px 0 rgba(var(--red-rgb), 0.8);
+  text-wrap: balance; overflow-wrap: anywhere;
+}
+.app.window-app.osi .osa-route {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 6px;
+  list-style: none; padding: 0;
+}
+.app.window-app.osi .osa-route li {
+  display: flex; align-items: center; gap: 10px; min-height: 44px;
+  padding: 8px 14px 8px 12px;
+  background: rgba(var(--line-rgb), 0.045);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.app.window-app.osi .osa-route li b { flex: none; font: 800 18px/1 var(--f-num); color: var(--accent); }
+.app.window-app.osi .osa-route li span { font: 600 13.5px/1.15 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--paper); }
+.app.window-app.osi .osa-route li.is-ghost { clip-path: none; background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+.app.window-app.osi .osa-route li.is-ghost b { color: var(--mute); }
+.app.window-app.osi .osa-route li.is-ghost span { font: 400 12.5px/1.35 var(--f-body); letter-spacing: 0; text-transform: none; color: var(--mute); }
+.app.window-app.osi .osa-stage.is-enter-r .osa-route li,
+.app.window-app.osi.osa.osi-intro .osa-route li { animation: osi-sec-in 420ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 35ms + 220ms); }
+
+/* =========================================================================
+   БРОСКИ: d20 (потенциал) и d12 (стихия)
+   ========================================================================= */
+.app.window-app.osi .osa-roll,
+.app.window-app.osi .osa-dialbox { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 26px; }
+@container (max-width: 480px) { .app.window-app.osi .osa-roll,
+.app.window-app.osi .osa-dialbox { grid-template-columns: minmax(0, 1fr); justify-items: center; } .app.window-app.osi .osa-roll-side { width: 100%; } }
+.app.window-app.osi .osa-roll-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.app.window-app.osi.osa .os-ccw-inline { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; }
+.app.window-app.osi .osa-manual { display: inline-flex; align-items: center; gap: 8px; font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi.osa .osa-manual input { width: 68px; font: 700 18px/1 var(--f-num); color: var(--white); text-align: center; }
+
+.app.window-app.osi .osa-roll.t0 { --tier: var(--mute); --tier-rgb: 145, 136, 147; }
+.app.window-app.osi .osa-roll.t1 { --tier: var(--bone); --tier-rgb: 227, 217, 200; }
+.app.window-app.osi .osa-roll.t2 { --tier: var(--ice); --tier-rgb: 92, 157, 255; }
+.app.window-app.osi .osa-roll.t3 { --tier: var(--gold); --tier-rgb: 240, 195, 90; }
+
+/* кость */
+.app.window-app.osi .osa-die {
+  position: relative; flex: none;
+  display: grid; place-items: center;
+  width: clamp(170px, 34cqi, 230px); height: clamp(170px, 34cqi, 230px);
+  color: var(--tier, var(--paper-dim));
+  transition: transform var(--dur-m) var(--ease-enter), color var(--dur-m) ease;
+}
+.app.window-app.osi .osa-die-shape {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  fill: rgba(var(--line-rgb), 0.025); stroke: currentColor; stroke-width: 2.2; stroke-linejoin: miter;
+  transform-origin: 50% 50%;
+  transition: filter var(--dur-m) ease;
+}
+.app.window-app.osi .osa-die-num {
+  position: relative; transform: translateY(7%);
+  font: 800 clamp(58px, 11cqi, 76px)/1 var(--f-num); font-variant-numeric: tabular-nums;
+  color: var(--white);
+  text-shadow: 4px 4px 0 rgba(var(--red-ink-rgb), 0.95);
+}
+.app.window-app.osi .osa-die-tag { position: absolute; bottom: 15%; font: 700 11px/1 var(--f-num); letter-spacing: 0.24em; color: var(--mute); }
+@media (hover: hover) and (pointer: fine) {
+  .app.window-app.osi .osa-roll:not(.is-rolling) .osa-die:hover { transform: rotate(-7deg) scale(1.03); }
+}
+.app.window-app.osi .osa-die:active { transform: scale(0.95); }
+.app.window-app.osi .osa-die:focus-visible { outline: 2px solid var(--paper); outline-offset: 4px; }
+.app.window-app.osi .osa-roll.is-landed .osa-die-shape { fill: rgba(var(--tier-rgb), 0.08); filter: drop-shadow(0 0 18px rgba(var(--tier-rgb), 0.45)); }
+.app.window-app.osi .osa-roll.is-rolling .osa-die { color: var(--paper); }
+.app.window-app.osi .osa-roll.is-rolling .osa-die-shape { animation: osa-die-spin 1300ms cubic-bezier(0.2, 0.6, 0.3, 1) forwards; }
+.app.window-app.osi .osa-die-num.is-tick { animation: osa-tick 130ms var(--ease-out); }
+.app.window-app.osi .osa-roll.is-fresh .osa-die { animation: osa-die-land 560ms var(--ease-snap); }
+.app.window-app.osi .osa-roll.is-fresh .osa-tier.is-hit { animation: osa-tier-hit 620ms var(--ease-snap); }
+
+/* вердикт: плашка результата */
+.app.window-app.osi .osa-verdict {
+  display: inline-flex; align-items: center; align-self: flex-start;
+  min-height: 38px; padding: 0 18px 0 16px;
+  font: 700 18px/1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--paper-dim);
+  background: rgba(var(--line-rgb), 0.05);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+.app.window-app.osi .osa-roll .osa-verdict.is-on { color: var(--void); background: var(--tier); }
+.app.window-app.osi .osa-verdict.is-on.is-el { color: var(--void); background: var(--el, var(--paper)); }
+
+/* таблица потенциала */
+.app.window-app.osi .osa-tiers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+@container (max-width: 700px) { .app.window-app.osi .osa-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.app.window-app.osi .osa-tier {
+  display: grid; align-content: start; gap: 5px;
+  padding: 9px 10px 10px;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 2px 0 var(--tc);
+  transition: background-color var(--dur-m) ease, opacity var(--dur-m) ease;
+}
+.app.window-app.osi .osa-tier.t0 { --tc: var(--mute); --tc-rgb: 145, 136, 147; }
+.app.window-app.osi .osa-tier.t1 { --tc: var(--bone); --tc-rgb: 227, 217, 200; }
+.app.window-app.osi .osa-tier.t2 { --tc: var(--ice); --tc-rgb: 92, 157, 255; }
+.app.window-app.osi .osa-tier.t3 { --tc: var(--gold); --tc-rgb: 240, 195, 90; }
+.app.window-app.osi .osa-tier-range { font: 700 12px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-tier b { font: 600 14px/1.1 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--paper); }
+.app.window-app.osi .osa-tier small { font-size: 11.5px; line-height: 1.3; color: var(--mute); }
+.app.window-app.osi .osa-roll.is-landed .osa-tier:not(.is-hit) { opacity: 0.45; }
+.app.window-app.osi .osa-tier.is-hit { background: rgba(var(--tc-rgb), 0.16); box-shadow: inset 0 3px 0 var(--tc); }
+.app.window-app.osi .osa-tier.is-hit b { color: var(--white); }
+.app.window-app.osi .osa-tier.is-hit .osa-tier-range { color: var(--tc); }
+
+/* круг стихий d12 */
+.app.window-app.osi .osa-dial { --d: clamp(230px, 45cqi, 300px); position: relative; flex: none; width: var(--d); height: var(--d); }
+.app.window-app.osi .osa-dial > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.app.window-app.osi .osa-dial-rim { fill: none; stroke: var(--line-2); stroke-width: 1; }
+.app.window-app.osi .osa-wedge path { fill: color-mix(in srgb, var(--wc) 9%, transparent); stroke: color-mix(in srgb, var(--wc) 40%, transparent); stroke-width: 1; transition: fill 140ms ease, opacity var(--dur-m) ease; }
+.app.window-app.osi .osa-wedge use { fill: none; stroke: var(--wc); stroke-width: 1.9; stroke-linecap: square; stroke-linejoin: miter; }
+.app.window-app.osi .osa-wedge text { font: 700 12px var(--f-num); fill: var(--paper-dim); text-anchor: middle; }
+.app.window-app.osi .osa-wedge.is-pass path { fill: color-mix(in srgb, var(--wc) 50%, transparent); }
+.app.window-app.osi .osa-wedge.is-hit path { fill: var(--wc); stroke: var(--white); stroke-width: 1.5; }
+.app.window-app.osi .osa-wedge.is-hit use { stroke: var(--void); }
+.app.window-app.osi .osa-wedge.is-hit text { fill: var(--void); }
+.app.window-app.osi .osa-dialbox.is-landed .osa-wedge:not(.is-hit) { opacity: 0.38; }
+.app.window-app.osi .osa-dial-core { fill: var(--ink-900); stroke: var(--line-3); stroke-width: 1; }
+.app.window-app.osi .osa-dial-needle { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--rot, 0deg)); pointer-events: none; }
+.app.window-app.osi .osa-dial-needle::before {
+  content: ""; position: absolute; left: calc(var(--d) * -0.0333); top: calc(var(--d) * -0.5333);
+  width: calc(var(--d) * 0.0667); height: calc(var(--d) * 0.08);
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 2px 0 var(--void));
+}
+.app.window-app.osi .osa-dial-needle::after { content: ""; position: absolute; left: -1px; top: calc(var(--d) * -0.4533); width: 2px; height: calc(var(--d) * 0.24); background: linear-gradient(var(--paper), transparent); opacity: 0.55; }
+.app.window-app.osi .osa-dial-center {
+  position: absolute; left: 50%; top: 50%;
+  display: grid; place-content: center; justify-items: center; gap: 5px;
+  width: calc(var(--d) * 0.3867); height: calc(var(--d) * 0.3867); margin: calc(var(--d) * -0.1933) 0 0 calc(var(--d) * -0.1933);
+  border-radius: 50%;
+  transition: transform var(--dur-s) var(--ease-enter);
+}
+.app.window-app.osi .osa-dial-center .osa-die-num { transform: none; font-size: 44px; }
+.app.window-app.osi .osa-dial-center span { font: 500 11.5px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+@media (hover: hover) and (pointer: fine) { .app.window-app.osi .osa-dialbox:not(.is-rolling) .osa-dial-center:hover { transform: scale(1.05); } }
+.app.window-app.osi .osa-dial-center:active { transform: scale(0.94); }
+.app.window-app.osi .osa-dial-center:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.app.window-app.osi .osa-dialbox.is-landed .osa-dial-center .osa-die-num { color: var(--el, var(--white)); }
+.app.window-app.osi .osa-dialbox.is-landed .osa-dial-center span { color: var(--white); }
+.app.window-app.osi .osa-dialbox.is-fresh .osa-dial-center { animation: osa-die-land 560ms var(--ease-snap); }
+.app.window-app.osi .osa-dialbox.is-fresh .osa-wedge.is-hit path { animation: osa-wedge-hit 520ms var(--ease-out); }
+
+.app.window-app.osi .osa-legend { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 3px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi .osa-legend li {
+  display: flex; align-items: center; gap: 7px; min-width: 0;
+  padding: 6px 8px;
+  font: 500 12.5px/1 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--paper-dim);
+  background: rgba(var(--line-rgb), 0.03);
+  box-shadow: inset 0 0 0 1px var(--wc);
+}
+.app.window-app.osi .osa-legend li b { flex: none; width: 2ch; font: 700 11px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-legend li .ic { width: 14px; height: 14px; color: var(--wc); }
+.app.window-app.osi .osa-legend li span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osa-legend li.is-hit { color: var(--white); background: color-mix(in srgb, var(--wc) 20%, transparent); box-shadow: inset 0 0 0 1px var(--wc); }
+.app.window-app.osi .osa-legend li.is-hit b { color: var(--white); }
+
+/* кинематографичный бросок: всё, кроме кости, гаснет */
+.app.window-app.osi.osa.osa-cine .osa-path,
+.app.window-app.osi.osa.osa-cine .osa-dossier,
+.app.window-app.osi.osa.osa-cine .os-ccw-header,
+.app.window-app.osi.osa.osa-cine .os-ccw-footer,
+.app.window-app.osi.osa.osa-cine .osi-hint { opacity: 0.16; filter: saturate(0.3); }
+.app.window-app.osi.osa.osa-cine .osa-stage > .osa-sec:not(.osa-roll):not(.osa-dialbox),
+.app.window-app.osi.osa.osa-cine .osa-roll-side { opacity: 0.2; transition: opacity 220ms ease; }
+.app.window-app.osi.osa.osa-cine > .osi-backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(ellipse at 42% 52%, transparent 22%, rgba(var(--shade-rgb), 0.78) 72%); animation: osi-fade 220ms ease; }
+.app.window-app.osi.osa.osa-cine .osi-orbit { --kick-s: 1.1; }
+
+/* =========================================================================
+   РАСА И КЛАСС: ячейка с выбранным героем и галерея карточек
+   ========================================================================= */
+.app.window-app.osi.osa .os-ccw-dropwrap { display: grid; gap: 12px; }
+.app.window-app.osi .osa-drop {
+  position: relative;
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px;
+  min-height: 78px; padding: 14px 16px;
+  background: rgba(var(--line-rgb), 0.025);
+  border: 1px dashed var(--line-3);
+  transition: border-color var(--dur-s) ease, background-color var(--dur-s) ease, transform var(--dur-s) var(--ease-enter);
+}
+.app.window-app.osi .osa-drop-main { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 200px; }
+.app.window-app.osi .osa-drop-main > .ic { width: 28px; height: 28px; color: var(--mute); transition: transform var(--dur-m) var(--ease-snap), color var(--dur-s) ease; }
+.app.window-app.osi .osa-drop-main > div { display: grid; gap: 4px; min-width: 0; }
+.app.window-app.osi .osa-drop-main strong { font: 600 15px/1.2 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
+.app.window-app.osi .osa-drop-main span { font-size: 12.5px; line-height: 1.4; color: var(--mute); }
+.app.window-app.osi .osa-drop.is-filled { border-style: solid; border-color: rgba(var(--accent-rgb), 0.55); background: rgba(var(--accent-rgb), 0.07); }
+.app.window-app.osi .osa-drop.is-filled .osa-drop-main > .ic { color: var(--accent); }
+.app.window-app.osi .osa-drop.is-filled .osa-drop-main span { font: 500 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-drop.is-filled .osa-drop-main strong { font-size: 19px; color: var(--white); }
+.app.window-app.osi .osa-drop.is-skipped { background: repeating-linear-gradient(-45deg, rgba(var(--line-rgb), 0.035) 0 8px, transparent 8px 16px); }
+.app.window-app.osi .osa-drop.is-skipped .osa-drop-main span { font: 500 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-drop.is-skipped .osa-drop-main strong { color: var(--paper-dim); }
+.app.window-app.osi .osa-drop:is(.is-over, .is-hover) { border-style: solid; border-color: var(--accent); background: rgba(var(--accent-rgb), 0.13); transform: scale(1.01); }
+.app.window-app.osi .osa-drop:is(.is-over, .is-hover) .osa-drop-main > .ic { color: var(--accent); transform: translateY(3px) scale(1.15); }
+.app.window-app.osi .osa-drop.is-drop { animation: osa-drop 480ms var(--ease-snap); }
+.app.window-app.osi.osa .os-ccw-actions { display: flex; flex-wrap: wrap; gap: 6px; flex: none; }
+
+/* выбранный герой внутри ячейки */
+.app.window-app.osi .osa-drop--hero.is-filled { align-items: flex-start; padding: 14px; }
+.app.window-app.osi .osa-pick-hero { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; gap: 16px; flex: 1; min-width: 260px; }
+.app.window-app.osi .osa-pick-hero .osa-photo { width: 112px; height: 112px; }
+.app.window-app.osi .osa-pick-hero.is-in { animation: osa-hero-in 480ms var(--ease-out); }
+.app.window-app.osi .osa-pick-info { display: grid; gap: 9px; min-width: 0; }
+.app.window-app.osi .osa-pick-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.app.window-app.osi .osa-pick-name {
+  font: 600 26px/1.05 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase;
+  color: var(--white);
+  text-shadow: 3px 3px 0 rgba(var(--red-ink-rgb), 0.9);
+  overflow-wrap: anywhere;
+}
+.app.window-app.osi .osa-pick-tag {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 12px 0 8px;
+  font: 600 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase;
+  color: var(--accent-ink); background: var(--accent);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.app.window-app.osi .osa-pick-tag .ic { width: 12px; height: 12px; stroke-width: 2.6; }
+.app.window-app.osi .osa-pick-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 0; max-width: 64ch; font-size: 13px; line-height: 1.5; color: var(--paper-dim); }
+.app.window-app.osi .osa-facts { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0; }
+.app.window-app.osi .osa-facts > div { display: grid; gap: 4px; min-width: 0; }
+.app.window-app.osi .osa-facts dt { font: 500 10.5px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-facts dd { margin: 0; font-size: 13px; line-height: 1.35; color: var(--paper); }
+.app.window-app.osi .osa-opens { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12.5px; color: var(--paper-dim); }
+.app.window-app.osi .osa-opens .ic { width: 14px; height: 14px; color: var(--accent); }
+.app.window-app.osi .osa-opens b { color: var(--white); font-weight: 700; }
+
+/* галерея карточек */
+.app.window-app.osi .osa-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.app.window-app.osi .osa-gallery--class { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); }
+.app.window-app.osi .osa-card {
+  position: relative;
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 0 0 11px; text-align: left;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line);
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: transform var(--dur-s) var(--ease-enter), background-color var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi.osa .osa-card { box-shadow: inset 0 0 0 1px var(--line); }
+.app.window-app.osi .osa-card-art { display: block; aspect-ratio: 1; overflow: hidden; background: var(--bone); }
+.app.window-app.osi .osa-card-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 14%; mix-blend-mode: multiply; transition: transform 420ms var(--ease-out); }
+.app.window-app.osi .osa-card--class .osa-card-art { background: var(--ink-700); }
+.app.window-app.osi .osa-card--class .osa-card-art img { mix-blend-mode: normal; object-position: 50% 50%; }
+.app.window-app.osi .osa-card-name {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  padding: 0 10px;
+  font: 600 14px/1.15 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--paper);
+}
+.app.window-app.osi .osa-card-sub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; padding: 0 10px; font-size: 12px; line-height: 1.35; color: var(--mute); }
+.app.window-app.osi .osa-card-sub b { font: 800 12.5px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-card-check {
+  position: absolute; top: 7px; right: 7px;
+  display: grid; place-items: center;
+  width: 24px; height: 24px;
+  color: var(--accent-ink); background: var(--accent);
+  opacity: 0; transform: scale(0.4) rotate(-20deg);
+  transition: opacity var(--dur-s) ease, transform 320ms var(--ease-snap);
+}
+.app.window-app.osi .osa-card-check .ic { width: 14px; height: 14px; stroke-width: 2.8; }
+@media (hover: hover) and (pointer: fine) {
+  .app.window-app.osi.osa .osa-card:hover { transform: translateY(-3px); background: rgba(var(--line-rgb), 0.08); }
+  .app.window-app.osi .osa-card:hover .osa-card-art img { transform: scale(1.06); }
+}
+.app.window-app.osi.osa .osa-card:active { transform: scale(0.97); }
+.app.window-app.osi.osa .osa-card.is-on { background: rgba(var(--accent-rgb), 0.15); box-shadow: inset 0 0 0 2px var(--accent); }
+.app.window-app.osi .osa-card.is-on .osa-card-name { color: var(--white); }
+.app.window-app.osi .osa-card.is-on .osa-card-check { opacity: 1; transform: none; }
+.app.window-app.osi.osa .osa-card:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper), inset 0 0 0 4px var(--void); }
+.app.window-app.osi .osa-stage.is-enter-r .osa-card,
+.app.window-app.osi .osa-stage.is-enter-l .osa-card { animation: osa-card-in 420ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 28ms + 180ms); }
+
+/* запасной путь: системный select */
+.app.window-app.osi .osa-fallback { margin: 0; }
+.app.window-app.osi .osa-fallback summary {
+  display: inline-flex; align-items: center; gap: 8px;
+  font: 500 11.5px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--mute); cursor: pointer; list-style: none;
+  transition: color var(--dur-s) ease;
+}
+.app.window-app.osi .osa-fallback summary::-webkit-details-marker { display: none; }
+.app.window-app.osi .osa-fallback summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(-45deg); transition: transform var(--dur-s) var(--ease-enter); }
+.app.window-app.osi .osa-fallback[open] summary::before { transform: rotate(45deg); }
+.app.window-app.osi .osa-fallback summary:hover { color: var(--paper); }
+.app.window-app.osi .osa-fallback summary:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+.app.window-app.osi .osa-fallback .form-group { max-width: 380px; margin-top: 10px; }
+.app.window-app.osi .osa-uplist + .osa-fallback { margin-top: 2px; }
+
+/* =========================================================================
+   О.П. И ЭКИПИРОВКА: бюджет, варианты, покупки
+   ========================================================================= */
+.app.window-app.osi .osa-budget {
+  position: relative;
+  display: grid; gap: 9px;
+  padding: 12px 16px 13px;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: box-shadow var(--dur-m) ease;
+}
+.app.window-app.osi .osa-budget-top { display: flex; align-items: baseline; gap: 6px; }
+.app.window-app.osi .osa-budget-name { margin-right: 6px; font: 600 14px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-budget-num { font: 800 30px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-budget-top small { font: 600 14px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-budget-left { margin-left: auto; font: 500 11.5px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-budget-left b { margin-left: 4px; font: 800 18px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-pips { display: flex; flex-wrap: wrap; gap: 3px; }
+.app.window-app.osi .osa-pips i { width: 14px; height: 10px; background: rgba(var(--line-rgb), 0.12); transform: skewX(-14deg); transition: background-color var(--dur-s) ease; }
+.app.window-app.osi .osa-pips i.is-on { background: var(--accent); }
+.app.window-app.osi .osa-pips i.is-over { background: var(--blood); }
+.app.window-app.osi .osa-pips i.is-pop { animation: osi-pip-pop 300ms var(--ease-snap); }
+.app.window-app.osi .osa-budget.is-full { box-shadow: inset 0 0 0 1px var(--mint); }
+.app.window-app.osi .osa-budget.is-full .osa-budget-left b { color: var(--mint); }
+.app.window-app.osi .osa-budget.is-over { box-shadow: inset 0 0 0 1px var(--blood); background: rgba(var(--blood-rgb), 0.06); }
+.app.window-app.osi .osa-budget.is-over .osa-budget-num,
+.app.window-app.osi .osa-budget.is-over .osa-budget-left b { color: var(--blood); }
+.app.window-app.osi .osa-budget.is-deny { animation: osa-deny 380ms var(--ease-out); }
+/* исходная строка-счётчик остаётся в разметке для механики и скринридера */
+.app.window-app.osi .osa-budget .os-ccw-chip { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.app.window-app.osi .osa-offers { display: grid; gap: 8px; }
+.app.window-app.osi .osa-offer {
+  position: relative;
+  display: grid; gap: 10px;
+  padding: 12px 14px 14px 18px;
+  background: rgba(var(--line-rgb), 0.035);
+  box-shadow: inset 0 0 0 1px var(--line-3);
+  transition: box-shadow var(--dur-m) ease, background-color var(--dur-m) ease;
+}
+.app.window-app.osi .osa-offer.is-taken { background: rgba(var(--accent-rgb), 0.055); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-offer-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+.app.window-app.osi .osa-offer-title { display: grid; gap: 4px; flex: 1; min-width: 160px; }
+.app.window-app.osi .osa-offer-title strong { font: 600 16px/1.15 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osa-offer-title .notes { font-size: 12px; }
+.app.window-app.osi .osa-stepper { display: flex; align-items: center; gap: 4px; flex: none; }
+.app.window-app.osi .osa-cost { margin-right: 8px; font: 500 11.5px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); white-space: nowrap; }
+.app.window-app.osi .osa-cost b { font: 800 16px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-step-btn {
+  display: grid; place-items: center;
+  width: 32px; height: 32px;
+  color: var(--paper);
+  transition: background-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi.osa .osa-step-btn { background: rgba(var(--line-rgb), 0.08); box-shadow: inset 0 0 0 1px var(--line-2); }
+.app.window-app.osi.osa .osa-step-btn:hover:not(:disabled) { color: var(--white); background: var(--red); box-shadow: none; }
+.app.window-app.osi.osa .osa-step-btn:active:not(:disabled) { transform: scale(0.9); }
+.app.window-app.osi.osa .osa-step-btn:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.app.window-app.osi.osa .osa-step-btn:disabled { opacity: 0.3; cursor: default; background: transparent; }
+.app.window-app.osi .osa-count {
+  display: grid; place-items: center;
+  min-width: 42px; height: 32px; padding: 0 6px;
+  font: 800 18px/1 var(--f-num); font-variant-numeric: tabular-nums;
+  color: var(--white); background: var(--black);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osa-count.is-bump { animation: osi-slam 340ms var(--ease-snap); }
+.app.window-app.osi .osa-purchases { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px 12px; }
+.app.window-app.osi.osa .os-ccw-choice-row { display: flex; align-items: center; gap: 6px; }
+.app.window-app.osi.osa .os-ccw-choice-row select { flex: 1; min-width: 0; }
+.app.window-app.osi.osa .os-ccw-help {
+  display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px;
+  color: var(--paper-dim);
+  background: rgba(var(--line-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2);
+  cursor: help;
+  transition: background-color var(--dur-s) ease, color var(--dur-s) ease;
+}
+.app.window-app.osi.osa .os-ccw-help:hover { color: var(--white); background: rgba(var(--line-rgb), 0.14); }
+.app.window-app.osi.osa .os-ccw-help:focus-visible { outline: 2px solid var(--paper); outline-offset: 2px; }
+.app.window-app.osi .osa-folders { display: flex; flex-wrap: wrap; gap: 6px; }
+.app.window-app.osi .osa-folders select { flex: 1; min-width: 180px; }
+.app.window-app.osi.osa .os-ccw-grantall-list { display: flex; flex-wrap: wrap; gap: 5px; }
+.app.window-app.osi.osa .os-ccw-grantall-pill { padding: 5px 10px; font-size: 12.5px; line-height: 1.2; color: var(--paper); background: rgba(var(--line-rgb), 0.07); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45); }
+
+/* обмен базовой экипировки на О.Э. */
+.app.window-app.osi .osa-swap { display: inline-flex; align-items: center; gap: 10px; cursor: pointer; font: 500 12px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-swap b { font: 800 15px/1 var(--f-num); color: var(--gold); }
+.app.window-app.osi.osa .osa-swap input[type="checkbox"]:checked { background: var(--gold); }
+.app.window-app.osi.osa .osa-swap input[type="checkbox"]:checked::after { background: var(--void); }
+.app.window-app.osi .osa-kit.is-exchanged { background: rgba(240, 195, 90, 0.06); box-shadow: inset 0 0 0 1px var(--gold); }
+.app.window-app.osi .osa-kit.is-flip { animation: osa-flip 460ms var(--ease-snap); }
+.app.window-app.osi .osa-coin { display: flex; align-items: center; gap: 8px; color: var(--paper-dim); }
+.app.window-app.osi .osa-coin .ic { width: 18px; height: 18px; color: var(--gold); }
+.app.window-app.osi .osa-exchange-total {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  font-size: 13px; line-height: 1.45; color: var(--paper-dim);
+  background: rgba(240, 195, 90, 0.08); box-shadow: inset 0 0 0 1px var(--gold);
+}
+.app.window-app.osi .osa-exchange-total .ic { width: 20px; height: 20px; color: var(--gold); }
+.app.window-app.osi .osa-exchange-total strong { color: var(--white); }
+
+/* =========================================================================
+   АКАДЕМИЯ И РАНГ: доска очков, ячейки, повышение существующего
+   ========================================================================= */
+.app.window-app.osi .osa-board-head { display: flex; align-items: center; gap: 14px; }
+.app.window-app.osi .osa-board-head .osa-h3 { flex: 1; min-width: 0; }
+.app.window-app.osi .osa-pts { font: 800 18px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-pts small { font-size: 13px; color: var(--mute); }
+.app.window-app.osi .osa-limiter {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 26px; padding: 0 10px;
+  font: 500 11.5px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--paper-dim);
+  background: rgba(var(--line-rgb), 0.05); box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osa-limiter .ic { width: 13px; height: 13px; }
+.app.window-app.osi .osa-limiter b { font: 800 14px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+@container (max-width: 440px) { .app.window-app.osi .osa-board { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.app.window-app.osi .osa-tile {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-items: end; gap: 3px 10px;
+  min-height: 64px; padding: 9px 14px 10px 16px;
+  text-align: left;
+  background: rgba(var(--line-rgb), 0.045);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  transition: background-color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press), opacity var(--dur-s) ease;
+}
+.app.window-app.osi.osa .osa-tile { background: rgba(var(--line-rgb), 0.045); }
+.app.window-app.osi .osa-tile-short { grid-column: 1; grid-row: 1; font: 700 11px/1 var(--f-num); letter-spacing: 0.1em; color: var(--mute); }
+.app.window-app.osi .osa-tile-label { grid-column: 1; grid-row: 2; min-width: 0; font: 600 14px/1.1 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osa-tile-val { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: grid; justify-items: end; gap: 2px; }
+.app.window-app.osi .osa-tile-val b { font: 800 26px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-tile-val small { font: 600 10.5px/1 var(--f-num); color: var(--accent-ink); opacity: 0.75; }
+.app.window-app.osi .osa-tile-badge,
+.app.window-app.osi .osa-tile-lock { grid-column: 1; grid-row: 1; justify-self: end; align-self: start; }
+.app.window-app.osi .osa-tile-badge {
+  display: grid; place-items: center;
+  width: 18px; height: 18px;
+  font: 800 11px/1 var(--f-num); font-style: normal;
+  color: var(--accent); background: var(--accent-ink);
+}
+.app.window-app.osi .osa-tile-lock { display: grid; place-items: center; color: var(--mute); }
+.app.window-app.osi .osa-tile-lock .ic { width: 14px; height: 14px; }
+@media (hover: hover) and (pointer: fine) { .app.window-app.osi.osa .osa-tile:not([aria-disabled="true"]):hover { background: rgba(var(--line-rgb), 0.1); } }
+.app.window-app.osi.osa .osa-tile:active:not([aria-disabled="true"]) { transform: scale(0.97); }
+.app.window-app.osi.osa .osa-tile:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper); }
+.app.window-app.osi.osa .osa-tile.is-picked { background: var(--accent); }
+.app.window-app.osi.osa .osa-tile.is-picked:hover { background: var(--accent); filter: brightness(1.08); }
+.app.window-app.osi .osa-tile.is-picked .osa-tile-short,
+.app.window-app.osi .osa-tile.is-picked .osa-tile-label,
+.app.window-app.osi .osa-tile.is-picked .osa-tile-val b { color: var(--accent-ink); }
+.app.window-app.osi.osa .osa-tile.is-locked { background: repeating-linear-gradient(-45deg, rgba(var(--line-rgb), 0.04) 0 6px, transparent 6px 12px); cursor: not-allowed; }
+.app.window-app.osi .osa-tile.is-locked .osa-tile-label,
+.app.window-app.osi .osa-tile.is-locked .osa-tile-val b { color: var(--mute); }
+.app.window-app.osi .osa-tile[data-full] { opacity: 0.5; }
+.app.window-app.osi .osa-tile.is-pop { animation: osa-tile-pop 400ms var(--ease-snap); }
+.app.window-app.osi .osa-tile.is-deny { animation: osa-deny 380ms var(--ease-out); }
+.app.window-app.osi .osa-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.app.window-app.osi .osa-slot.is-set select { box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-slots.is-deny { animation: osa-deny 380ms var(--ease-out); }
+
+/* ячейка и список «повысить существующее» рядом */
+.app.window-app.osi .osa-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 14px; }
+@container (max-width: 640px) { .app.window-app.osi .osa-split { grid-template-columns: minmax(0, 1fr); } }
+.app.window-app.osi .osa-or { display: grid; gap: 8px; min-width: 0; }
+.app.window-app.osi .osa-or > span { display: flex; align-items: center; gap: 8px; font: 500 11px/1.2 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-or > span::before { content: ""; flex: none; width: 14px; height: 1px; background: var(--line-3); }
+.app.window-app.osi .osa-uplist { display: grid; gap: 4px; max-height: 270px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent; }
+.app.window-app.osi .osa-up {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 3px 12px;
+  padding: 8px 12px 8px 14px;
+  text-align: left;
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi.osa .osa-up { background: rgba(var(--line-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); }
+.app.window-app.osi .osa-up-name { grid-column: 1; grid-row: 1; min-width: 0; font: 600 14px/1.2 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osa-up-name em { margin-left: 4px; padding: 1px 5px; font: 600 10px/1 var(--f-display); font-style: normal; letter-spacing: 0.14em; color: #ff9f43; box-shadow: inset 0 0 0 1px rgba(255, 159, 67, 0.6); vertical-align: 2px; }
+.app.window-app.osi .osa-up-meta { grid-column: 1; grid-row: 2; font-size: 11.5px; color: var(--mute); }
+.app.window-app.osi .osa-up-lvl { grid-column: 2; grid-row: 1 / span 2; display: inline-flex; align-items: center; gap: 4px; font: 600 12px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-up-lvl b { font: 800 16px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osa-up-lvl b.is-next { color: var(--mint); }
+.app.window-app.osi .osa-up-lvl .ic { width: 12px; height: 12px; }
+.app.window-app.osi .osa-badge { grid-column: 3; justify-self: end; padding: 3px 6px; font: 700 10px/1 var(--f-display); font-style: normal; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; }
+.app.window-app.osi .osa-badge.is-max { color: var(--void); background: var(--mint); }
+.app.window-app.osi .osa-badge.is-evo { color: var(--void); background: var(--gold); }
+.app.window-app.osi .osa-badge.is-wait { color: var(--paper); box-shadow: inset 0 0 0 1px var(--line-3); }
+@media (hover: hover) and (pointer: fine) { .app.window-app.osi.osa .osa-up:hover { background: rgba(var(--line-rgb), 0.08); } }
+.app.window-app.osi.osa .osa-up:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper); }
+.app.window-app.osi.osa .osa-up.is-on { background: rgba(var(--accent-rgb), 0.16); box-shadow: inset 0 0 0 1px var(--accent); }
+/* выбранная плашка: рамка по контуру и уголок-скобка, как .osi-art-tick у портрета в листах */
+.app.window-app.osi.osa .osa-up { position: relative; }
+.app.window-app.osi .osa-offer.is-taken::after,
+.app.window-app.osi .osa-kit.is-exchanged::after,
+.app.window-app.osi.osa .osa-up.is-on::after,
+.app.window-app.osi .osa-budget.is-full::after {
+  content: ""; position: absolute; left: 0; top: 0; width: 10px; height: 10px; pointer-events: none;
+  border-left: 2px solid var(--tick, var(--accent)); border-top: 2px solid var(--tick, var(--accent));
+}
+.app.window-app.osi .osa-kit.is-exchanged { --tick: var(--gold); }
+.app.window-app.osi .osa-budget.is-full { --tick: var(--mint); }
+.app.window-app.osi .osa-up.is-on .osa-up-name { color: var(--white); }
+.app.window-app.osi .osa-up.is-max { opacity: 0.55; }
+.app.window-app.osi .osa-nomagic {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; max-width: none;
+  color: var(--paper-dim);
+  background: repeating-linear-gradient(-45deg, rgba(var(--line-rgb), 0.035) 0 8px, transparent 8px 16px);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osa-nomagic .ic { width: 18px; height: 18px; color: var(--mute); }
+
+/* строка «ранг 0 → 1» */
+.app.window-app.osi .osa-rankline {
+  display: flex; align-items: center; gap: 14px;
+  padding: 12px 18px;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.45);
+}
+.app.window-app.osi .osa-rank-from,
+.app.window-app.osi .osa-rank-to { font: 800 34px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--mute); }
+.app.window-app.osi .osa-rank-to { color: var(--white); text-shadow: 3px 3px 0 rgba(var(--red-rgb), 0.85); }
+.app.window-app.osi .osa-rankline > .ic { width: 22px; height: 22px; color: var(--accent); stroke-width: 2.4; }
+.app.window-app.osi .osa-rankline p { margin: 0 0 0 8px; max-width: 60ch; font-size: 13.5px; line-height: 1.5; color: var(--paper-dim); }
+.app.window-app.osi .osa-rankline p strong { color: var(--white); }
+.app.window-app.osi .osa-rankline.is-big .osa-rank-from,
+.app.window-app.osi .osa-rankline.is-big .osa-rank-to { font-size: 58px; }
+.app.window-app.osi .osa-stage.is-enter-r .osa-rank-to { animation: osi-slam 560ms var(--ease-snap) 260ms backwards; }
+
+/* =========================================================================
+   ИТОГ: печать выпуска, имя, ведомость
+   ========================================================================= */
+.app.window-app.osi .osa-grad { position: relative; display: grid; gap: 10px; padding: 22px 0 4px; }
+.app.window-app.osi .osa-grad-name { max-width: calc(100% - 150px); }
+.app.window-app.osi .osa-grad-line { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-grad-line span + span::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 14px; vertical-align: 2px; background: var(--accent); transform: rotate(45deg); }
+.app.window-app.osi .osa-grad-stamp {
+  position: absolute; right: 2%; top: 4px; z-index: 2;
+  display: grid; justify-items: center; gap: 5px;
+  padding: 10px 18px 12px;
+  color: var(--white); background: var(--red);
+  box-shadow: 5px 5px 0 var(--paper);
+  transform: rotate(-6deg);
+  opacity: 0; pointer-events: none;
+}
+.app.window-app.osi .osa-grad-stamp span { font: 600 12px/1 var(--f-display); letter-spacing: 0.32em; text-transform: uppercase; }
+.app.window-app.osi .osa-grad-stamp b { font: 700 22px/1 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; white-space: nowrap; }
+.app.window-app.osi .osa-grad-stamp.is-run { animation: osa-stamp-big 580ms var(--ease-snap) forwards; }
+@container (max-width: 560px) { .app.window-app.osi .osa-grad-name { max-width: none; } .app.window-app.osi .osa-grad-stamp { position: relative; right: auto; top: auto; justify-self: start; margin-bottom: 6px; } .app.window-app.osi .osa-grad { padding-top: 6px; } }
+.app.window-app.osi.osa .os-ccw-summary { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi.osa .os-ccw-summary li {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: baseline; gap: 16px;
+  padding: 10px 14px;
+  background: rgba(var(--line-rgb), 0.035);
+}
+.app.window-app.osi.osa .os-ccw-summary li:nth-child(odd) { background: rgba(var(--line-rgb), 0.055); }
+.app.window-app.osi.osa .os-ccw-summary span { font: 500 11.5px/1.3 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi.osa .os-ccw-summary strong { font: 600 15px/1.35 var(--f-display); letter-spacing: 0.02em; color: var(--white); overflow-wrap: anywhere; }
+@container (max-width: 520px) { .app.window-app.osi.osa .os-ccw-summary li { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+.app.window-app.osi .osa-stage.is-enter-r .os-ccw-summary li { animation: osa-row-in 440ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms + 360ms); }
+
+/* =========================================================================
+   ИНТРО ОКНА МАСТЕРА (окно кликабельно сразу)
+   ========================================================================= */
+.app.window-app.osi.osa.osi-intro .os-ccw-header { animation: osi-intro-up 420ms var(--ease-out) 80ms backwards; }
+.app.window-app.osi.osa.osi-intro .osa-path { animation: osa-intro-l 520ms var(--ease-out) 140ms backwards; }
+.app.window-app.osi.osa.osi-intro .osa-dossier { animation: osa-intro-r 520ms var(--ease-out) 200ms backwards; }
+.app.window-app.osi.osa.osi-intro .osa-stage > .osa-sec { animation: osi-sec-in 480ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 60ms + 260ms); }
+.app.window-app.osi.osa.osi-intro .os-ccw-footer { animation: osi-intro-up 420ms var(--ease-out) 320ms backwards; }
+
+/* подсказка «?» с заголовком и описанием */
+.app.window-app.osi .osa-tip { white-space: pre-line; }
+.app.window-app.osi .osa-tip b { display: block; margin-bottom: 4px; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--white); }
+
+/* вспышка цветом стихии */
+.app.window-app.osi .osi-flash.is-el { background: radial-gradient(ellipse at 40% 48%, color-mix(in srgb, var(--el, var(--accent)) 42%, transparent), transparent 70%); }
+
+/* =========================================================================
+   ЛИСТЫ КЛАССА И РАСЫ: «Кодекс + конструктор»
+   ========================================================================= */
+.app.window-app.osi.osk .osi-art.is-emblem .osi-art-frame { background: var(--ink-700); }
+.app.window-app.osi.osk .osi-art.is-paper .osi-art-frame { background: var(--bone); }
+.app.window-app.osi.osk .osi-art.is-paper img.os-item-img { mix-blend-mode: multiply; object-position: 50% 14%; }
+.app.window-app.osi.osk .osi-art.is-paper .osi-art-frame::after { background: linear-gradient(160deg, transparent 60%, rgba(var(--shade-rgb), 0.25)); }
+.app.window-app.osi .osi-stat output { display: block; font: 800 28px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osi-tab b { display: inline-block; }
+.app.window-app.osi .osi-tab b.is-slam { animation: osi-slam 420ms var(--ease-snap); }
+.app.window-app.osi > .window-header .os-edit-toggle.is-ping { animation: osi-ping 520ms var(--ease-snap); }
+
+/* правая колонка шапки: какие шаги класс добавит в помощник / параметры расы */
+.app.window-app.osi .osk-steps {
+  display: grid; gap: 9px; align-self: stretch;
+  min-width: 214px; padding: 12px 14px 13px;
+  background: rgba(var(--shade-rgb), 0.45);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osk-steps-title { display: flex; align-items: center; gap: 7px; font: 600 11.5px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osk-steps-title .ic { width: 15px; height: 15px; color: var(--type); }
+.app.window-app.osi .osk-steps ol { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi .osk-steps li {
+  display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: 9px;
+  font: 500 13px/1.2 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--paper);
+}
+.app.window-app.osi .osk-steps li > i { width: 9px; height: 9px; margin-left: 1px; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--line-3); }
+.app.window-app.osi .osk-steps li > i .ic { display: none; }
+.app.window-app.osi .osk-steps li.is-on > i { background: var(--type); box-shadow: none; }
+.app.window-app.osi .osk-steps li b { font: 700 12px/1 var(--f-num); color: var(--white); white-space: nowrap; }
+.app.window-app.osi .osk-steps li.is-off { color: var(--mute); }
+.app.window-app.osi .osk-steps li.is-off b { font: 500 11px/1 var(--f-display); letter-spacing: 0.1em; color: var(--mute); }
+.app.window-app.osi .osk-advprev li { grid-template-columns: minmax(0, 1fr); font-size: 14px; }
+.app.window-app.osi .osk-advprev li span { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.app.window-app.osi .osk-advprev li span b { font: 800 15px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osk-advprev li span b.is-neg { color: var(--blood); }
+
+/* навыки и перки класса */
+.app.window-app.osi .osk-row {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  min-height: 44px; padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.app.window-app.osi .osk-row-ic { display: grid; place-items: center; width: 30px; height: 30px; color: var(--type); background: rgba(var(--type-rgb), 0.1); }
+.app.window-app.osi .osk-row-ic .ic { width: 15px; height: 15px; }
+.app.window-app.osi.osk .skill-link,
+.app.window-app.osi.osk .perk-link {
+  justify-self: start; min-width: 0;
+  font: 600 15px/1.2 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--paper); cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.app.window-app.osi.osk .skill-link:hover,
+.app.window-app.osi.osk .perk-link:hover { color: var(--white); text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--red); }
+.app.window-app.osi.osk .skill-link:focus-visible,
+.app.window-app.osi.osk .perk-link:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+.app.window-app.osi .osk-row.is-new { animation: osi-row-in 460ms var(--ease-snap); }
+.app.window-app.osi .osk-row.is-out { animation: osi-row-out 220ms var(--ease-exit) forwards; pointer-events: none; }
+.app.window-app.osi .osk-drop {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 52px; margin: 0 0 8px; padding: 10px 14px;
+  color: var(--mute);
+  border: 1px dashed var(--line-3);
+  background: rgba(var(--line-rgb), 0.02);
+  transition: border-color var(--dur-s) ease, background-color var(--dur-s) ease, color var(--dur-s) ease;
+}
+.app.window-app.osi .osk-drop p { margin: 0; font: 500 12px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; }
+.app.window-app.osi .osk-drop .ic { width: 20px; height: 20px; transition: transform var(--dur-m) var(--ease-snap); }
+.app.window-app.osi .osk-drop.is-over { color: var(--white); border-style: solid; border-color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
+.app.window-app.osi .osk-drop.is-over .ic { transform: translateY(3px) scale(1.15); color: var(--accent); }
+.app.window-app.osi .osk-article { font-size: 15px; line-height: 1.6; }
+.app.window-app.osi.osk textarea.osk-fit { min-height: 64px; overflow: hidden; resize: none; }
+.app.window-app.osi.osk.is-locked textarea.osk-fit[readonly] { max-width: 72ch; }
+
+/* бюджет над конструктором */
+.app.window-app.osi .osk-budget { display: flex; align-items: center; gap: 22px; padding: 14px 18px; background: rgba(var(--line-rgb), 0.04); box-shadow: inset 0 0 0 1px rgba(var(--type-rgb), 0.4); }
+.app.window-app.osi .osk-budget-num { display: grid; justify-items: start; gap: 4px; flex: none; }
+.app.window-app.osi .osk-budget-num b { font: 800 40px/0.9 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osk-budget-num span { font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osk-budget-num em { font-size: 11.5px; font-style: normal; color: var(--gold); }
+.app.window-app.osi .osk-budget .osi-help { margin: 0; }
+
+/* карточки выборов: просмотр */
+.app.window-app.osi .osk-rows { display: grid; gap: 8px; }
+.app.window-app.osi .osk-card {
+  position: relative;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 14px;
+  padding: 13px 16px 14px 14px;
+  background: rgba(var(--line-rgb), 0.04);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%);
+}
+.app.window-app.osi .osk-card-no { font: 800 22px/1 var(--f-num); color: rgba(var(--type-rgb), 0.75); }
+.app.window-app.osi .osk-card-main { display: grid; gap: 9px; min-width: 0; }
+.app.window-app.osi .osk-card-path { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; font: 600 15px/1.2 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osk-card-path > span { margin-right: 4px; font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; color: var(--mute); }
+.app.window-app.osi .osk-card-path em { font: 400 13px/1.3 var(--f-body); font-style: normal; letter-spacing: 0; text-transform: none; color: var(--mute); }
+.app.window-app.osi .osk-sep { width: 12px !important; height: 12px !important; color: var(--mute); }
+.app.window-app.osi .osk-flags { display: flex; flex-wrap: wrap; gap: 5px; }
+.app.window-app.osi .osk-flag {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 9px 0 7px;
+  font: 500 11px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--paper-dim); box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osk-flag .ic { width: 12px; height: 12px; }
+.app.window-app.osi .osk-flag.is-all { color: var(--type); box-shadow: inset 0 0 0 1px rgba(var(--type-rgb), 0.5); }
+.app.window-app.osi .osk-flag.is-free { color: var(--ice-text); box-shadow: inset 0 0 0 1px rgba(92, 157, 255, 0.5); }
+.app.window-app.osi .osk-flag.is-swap { color: var(--gold); box-shadow: inset 0 0 0 1px rgba(240, 195, 90, 0.5); }
+.app.window-app.osi .osk-items { display: flex; flex-wrap: wrap; gap: 4px; }
+.app.window-app.osi .osk-item { padding: 4px 8px; font-size: 12.5px; line-height: 1.2; color: var(--paper); background: rgba(var(--line-rgb), 0.06); cursor: help; }
+.app.window-app.osi .osk-item.is-more { color: var(--mute); background: none; box-shadow: inset 0 0 0 1px var(--line-2); cursor: default; }
+.app.window-app.osi .osk-cost { display: grid; justify-items: end; gap: 3px; }
+.app.window-app.osi .osk-cost b { font: 800 26px/1 var(--f-num); color: var(--white); }
+.app.window-app.osi .osk-cost span { font: 500 10.5px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osk-card.is-new { animation: osi-row-in 460ms var(--ease-snap); }
+.app.window-app.osi .osk-card.is-out { animation: osi-row-out 220ms var(--ease-exit) forwards; pointer-events: none; }
+.app.window-app.osi .osi-pane.is-enter-r .osk-card,
+.app.window-app.osi .osi-pane.is-enter-l .osk-card,
+.app.window-app.osi.osk.osi-intro .osi-pane.active .osk-card { animation: osi-sec-in 420ms var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 40ms + 140ms); }
+
+/* карточки выборов: правка */
+.app.window-app.osi .osk-card.is-edit { grid-template-columns: minmax(0, 1fr); gap: 12px; clip-path: none; box-shadow: inset 0 0 0 1px rgba(var(--type-rgb), 0.35); }
+.app.window-app.osi .osk-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.app.window-app.osi .osk-card-head strong { display: flex; align-items: center; gap: 10px; font: 600 15px/1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osk-card-head .osk-card-no { font-size: 16px; }
+.app.window-app.osi .osk-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px 16px; }
+@container (max-width: 640px) { .app.window-app.osi .osk-grid { grid-template-columns: minmax(0, 1fr); } }
+.app.window-app.osi .osk-wide { grid-column: 1 / -1; }
+.app.window-app.osi .osk-folders { display: flex; flex-wrap: wrap; gap: 6px; }
+.app.window-app.osi .osk-folders select { flex: 1; min-width: 170px; }
+.app.window-app.osi.osk .os-field.osk-checks { flex-direction: row; flex-wrap: wrap; gap: 8px 24px; }
+.app.window-app.osi.osk .os-field.osk-checks > label.osk-check {
+  display: inline-flex; align-items: center; gap: 10px;
+  font: 400 13px/1.3 var(--f-body); letter-spacing: 0; text-transform: none;
+  color: var(--paper); cursor: pointer;
+}
+.app.window-app.osi .osk-cost-field input { max-width: 120px; font: 800 20px/1.1 var(--f-num) !important; color: var(--white) !important; }
+.app.window-app.osi .osk-cost-field input:disabled { opacity: 0.4; }
+
+/* кодекс расы: статьи в две колонки */
+.app.window-app.osi .osk-codex { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 30px; }
+@container (max-width: 760px) { .app.window-app.osi .osk-codex { grid-template-columns: minmax(0, 1fr); } }
+.app.window-app.osi .osk-entry { display: grid; align-content: start; gap: 8px; margin: 0; padding: 14px 0 16px; border-top: 1px solid var(--line); }
+.app.window-app.osi .osk-entry-h { display: flex; align-items: center; gap: 10px; margin: 0; font: 600 13px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--type); }
+.app.window-app.osi .osk-entry-h::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--type); transform: rotate(45deg); }
+.app.window-app.osi .osk-entry textarea { font-size: 14.5px; line-height: 1.6; }
+.app.window-app.osi .osk-entry.is-empty { opacity: 0.5; }
+.app.window-app.osi .osk-toggle { margin-bottom: 12px; }
+
+/* окна листов: параметр, пара характеристик */
+.app.window-app.osw .osd-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+/* «Добавление бонуса»: длинные типы бонуса («Выбор из 2 характеристик (или разделить)») не помещаются в 520px */
+.app.window-app.osw:has(.race-bonus-dialog) { min-width: 600px; }
+.app.window-app.osw .race-bonus-dialog .form-group { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.6fr); }
+.app.window-app.osw [hidden] { display: none !important; }
+.app.window-app.osw .osd-param .advantage-select { width: 100%; }
+
+/* демо-пульт: значки перетаскиваемых предметов */
+
+/* =========================================================================
+   KEYFRAMES
+   ========================================================================= */
+@keyframes osa-scan { from { transform: translateY(0); } to { transform: translateY(440%); } }
+@keyframes osa-dust { to { transform: translateY(-280px); } }
+@keyframes osa-giant-swap { 0% { opacity: 0; transform: translateY(40px) skewX(-8deg); } 100% { opacity: 1; transform: none; } }
+@keyframes osa-title-in { 0% { opacity: 0; transform: translateX(-26px); filter: blur(4px); } 100% { opacity: 1; transform: none; filter: none; } }
+@keyframes osa-mark-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22); } 50% { box-shadow: 0 0 0 6px rgba(var(--accent-rgb), 0); } }
+@keyframes osa-node-in { from { max-height: 0; min-height: 0; padding-block: 0; opacity: 0; transform: translateX(-16px); } to { max-height: 64px; } }
+@keyframes osa-node-out { from { max-height: 64px; } to { max-height: 0; min-height: 0; padding-block: 0; opacity: 0; transform: translateX(-16px); } }
+@keyframes osa-pending { 0%, 100% { background-color: rgba(var(--accent-rgb), 0.12); } 50% { background-color: rgba(var(--accent-rgb), 0.26); } }
+@keyframes osa-row-up { 0% { background-color: rgba(var(--mint-rgb), 0.3); } 100% { background-color: transparent; } }
+@keyframes osa-row-down { 0% { background-color: rgba(var(--blood-rgb), 0.3); } 100% { background-color: transparent; } }
+@keyframes osa-float { 0% { opacity: 0; transform: translate(6px, -50%) scale(1.5); } 22% { opacity: 1; transform: translate(0, -50%); } 100% { opacity: 0; transform: translate(0, -170%); } }
+@keyframes osa-deny { 0%, 100% { transform: none; } 18% { transform: translateX(-8px); } 38% { transform: translateX(7px); } 58% { transform: translateX(-4px); } 78% { transform: translateX(2px); } }
+@keyframes osa-die-spin { from { transform: rotate(0deg) scale(0.92); } to { transform: rotate(1080deg) scale(1); } }
+@keyframes osa-tick { from { opacity: 0.25; transform: translateY(-14%) scale(1.18); } to { opacity: 1; transform: translateY(7%); } }
+@keyframes osa-die-land { 0% { transform: scale(1.28) rotate(-9deg); } 55% { transform: scale(0.96) rotate(1deg); } 100% { transform: none; } }
+@keyframes osa-tier-hit { 0% { transform: scale(1.12); filter: brightness(1.8); } 100% { transform: none; filter: none; } }
+@keyframes osa-wedge-hit { 0% { fill: var(--white); } 100% { fill: var(--wc); } }
+@keyframes osa-drop { 0% { transform: scale(1.04); background-color: rgba(var(--accent-rgb), 0.3); } 100% { transform: none; } }
+@keyframes osa-hero-in { 0% { opacity: 0; transform: translateX(-22px); } 100% { opacity: 1; transform: none; } }
+@keyframes osa-card-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes osa-tile-pop { 0% { transform: scale(1.1); filter: brightness(1.7); } 100% { transform: none; filter: none; } }
+@keyframes osa-flip { 0% { transform: perspective(700px) rotateX(-75deg); opacity: 0.4; } 100% { transform: none; opacity: 1; } }
+@keyframes osa-stamp-photo { 0% { opacity: 0; transform: translate(-50%, -50%) rotate(-32deg) scale(2.6); } 60% { opacity: 1; } 100% { opacity: 1; transform: translate(-50%, -50%) rotate(-14deg); } }
+@keyframes osa-photo-hit { 0% { transform: translate(-4px, 3px) scale(0.95); } 45% { transform: translate(2px, -1px) scale(1.03); } 100% { transform: none; } }
+@keyframes osa-stamp-big { 0% { opacity: 0; transform: rotate(-22deg) scale(2.6); } 55% { opacity: 1; transform: rotate(-4deg) scale(0.96); } 100% { opacity: 1; transform: rotate(-6deg); } }
+@keyframes osa-row-in { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: none; } }
+@keyframes osa-intro-l { 0% { opacity: 0; transform: translateX(-40px); } 100% { opacity: 1; transform: none; } }
+@keyframes osa-intro-r { 0% { opacity: 0; transform: translateX(40px); } 100% { opacity: 1; transform: none; } }
+
+/* =========================================================================
+   БЕЗ АНИМАЦИЙ: системная настройка и prefers-reduced-motion
+   Пространственное движение уходит; цвет, короткие fade и итоговые состояния остаются.
+   ========================================================================= */
+body.order-no-animations .app.window-app.osi .osa-bd-scan,
+body.order-no-animations .app.window-app.osi .osa-bd-dust { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-bd-scan { display: none; }
+body.order-no-animations .app.window-app.osi .osa-bd-scan,
+body.order-no-animations .app.window-app.osi .osa-bd-dust { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-bd-scan { display: none; }
+body.order-no-animations .app.window-app.osi .osa-node.is-out { display: none; }
+body.order-no-animations .app.window-app.osi .osa-node.is-new,
+body.order-no-animations .app.window-app.osi .osa-node.is-current .osa-node-mark::before { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-path-cursor,
+body.order-no-animations .app.window-app.osi .osa-segs li { transition: none; }
+body.order-no-animations .app.window-app.osi .osa-stage.is-enter-r,
+body.order-no-animations .app.window-app.osi .osa-stage.is-enter-l { animation: osi-fade 160ms ease; }
+body.order-no-animations .app.window-app.osi .osa-stage > .osa-sec,
+body.order-no-animations .app.window-app.osi .osa-route li,
+body.order-no-animations .app.window-app.osi .osa-card,
+body.order-no-animations .app.window-app.osi .os-ccw-summary li,
+body.order-no-animations .app.window-app.osi .osk-card { animation: none !important; }
+body.order-no-animations .app.window-app.osi.osa .osi-giant.is-swap,
+body.order-no-animations .app.window-app.osi.osa .os-ccw-header.is-enter .os-ccw-title,
+body.order-no-animations .app.window-app.osi.osa .os-ccw-header.is-enter .osa-stepno b { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-die-shape,
+body.order-no-animations .app.window-app.osi .osa-die-num.is-tick,
+body.order-no-animations .app.window-app.osi .osa-roll.is-fresh .osa-die,
+body.order-no-animations .app.window-app.osi .osa-roll.is-fresh .osa-tier.is-hit,
+body.order-no-animations .app.window-app.osi .osa-dialbox.is-fresh .osa-dial-center,
+body.order-no-animations .app.window-app.osi .osa-dialbox.is-fresh .osa-wedge.is-hit path { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-pick-hero.is-in,
+body.order-no-animations .app.window-app.osi .osa-drop.is-drop,
+body.order-no-animations .app.window-app.osi .osa-kit.is-flip,
+body.order-no-animations .app.window-app.osi .osa-tile.is-pop,
+body.order-no-animations .app.window-app.osi .osa-tile.is-deny,
+body.order-no-animations .app.window-app.osi .osa-slots.is-deny,
+body.order-no-animations .app.window-app.osi .osa-btn.is-deny,
+body.order-no-animations .app.window-app.osi .osa-budget.is-deny,
+body.order-no-animations .app.window-app.osi .osa-count.is-bump,
+body.order-no-animations .app.window-app.osi .osa-pips i.is-pop,
+body.order-no-animations .app.window-app.osi .osa-stage .osa-rank-to,
+body.order-no-animations .app.window-app.osi .osa-photo.is-stamped,
+body.order-no-animations .app.window-app.osi .osa-photo.is-stamped .osa-photo-stamp,
+body.order-no-animations .app.window-app.osi .osa-photo--rank.is-stamped .osa-rankbig,
+body.order-no-animations .app.window-app.osi .osa-stats td.is-pending { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-grad-stamp.is-run { animation: osi-fade 160ms ease forwards; opacity: 1; }
+body.order-no-animations .app.window-app.osi.osa.osi-intro .os-ccw-header,
+body.order-no-animations .app.window-app.osi.osa.osi-intro .osa-path,
+body.order-no-animations .app.window-app.osi.osa.osi-intro .osa-dossier,
+body.order-no-animations .app.window-app.osi.osa.osi-intro .osa-stage > .osa-sec,
+body.order-no-animations .app.window-app.osi.osa.osi-intro .os-ccw-footer { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-drop:is(.is-over, .is-hover) { transform: none; }
+body.order-no-animations .app.window-app.osi.osa .osa-card:hover { transform: none; }
+body.order-no-animations .app.window-app.osi .osa-card:hover .osa-card-art img { transform: none; }
+body.order-no-animations .app.window-app.osi .osi-tab b.is-slam,
+body.order-no-animations .app.window-app.osi > .window-header .os-edit-toggle.is-ping,
+body.order-no-animations .app.window-app.osi .osk-row.is-new,
+body.order-no-animations .app.window-app.osi .osk-card.is-new { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osi .osa-bd-scan { display: none; }
+  .app.window-app.osi .osa-bd-dust { animation: none; }
+  .app.window-app.osi .osa-node.is-out { display: none; }
+  .app.window-app.osi .osa-node.is-new,
+.app.window-app.osi .osa-node.is-current .osa-node-mark::before { animation: none; }
+  .app.window-app.osi .osa-path-cursor,
+.app.window-app.osi .osa-segs li { transition: none; }
+  .app.window-app.osi .osa-stage.is-enter-r,
+.app.window-app.osi .osa-stage.is-enter-l { animation: osi-fade 160ms ease; }
+  .app.window-app.osi .osa-stage > .osa-sec,
+.app.window-app.osi .osa-route li,
+.app.window-app.osi .osa-card,
+.app.window-app.osi .os-ccw-summary li,
+.app.window-app.osi .osk-card { animation: none !important; }
+  .app.window-app.osi.osa .osi-giant.is-swap,
+.app.window-app.osi.osa .os-ccw-header.is-enter .os-ccw-title,
+.app.window-app.osi.osa .os-ccw-header.is-enter .osa-stepno b { animation: none; }
+  .app.window-app.osi .osa-die-shape,
+.app.window-app.osi .osa-die-num.is-tick,
+.app.window-app.osi .osa-roll.is-fresh .osa-die,
+.app.window-app.osi .osa-roll.is-fresh .osa-tier.is-hit,
+.app.window-app.osi .osa-dialbox.is-fresh .osa-dial-center,
+.app.window-app.osi .osa-dialbox.is-fresh .osa-wedge.is-hit path { animation: none; }
+  .app.window-app.osi .osa-pick-hero.is-in,
+.app.window-app.osi .osa-drop.is-drop,
+.app.window-app.osi .osa-kit.is-flip,
+.app.window-app.osi .osa-tile.is-pop,
+.app.window-app.osi .osa-tile.is-deny,
+.app.window-app.osi .osa-slots.is-deny,
+.app.window-app.osi .osa-btn.is-deny,
+.app.window-app.osi .osa-budget.is-deny,
+.app.window-app.osi .osa-count.is-bump,
+.app.window-app.osi .osa-pips i.is-pop,
+.app.window-app.osi .osa-stage.is-enter-r .osa-rank-to,
+.app.window-app.osi .osa-photo.is-stamped,
+.app.window-app.osi .osa-photo.is-stamped .osa-photo-stamp,
+.app.window-app.osi .osa-photo--rank.is-stamped .osa-rankbig,
+.app.window-app.osi .osa-stats td.is-pending { animation: none; }
+  .app.window-app.osi .osa-grad-stamp.is-run { animation: osi-fade 160ms ease forwards; opacity: 1; }
+  .app.window-app.osi.osa.osi-intro .os-ccw-header,
+.app.window-app.osi.osa.osi-intro .osa-path,
+.app.window-app.osi.osa.osi-intro .osa-dossier,
+.app.window-app.osi.osa.osi-intro .osa-stage > .osa-sec,
+.app.window-app.osi.osa.osi-intro .os-ccw-footer { animation: none; }
+  .app.window-app.osi .osa-drop:is(.is-over, .is-hover),
+.app.window-app.osi.osa .osa-card:hover,
+.app.window-app.osi .osa-card:hover .osa-card-art img,
+.app.window-app.osi .osa-roll:not(.is-rolling) .osa-die:hover { transform: none; }
+  .app.window-app.osi .osi-tab b.is-slam,
+.app.window-app.osi > .window-header .os-edit-toggle.is-ping,
+.app.window-app.osi .osk-row.is-new,
+.app.window-app.osi .osk-card.is-new { animation: none; }
+}
