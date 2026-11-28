@@ -283,8 +283,33 @@ export function tileClick({ fx, form, key, slotNames, onPop }) {
 /* ---------- ячейка перетаскивания (os-ccw-dropzone) ---------- */
 export const mini = (action, label, icon = "") => `<button type="button" class="os-ccw-mini" data-action="${action}">${icon ? ic(icon) : ""}${esc(label)}</button>`;
 
-export function dropHTML({ drop, name, label, emptyTitle, actions, newLabel, skipped, skippedText, icon = "i-tray" }) {
+/** Кнопка «посмотреть лист»: uuid документа (новый Item из перетаскивания) или id предмета актёра. */
+export const openBtn = ({ uuid = "", id = "", name = "", label = "" } = {}) => {
+  const attr = uuid ? `data-osa-open="${esc(uuid)}"` : `data-osa-open-id="${esc(id)}"`;
+  const tip = name ? `Открыть лист: ${name}` : "Открыть лист";
+  return label
+    ? `<button type="button" class="os-ccw-mini osa-open" ${attr} title="${esc(tip)}">${ic("i-eye")}${esc(label)}</button>`
+    : `<button type="button" class="osa-up-open" ${attr} title="${esc(tip)}" aria-label="${esc(tip)}">${ic("i-eye")}</button>`;
+};
+
+/** Открывает лист по кнопке openBtn. Временные копии и предметы актёра открываются без перерисовки мастера. */
+export function bindOpen(form, actor) {
+  form.querySelectorAll("[data-osa-open], [data-osa-open-id]").forEach((b) => b.addEventListener("click", async (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    let doc = null;
+    try {
+      doc = b.dataset.osaOpen ? await fromUuid(b.dataset.osaOpen) : actor?.items?.get?.(b.dataset.osaOpenId) ?? null;
+    } catch (e) { console.warn("[Академия] лист", e); }
+    if (!doc?.sheet) { sfx("errorLow"); notify("Не удалось открыть лист.", "warning"); return; }
+    sfx("popupLow");
+    doc.sheet.render(true);
+  }));
+}
+
+export function dropHTML({ drop, name, label, emptyTitle, actions, newLabel, skipped, skippedText, icon = "i-tray", openUuid = "" }) {
   const state = name ? "is-filled" : skipped ? "is-skipped" : "is-empty";
+  if (name && openUuid) actions = openBtn({ uuid: openUuid, name, label: "Открыть" }) + (actions || "");
   let inner;
   if (name) inner = `<div class="osa-drop-main">${ic(icon)}<div><span>${esc(newLabel)}</span><strong>${esc(name)}</strong></div></div>`;
   else if (skipped) inner = `<div class="osa-drop-main">${ic("i-skip")}<div><span>${esc(label)}</span><strong>${esc(skippedText)}</strong></div></div>`;
@@ -295,27 +320,62 @@ export function dropHTML({ drop, name, label, emptyTitle, actions, newLabel, ski
 
 /* ---------- «повысить уровень существующего»: строки-кнопки поверх системного select ---------- */
 // items: [{id,name,circle,level,max,isMax,isPerk,nextLevel,nextEvo,pending}]
-export function upgradeListHTML({ name, items, value, kind, withNext = false }) {
-  const rows = (items || []).map((s) => {
+// group: "" — плоский список; "circle" — по кругам; "circle-perk" — по кругам, внутри круга сначала навыки, потом перки
+const byName = (a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""), "ru");
+
+export function groupUpgrades(items, group = "") {
+  const list = [...(items || [])];
+  if (!group) return [{ title: "", subs: [{ title: "", rows: list }] }];
+  const circles = new Map();
+  for (const s of list) {
+    const c = Number(s.circle) || 0;
+    if (!circles.has(c)) circles.set(c, []);
+    circles.get(c).push(s);
+  }
+  return [...circles.keys()].sort((a, b) => a - b).map((c) => {
+    const rows = circles.get(c).sort(byName);
+    const subs = group === "circle-perk"
+      ? [{ title: "Навыки", rows: rows.filter((s) => !s.isPerk) }, { title: "Перки", rows: rows.filter((s) => s.isPerk) }].filter((g) => g.rows.length)
+      : [{ title: "", rows }];
+    return { title: `Круг ${c}`, circle: c, count: rows.length, subs };
+  });
+}
+
+export function upgradeListHTML({ name, items, value, kind, withNext = false, group = "" }) {
+  const perkSplit = group === "circle-perk";
+  const row = (s) => {
     const isMax = !!s.isMax;
     const next = s.nextLevel ?? Math.min(s.max, s.level + 1);
     const evo = withNext && !isMax && !!s.nextEvo;
     const on = value === s.id;
-    return `<button type="button" class="osa-up${on ? " is-on" : ""}${isMax ? " is-max" : ""}" data-osa-up="${name}" data-id="${esc(s.id)}" aria-pressed="${on}">
-      <span class="osa-up-name">${esc(s.name)}${s.isPerk ? " <em>Перк</em>" : ""}</span>
-      <span class="osa-up-meta">Круг ${Number(s.circle) || 0}</span>
-      <span class="osa-up-lvl"><b>${Number(s.level) || 0}</b>/${Number(s.max) || 0}${!isMax && withNext ? ` ${ic("i-arrow-r")}<b class="is-next">${next}</b>` : ""}</span>
-      ${isMax ? '<i class="osa-badge is-max">MAX</i>' : evo ? '<i class="osa-badge is-evo">Эволюция</i>' : ""}
-      ${s.pending ? `<i class="osa-badge is-wait" title="Отложенный выбор улучшения">ждёт: ${Number(s.pending)}</i>` : ""}
-    </button>`;
-  }).join("");
-  const opts = (items || []).map((s) => {
+    return `<div class="osa-up-row">
+      <button type="button" class="osa-up${on ? " is-on" : ""}${isMax ? " is-max" : ""}" data-osa-up="${name}" data-id="${esc(s.id)}" aria-pressed="${on}">
+        <span class="osa-up-name">${esc(s.name)}${s.isPerk && !perkSplit ? " <em>Перк</em>" : ""}</span>
+        ${group ? "" : `<span class="osa-up-meta">Круг ${Number(s.circle) || 0}</span>`}
+        <span class="osa-up-lvl"><b>${Number(s.level) || 0}</b>/${Number(s.max) || 0}${!isMax && withNext ? ` ${ic("i-arrow-r")}<b class="is-next">${next}</b>` : ""}</span>
+        ${isMax ? '<i class="osa-badge is-max">MAX</i>' : evo ? '<i class="osa-badge is-evo">Эволюция</i>' : ""}
+        ${s.pending ? `<i class="osa-badge is-wait" title="Отложенный выбор улучшения">ждёт: ${Number(s.pending)}</i>` : ""}
+      </button>
+      ${openBtn({ id: s.id, name: s.name })}
+    </div>`;
+  };
+  const groups = groupUpgrades(items, group);
+  const rows = !(items || []).length ? "" : group
+    ? groups.map((g) => `<section class="osa-upgroup" aria-label="${esc(g.title)}">
+        <h4 class="osa-upgroup-title"><span>${esc(g.title)}</span><small>${g.count}</small></h4>
+        ${g.subs.map((sub) => `${sub.title ? `<div class="osa-upsub-title${sub.title === "Перки" ? " is-perk" : ""}">${esc(sub.title)}</div>` : ""}${sub.rows.map(row).join("")}`).join("")}
+      </section>`).join("")
+    : groups[0].subs[0].rows.map(row).join("");
+  const option = (s) => {
     const tail = s.isMax ? " · MAX" : withNext ? ` → ${s.nextLevel ?? s.level + 1}${s.nextEvo ? " · Эволюция" : ""}` : "";
     return `<option value="${esc(s.id)}"${value === s.id ? " selected" : ""}>${esc(s.name)}${s.isPerk ? " (Перк)" : ""} (Круг ${Number(s.circle) || 0} · Уровень ${Number(s.level) || 0}/${Number(s.max) || 0}${tail}${s.pending ? ` · ждёт выбора: ${Number(s.pending)}` : ""})</option>`;
-  }).join("");
+  };
+  const opts = group
+    ? groups.map((g) => g.subs.map((sub) => `<optgroup label="${esc(sub.title ? `${g.title} · ${sub.title}` : g.title)}">${sub.rows.map(option).join("")}</optgroup>`).join("")).join("")
+    : (items || []).map(option).join("");
   const what = kind === "Заклинание" ? "заклинание" : "навык/перк";
   return `
-    <div class="osa-uplist" role="group" aria-label="Повысить уровень существующего">${rows || '<div class="os-empty">Пока нечего повышать</div>'}</div>
+    <div class="osa-uplist${group ? " is-grouped" : ""}" role="group" aria-label="Повысить уровень существующего">${rows || '<div class="os-empty">Пока нечего повышать</div>'}</div>
     <details class="os-ccw-details osa-fallback">
       <summary>Списком</summary>
       <div class="form-group">
@@ -377,8 +437,13 @@ export function bindDropSounds(root) {
   });
 }
 
-/** Описание без HTML: для карточек и подсказок */
-export function plain(html, max = 0) {
-  const s = String(html ?? "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, " ").trim();
+/** Описание без HTML: для карточек и подсказок. breaks: true сохраняет абзацы и переносы строк (для white-space: pre-line). */
+export function plain(html, max = 0, { breaks = false } = {}) {
+  let s = String(html ?? "");
+  if (breaks) s = s.replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|blockquote|tr)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
+  s = s.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  s = breaks
+    ? s.replace(/[^\S\n]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+    : s.replace(/\s+/g, " ").trim();
   return max && s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 }

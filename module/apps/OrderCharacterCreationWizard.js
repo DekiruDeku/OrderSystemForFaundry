@@ -1084,6 +1084,25 @@ export class OrderCharacterCreationWizard extends FormApplication {
     }
   }
 
+  /**
+   * Run `fn` once the dialog's HTML is in the DOM. A bare setTimeout(0) after render(true) fires before
+   * the asynchronous AppV1 render has injected the content, so the help buttons («?») stayed unbound:
+   * hovering showed only the placeholder and double-click did not open the chosen spell or skill.
+   */
+  _whenDialogReady(dialog, fn, { timeout = 5000 } = {}) {
+    const started = Date.now();
+    const tick = () => {
+      const el = dialog?.element;
+      if (dialog?.rendered && el?.length && el.find(".dialog-content, form").length) {
+        try { fn(el); } catch (err) { console.warn("[Order] dialog setup failed", err); }
+        return;
+      }
+      if (Date.now() - started > timeout) return;
+      setTimeout(tick, 25);
+    };
+    setTimeout(tick, 0);
+  }
+
   _bindChoiceHelpInDialog(html, { selectSelector, buttonSelector, choices = [] } = {}) {
     const select = html.find(selectSelector);
     const button = html.find(buttonSelector);
@@ -2196,7 +2215,7 @@ export class OrderCharacterCreationWizard extends FormApplication {
         }
       });
       dialog.render(true);
-      setTimeout(() => {
+      this._whenDialogReady(dialog, () => {
         const windowEl = dialog.element.closest('.window-app');
         windowEl.addClass('os-ccw-choice-dialog os-ccw-magic-dialog');
         this._bindChoiceHelpInDialog(dialog.element, {
@@ -2235,7 +2254,7 @@ export class OrderCharacterCreationWizard extends FormApplication {
         };
         checkbox.on('change', syncZeroState);
         syncZeroState();
-      }, 0);
+      });
     });
   }
 
@@ -2934,14 +2953,14 @@ export class OrderCharacterCreationWizard extends FormApplication {
         default: "ok"
       });
       dialog.render(true);
-      setTimeout(() => {
+      this._whenDialogReady(dialog, () => {
         dialog.element.closest('.window-app').addClass('os-ccw-choice-dialog os-ccw-skill-dialog');
         this._bindChoiceHelpInDialog(dialog.element, {
           selectSelector: 'select[name="skills"]',
           buttonSelector: '[data-skill-help="class"]',
           choices: skills
         });
-      }, 0);
+      });
     });
   }
 
@@ -2993,14 +3012,14 @@ export class OrderCharacterCreationWizard extends FormApplication {
         }
       });
       dialog.render(true);
-      setTimeout(() => {
+      this._whenDialogReady(dialog, () => {
         dialog.element.closest('.window-app').addClass('os-ccw-choice-dialog os-ccw-skill-dialog');
         this._bindChoiceHelpInDialog(dialog.element, {
           selectSelector: 'select[name="race-skill"]',
           buttonSelector: '[data-skill-help="race"]',
           choices: skills
         });
-      }, 0);
+      });
     });
   }
 

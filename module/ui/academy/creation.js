@@ -12,7 +12,7 @@ import {
   ic, esc, calm, signed, notify, pad2, plain,
   POTENTIAL, potentialIndex, AFFINITY, uniqueChars, actorValues, addInto, diffValues,
   pathHTML, segsHTML, hintHTML, placePathCursor, statsTableHTML, readStats, diffStats,
-  boardHTML, tileClick, setField, mini, dropHTML, upgradeListHTML, upgradeClick, bindRoving, stepFx, bindDropSounds
+  boardHTML, tileClick, setField, mini, dropHTML, upgradeListHTML, upgradeClick, bindRoving, stepFx, bindDropSounds, bindOpen
 } from "./kit.js";
 
 export const TEMPLATE = "systems/Order/templates/academy/shell.hbs";
@@ -433,13 +433,18 @@ function classHTML(c) {
   const advs = sel ? advTexts(app, sel.system) : [];
   const hp = Number(sel?.system?.HpBonus) || 0;
   const opens = sel ? classOpens(app, sel.system) : [];
-  const desc = plain(sel?.system?.description, 260);
+  const desc = plain(sel?.system?.description, 0, { breaks: true });
+  const descOpen = !!desc && c.o.descOpen === uuid;
   const hero = uuid ? `
     <div class="osa-pick-hero is-class">
       <div class="osa-photo${img(sel) ? " has-art" : ""} is-emblem">${img(sel) ? `<img src="${esc(img(sel))}" alt="">` : `<span class="osa-card-ph">${ic("i-academy")}</span>`}</div>
       <div class="osa-pick-info">
         <div class="osa-pick-row"><strong class="osa-pick-name">Выбран класс: ${esc(name)}</strong><span class="osa-pick-tag">${ic("i-check")}Класс</span></div>
-        ${desc ? `<p class="osa-pick-desc">${esc(desc)}</p>` : ""}
+        ${desc ? `<div class="osa-desc${descOpen ? " is-open" : ""}">
+          <p class="osa-pick-desc" id="osa-class-desc">${esc(desc)}</p>
+          <button type="button" class="osa-more" data-osa-more aria-controls="osa-class-desc" aria-expanded="${descOpen}" hidden>
+            <span>${descOpen ? "Свернуть" : "Развернуть"}</span>${ic("i-chevron")}</button>
+        </div>` : ""}
         ${advs.length || hp ? `<div class="os-pill-list">${advs.map((t) => `<span class="os-pill"><span class="os-pill-text">${esc(t)}</span></span>`).join("")}
           ${hp ? `<span class="os-pill"><span class="os-pill-text">Здоровье <b>${signed(hp)}</b></span></span>` : ""}</div>` : ""}
         ${sel ? `<div class="osa-opens">${opens.length ? `${ic("i-plus")}Добавит шаги: <b>${esc(opens.join(" · "))}</b>` : `${ic("i-check")}Без выбора курса и экипировки`}</div>` : ""}
@@ -616,7 +621,7 @@ function magicBlockHTML(c, { prefix, drop, title, available }) {
   return `<div class="osa-sec osa-block">
     <h3 class="osa-h3"><span>${title}</span></h3>
     <div class="os-ccw-dropwrap osa-split">
-      ${dropHTML({ drop, name, skipped, label: "Маг. прокачка", skippedText: "Маг. прокачка будет пропущена", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions, icon: "i-rune" })}
+      ${dropHTML({ drop, name, skipped, label: "Маг. прокачка", skippedText: "Маг. прокачка будет пропущена", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions, icon: "i-rune", openUuid: c.st[`${prefix}SpellNewUuid`] })}
       <div class="osa-or"><span>или повысить уровень существующего</span>
         ${upgradeListHTML({ name: `${prefix}SpellUpgradeId`, items: d.spells, value: d[`${prefix}SpellUpgradeId`], kind: "Заклинание" })}</div>
     </div></div>`;
@@ -650,9 +655,9 @@ function rankHTML(c) {
     <div class="osa-sec osa-block">
       <h3 class="osa-h3"><span>Классовый навык</span></h3>
       <div class="os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "rank-skill", name: d.rankSkillNewName, skipped: d.rankSkillSkipped, label: "Классовый навык", skippedText: "Классовый навык будет пропущен", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: skillActions, icon: "i-tech" })}
+        ${dropHTML({ drop: "rank-skill", name: d.rankSkillNewName, skipped: d.rankSkillSkipped, label: "Классовый навык", skippedText: "Классовый навык будет пропущен", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: skillActions, icon: "i-tech", openUuid: c.st.rankSkillNewUuid })}
         <div class="osa-or"><span>или повысить уровень существующего</span>
-          ${upgradeListHTML({ name: "rankSkillUpgradeId", items: d.skills, value: d.rankSkillUpgradeId, kind: "Способность / перк" })}</div>
+          ${upgradeListHTML({ name: "rankSkillUpgradeId", items: d.skills, value: d.rankSkillUpgradeId, kind: "Способность / перк", group: "circle-perk" })}</div>
       </div>
       <p class="notes">Расовые навыки сюда не попадают и не могут быть повышены за очко классового навыка.</p>
     </div>
@@ -844,6 +849,51 @@ function bindForm(app, form) {
   }));
   form.querySelectorAll('select[data-action*="folder-pick"]').forEach((s) => s.addEventListener("change", () => sfx("toggleLow", 1)));
   bindDropSounds(form);
+  bindOpen(form, app.actor);
+  bindDescToggle(app, form);
+}
+
+/* Описание класса: три строки, кнопка «Развернуть» появляется, только если текст в них не влез.
+   Раскрытие запоминается до смены класса и переживает перерисовки мастера. */
+function bindDescToggle(app, form) {
+  const o = osa(app);
+  const box = form.querySelector(".osa-desc");
+  const btn = box?.querySelector("[data-osa-more]");
+  const p = box?.querySelector(".osa-pick-desc");
+  if (!btn || !p) return;
+  const uuid = app.state?.classUuid || "";
+  const measure = () => {
+    if (!p.isConnected) return;
+    if (box.classList.contains("is-open")) { btn.hidden = false; return; }
+    btn.hidden = p.scrollHeight <= p.clientHeight + 1;
+  };
+  measure();
+  // шрифты и ширина окна могут прийти позже первого кадра
+  requestAnimationFrame(measure);
+  document.fonts?.ready?.then(measure).catch(() => {});
+  btn.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    const closing = box.classList.contains("is-closing");
+    const open = closing || !box.classList.contains("is-open");
+    const from = p.getBoundingClientRect().height;
+    box.classList.remove("is-closing");
+    p.getAnimations?.().forEach((a) => a.cancel());
+    box.classList.toggle("is-open", open);
+    const to = p.getBoundingClientRect().height;
+    btn.setAttribute("aria-expanded", String(open));
+    btn.querySelector("span").textContent = open ? "Свернуть" : "Развернуть";
+    o.descOpen = open ? uuid : null;
+    sfx(open ? "popupLow" : "moveLow");
+    if (calm() || !p.animate || Math.abs(to - from) < 2) return;
+    // при сворачивании текст остаётся полным, пока высота не доедет до трёх строк, иначе многоточие появится раньше времени
+    if (!open) box.classList.add("is-open", "is-closing");
+    p.style.overflow = "hidden";
+    const anim = p.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: open ? 320 : 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    anim.onfinish = anim.oncancel = () => {
+      p.style.overflow = "";
+      if (box.classList.contains("is-closing")) box.classList.remove("is-open", "is-closing");
+    };
+  });
 }
 
 /* ---------- броски ---------- */

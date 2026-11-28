@@ -11,7 +11,7 @@ import { sfx, humStart, humStop, toggleSound, syncSoundButtons, OrderSfx } from 
 import {
   ic, esc, calm, pad2, uniqueChars, actorValues, diffValues,
   pathHTML, segsHTML, hintHTML, placePathCursor, statsTableHTML, readStats, diffStats,
-  boardHTML, tileClick, mini, dropHTML, upgradeListHTML, upgradeClick, stepFx, bindDropSounds
+  boardHTML, tileClick, mini, dropHTML, upgradeListHTML, upgradeClick, stepFx, bindDropSounds, bindOpen
 } from "./kit.js";
 
 const TEMPLATE = "systems/Order/templates/academy/shell.hbs";
@@ -104,7 +104,7 @@ function bodyHTML(c) {
     return `
       <p class="osa-sec osa-lead"><strong>Маг. прокачка</strong>: выберите одно — изучить <strong>новое</strong> заклинание или <strong>повысить уровень</strong> существующего.</p>
       <div class="osa-sec osa-block os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "spell", name: data.spellNewName, label: "Маг. прокачка", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions: data.spellNewName ? mini("clear-spell", "Очистить", "i-x") : "", icon: "i-rune" })}
+        ${dropHTML({ drop: "spell", name: data.spellNewName, label: "Маг. прокачка", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions: data.spellNewName ? mini("clear-spell", "Очистить", "i-x") : "", icon: "i-rune", openUuid: st.spellNewUuid })}
         <div class="osa-or"><span>или повысить уровень существующего</span>
           ${upgradeListHTML({ name: "spellUpgradeId", items: data.spells, value: data.spellUpgradeId, kind: "Заклинание", withNext: true })}</div>
       </div>
@@ -115,9 +115,9 @@ function bodyHTML(c) {
     return `
       <p class="osa-sec osa-lead"><strong>Классовый навык</strong>: выберите одно — получить <strong>новую</strong> способность/перк или <strong>повысить уровень</strong> существующего (кроме расовых).</p>
       <div class="osa-sec osa-block os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "skill", name: data.skillNewName, label: "Классовый навык", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: data.skillNewName ? mini("clear-skill", "Очистить", "i-x") : "", icon: "i-tech" })}
+        ${dropHTML({ drop: "skill", name: data.skillNewName, label: "Классовый навык", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: data.skillNewName ? mini("clear-skill", "Очистить", "i-x") : "", icon: "i-tech", openUuid: st.skillNewUuid })}
         <div class="osa-or"><span>или повысить уровень существующего</span>
-          ${upgradeListHTML({ name: "skillUpgradeId", items: data.skills, value: data.skillUpgradeId, kind: "Способность / перк", withNext: true })}</div>
+          ${upgradeListHTML({ name: "skillUpgradeId", items: data.skills, value: data.skillUpgradeId, kind: "Способность / перк", withNext: true, group: "circle-perk" })}</div>
       </div>
       <p class="osa-sec notes">О.О у навыков/перков сохраняются при повышении уровня. Исключение: при достижении <strong>максимального уровня</strong> прогресс становится 0.</p>
       ${data.levelingWindow ? '<p class="osa-sec notes osa-note">После повышения навыка откроется окно <strong>«Прокачка»</strong> с выбором улучшения (у перков — прежняя сводка). На уровнях 3, 5, 7, 9, 11 — <strong>Эволюция</strong>.</p>' : ""}`;
@@ -204,6 +204,7 @@ function afterRender(app, html) {
   form.querySelectorAll("details.os-ccw-details").forEach((d) => d.addEventListener("toggle", () => sfx(d.open ? "popupLow" : "moveLow")));
   form.querySelectorAll('select[name="stat1"], select[name="stat2"]').forEach((s) => s.addEventListener("change", () => sfx(s.value ? "pointAdd" : "pointRemove", s.name === "stat2" ? 1 : 0)));
   bindDropSounds(form);
+  bindOpen(form, app.actor);
 
   fx.setGiant(step === 3 ? `Ранг ${Number(app.actor?.system?.Rank) || newRank}` : `Ранг ${newRank}`);
   requestAnimationFrame(() => placePathCursor(fx, form, !!dir || !!o.prevFlow));
