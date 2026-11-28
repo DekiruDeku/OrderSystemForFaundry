@@ -226,7 +226,13 @@ body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-ast
   background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line);
 }
 #order-token-hud .oth-derived-stat .oth-ic { font-size: 12px; color: var(--paper-dim); }
-#order-token-hud .oth-derived-stat b { font: 700 13px / 1 var(--f-num); color: var(--paper); letter-spacing: 0; }
+#order-token-hud .oth-derived-stat b { font: 700 13px / 1 var(--f-num); color: var(--paper); letter-spacing: 0; font-variant-numeric: tabular-nums; }
+/* скорость в свой ход: «пройдено / оплачено»; сверх действий — красным и коротким дрожанием */
+#order-token-hud .oth-speed.is-live b { color: var(--mint); }
+#order-token-hud .oth-speed.is-over b { color: var(--red-text); }
+#order-token-hud .oth-speed.is-over::before { box-shadow: inset 0 0 0 1px rgba(var(--red-text-rgb), 0.6); }
+#order-token-hud .oth-speed.is-hidden-move .oth-ic { color: var(--ice-text); }
+#order-token-hud .oth-speed.is-over-hit { animation: oth-shake-x 260ms steps(4); }
 
 @container (max-width: 205px) {
   #order-token-hud .oth-ob { grid-template-columns: 1.3em minmax(0, 1fr) auto; column-gap: 5px; }
@@ -405,6 +411,91 @@ body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-ast
 #order-token-hud .oth-actions.is-charge .oth-act-btn:nth-child(2)::after { animation-delay: 70ms; }
 #order-token-hud .oth-actions.is-charge .oth-act-btn:nth-child(3)::after { animation-delay: 140ms; }
 #order-token-hud .oth-actions.is-charge .oth-act-ic { animation: oth-bump 420ms 200ms var(--ease-snap); }
+#order-token-hud .oth-act-ic.is-bump { animation: oth-bump 380ms var(--ease-snap); }
+
+/* --- запас действия: пипсы, когда их больше одного (Спешка дала второе Бонусное) --- */
+#order-token-hud .oth-act-pips { position: absolute; right: 9px; top: 7px; z-index: 1; display: flex; gap: 3px; pointer-events: none; }
+#order-token-hud .oth-act-pips:empty { display: none; }
+#order-token-hud :is(.oth-act-pips, .oth-ex-pips) i {
+  position: relative; display: block; width: 7px; height: 5px; transform: skewX(calc(var(--skL) * -1));
+  background: rgba(var(--paper-rgb), 0.14); box-shadow: inset 0 0 0 1px rgba(var(--paper-rgb), 0.12);
+}
+#order-token-hud .oth-act-pips i.is-on { background: var(--red-hot); box-shadow: 0 0 6px rgba(var(--red-hot-rgb), 0.8); }
+#order-token-hud :is(.oth-act-pips, .oth-ex-pips) i.is-pop { animation: oth-pip 360ms var(--ease-snap); }
+/* потраченный пипс улетает вверх вспышкой */
+#order-token-hud :is(.oth-act-pips, .oth-ex-pips) i.is-drop::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--pip, var(--red-hot));
+  animation: oth-pip-out 420ms var(--ease-out) forwards;
+}
+
+/* --- особые действия: рельс фишек над декой. Лёд — от мастерства (7/10), золото — получено обменом --- */
+#order-token-hud .oth-ex {
+  position: absolute; left: 10px; bottom: calc(100% + 6px); z-index: 3;
+  display: flex; flex-wrap: wrap-reverse; align-items: flex-end; gap: 6px 7px; max-width: calc(100% - 20px);
+}
+#order-token-hud .oth-ex[hidden] { display: none; }
+#order-token-hud .oth-ex-chip {
+  --tone: var(--ice); --tone-rgb: var(--ice-rgb); --tone-text: var(--ice-text); --pip: var(--ice);
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 6px;
+  height: 26px; margin: 0; padding: 0 10px 0 9px; border: 0; background: none; cursor: pointer;
+  font: 600 11px / 1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap; color: var(--paper);
+  transition: transform var(--dur-s) var(--ease-out);
+}
+#order-token-hud .oth-ex-chip[data-tone="gold"] { --tone: var(--gold); --tone-rgb: var(--gold-rgb); --tone-text: var(--gold); --pip: var(--gold); }
+#order-token-hud .oth-ex-plate {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; transform: skewX(calc(var(--skL) * -1));
+  background: linear-gradient(90deg, rgba(var(--tone-rgb), 0.3), rgba(var(--tone-rgb), 0.06) 90%), rgba(var(--void-rgb), 0.92);
+  box-shadow: inset 0 0 0 1px rgba(var(--tone-rgb), 0.55), 0 6px 14px rgba(var(--void-rgb), 0.55);
+  transition: box-shadow var(--dur-s);
+}
+/* заряд в начале хода: блик проходит по фишкам вслед за ОСН/БОН */
+#order-token-hud .oth-ex-plate::after {
+  content: ""; position: absolute; inset: 0; opacity: 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, 0.55) 46%, rgba(var(--tone-rgb), 0.5) 54%, transparent 75%);
+}
+#order-token-hud .oth-ex.is-charge .oth-ex-plate::after { animation: oth-ex-sweep 620ms calc(180ms + var(--i, 0) * 45ms) var(--ease-out); }
+#order-token-hud .oth-ex.is-charge .oth-ex-ic { animation: oth-bump 420ms calc(320ms + var(--i, 0) * 45ms) var(--ease-snap); }
+#order-token-hud .oth-ex-ic { font-size: 14px; color: var(--tone-text); stroke-width: 2; }
+#order-token-hud .oth-ex-pips { display: inline-flex; gap: 3px; margin-left: 1px; }
+#order-token-hud .oth-ex-pips:empty { display: none; }
+#order-token-hud .oth-ex-pips i.is-on { background: var(--tone); box-shadow: 0 0 6px rgba(var(--tone-rgb), 0.85); }
+#order-token-hud .oth-ex-chip:hover { transform: translateY(-2px); }
+#order-token-hud .oth-ex-chip:hover .oth-ex-plate { box-shadow: inset 0 0 0 1px var(--tone-text), 0 8px 16px rgba(var(--void-rgb), 0.6); }
+#order-token-hud .oth-ex-chip:active { transform: translateY(-1px) scale(0.96); transition-duration: var(--dur-xs); }
+/* потрачено: плита гаснет, подпись зачёркнута тоном пула */
+#order-token-hud .oth-ex-chip.is-spent .oth-ex-plate { background: rgba(var(--void-rgb), 0.92); box-shadow: inset 0 0 0 1px var(--line-2), 0 6px 14px rgba(var(--void-rgb), 0.55); }
+#order-token-hud .oth-ex-chip.is-spent :is(.oth-ex-ic, .oth-ex-l) { color: var(--mute); }
+#order-token-hud .oth-ex-chip.is-spent .oth-ex-l { text-decoration: line-through rgba(var(--tone-rgb), 0.75) 1px; }
+/* Оглушение отняло пул: тревожная штриховка */
+#order-token-hud .oth-ex-chip.is-stunned .oth-ex-plate {
+  background: repeating-linear-gradient(-45deg, rgba(var(--red-rgb), 0.2) 0 3px, transparent 3px 7px), rgba(var(--void-rgb), 0.92);
+}
+/* пассивная Магическая защита: пунктирная рамка — её не тратят кнопкой */
+#order-token-hud .oth-ex-chip.is-passive .oth-ex-plate {
+  background: rgba(var(--void-rgb), 0.9); box-shadow: 0 6px 14px rgba(var(--void-rgb), 0.55);
+  outline: 1px dashed rgba(var(--tone-rgb), 0.7); outline-offset: -1px;
+}
+/* значок: золотые стрелки — обмен готов (СКМ), число — ходов перезарядки */
+#order-token-hud .oth-ex-badge {
+  position: absolute; top: -8px; right: -6px; z-index: 2; isolation: isolate;
+  display: grid; place-items: center; min-width: 16px; height: 15px; padding: 0 3px; box-sizing: border-box;
+  font: 700 10px / 1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--void); pointer-events: none;
+}
+#order-token-hud .oth-ex-badge[hidden] { display: none; }
+#order-token-hud .oth-ex-badge::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(calc(var(--skL) * -1));
+  background: var(--gold); box-shadow: 0 0 0 2px var(--void), 0 0 10px rgba(var(--gold-rgb), 0.6);
+}
+#order-token-hud .oth-ex-badge .oth-ic { font-size: 11px; stroke-width: 2.6; }
+#order-token-hud .oth-ex-badge.is-cd { color: var(--paper-dim); }
+#order-token-hud .oth-ex-badge.is-cd::before { background: var(--ink-600); box-shadow: 0 0 0 2px var(--void), inset 0 0 0 1px var(--line-3); }
+#order-token-hud .oth-ex-badge.is-new { animation: oth-slam 360ms var(--ease-snap) both; }
+/* трата: плита сплющивается, иконка дёргается; возврат — вспышка; новая фишка от обмена — влёт */
+#order-token-hud .oth-ex-chip.is-spend .oth-ex-plate { animation: oth-squash 320ms var(--ease-out); }
+#order-token-hud .oth-ex-chip.is-spend .oth-ex-ic { --bump: -1; animation: oth-bump 340ms var(--ease-snap); }
+#order-token-hud .oth-ex-chip.is-restore .oth-ex-plate { animation: oth-use-flash 420ms var(--ease-out); }
+#order-token-hud .oth-ex-chip.is-new { animation: oth-slam 460ms var(--ease-snap) both; }
+#order-token-hud .oth-ex-chip.is-bump .oth-ex-ic, #order-token-hud .oth-ex-ic.is-bump { animation: oth-bump 340ms var(--ease-snap); }
 
 /* --- характеристики --- */
 #order-token-hud .oth-sg { grid-area: sg; display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 3px; min-width: 0; }
@@ -575,6 +666,8 @@ body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-ast
 #order-token-hud.is-entering .oth-act-btn { animation: oth-row-in 360ms calc(200ms + var(--n, 0) * 60ms) var(--ease-out) both; }
 #order-token-hud.is-entering .oth-act-btn:nth-child(2) { --n: 1; }
 #order-token-hud.is-entering .oth-act-btn:nth-child(3) { --n: 2; }
+#order-token-hud.is-entering .oth-ex-chip { animation: oth-cell-in 320ms calc(300ms + var(--i, 0) * 40ms) var(--ease-out) both; }
+#order-token-hud.is-swapping .oth-ex-chip { animation: oth-cell-in 300ms calc(80ms + var(--i, 0) * 30ms) var(--ease-out) both; }
 #order-token-hud.is-entering .oth-sc { animation: oth-cell-in 320ms calc(240ms + var(--i) * 18ms) var(--ease-out) both; }
 #order-token-hud.is-entering .oth-tb { animation: oth-cell-in 300ms calc(260ms + var(--i) * 30ms) var(--ease-out) both; }
 #order-token-hud.is-entering .oth-area .oth-view :is(.oth-c, .oth-ba-folder, .oth-ba-item) { animation: oth-cell-in 320ms calc(320ms + var(--i, 0) * 20ms) var(--ease-out) both; }
@@ -645,6 +738,23 @@ body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-ast
   color: var(--paper-dim); background: rgba(var(--void-rgb), 0.35); transition: color var(--dur-s), transform var(--dur-s) var(--ease-out);
 }
 #oth-action-popup .oth-action-popup-close:hover { color: #fff; transform: rotate(90deg); }
+/* Спешка: строка под шапкой (в бою), золото — обмен */
+#oth-action-popup .oth-action-popup-haste {
+  flex: none; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 8px;
+  margin: 6px 6px 0; padding: 8px 10px; border: 0; cursor: pointer; text-align: left; color: var(--paper);
+  background: rgba(var(--gold-rgb), 0.1); box-shadow: inset 0 0 0 1px rgba(var(--gold-rgb), 0.45);
+  transition: transform var(--dur-s) var(--ease-out), background-color var(--dur-s);
+}
+#oth-action-popup .oth-action-popup-haste .oth-ic { font-size: 15px; color: var(--gold); stroke-width: 2; }
+#oth-action-popup .oth-action-popup-haste b { font: 600 13px / 1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--gold); }
+#oth-action-popup .oth-action-popup-haste span { font: 400 11.5px / 1.3 var(--f-body); color: var(--paper-dim); }
+#oth-action-popup .oth-action-popup-haste:hover { background: rgba(var(--gold-rgb), 0.18); transform: translateX(3px); }
+#oth-action-popup .oth-action-popup-haste:active { transform: translateX(3px) scale(0.985); transition-duration: var(--dur-xs); }
+#oth-action-popup .oth-action-popup-haste[aria-disabled="true"] { cursor: not-allowed; background: var(--ink-800); box-shadow: inset 0 0 0 1px var(--line); }
+#oth-action-popup .oth-action-popup-haste[aria-disabled="true"] :is(.oth-ic, b) { color: var(--mute); }
+#oth-action-popup .oth-action-popup-haste[aria-disabled="true"]:hover { transform: none; }
+#oth-action-popup .oth-action-popup-haste.is-bump { animation: oth-shake-x 260ms steps(4); }
+#oth-action-popup.is-in .oth-action-popup-haste { animation: oth-row-in 300ms 60ms var(--ease-out) both; }
 #oth-action-popup .oth-action-popup-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 6px; display: grid; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--red-deep) transparent; }
 #oth-action-popup .oth-action-option {
   position: relative; display: grid; grid-template-columns: 38px minmax(0, 1fr) 24px; gap: 10px; align-items: start;
@@ -1013,6 +1123,8 @@ body.order-no-animations #order-token-hud .oth-float { animation: oth-fade-hold 
 @keyframes oth-debuff-in { 0% { opacity: 0; transform: translateX(40px) scale(1.35); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes oth-debuff-out { to { opacity: 0; transform: translateX(30px); } }
 @keyframes oth-pip { 0% { transform: skewX(calc(var(--skL) * -1)) scaleY(2.4); } 100% { transform: skewX(calc(var(--skL) * -1)); } }
+@keyframes oth-pip-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-9px) scale(1.7); } }
+@keyframes oth-ex-sweep { from { opacity: 1; transform: translateX(-110%); } to { opacity: 1; transform: translateX(110%); } }
 @keyframes oth-ring { from { opacity: 1; transform: skewX(calc(var(--skL) * -1)) scale(1); } to { opacity: 0; transform: skewX(calc(var(--skL) * -1)) scale(1.25); } }
 @keyframes oth-shake-x { 0%, 100% { translate: 0 0; } 25% { translate: -4px 0; } 50% { translate: 4px 0; } 75% { translate: -2px 0; } }
 @keyframes oth-sink { 0% { transform: translateY(4px) scale(0.9); } 100% { transform: none; } }

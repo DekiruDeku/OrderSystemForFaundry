@@ -113,7 +113,8 @@ async function _loadActions({ force = false } = {}) {
             name: item.name,
             img: item.img || "icons/svg/item-bag.svg",
             uuid: item.uuid,
-            desc: String(item.system?.Description || item.system?.description || "")
+            desc: String(item.system?.Description || item.system?.description || ""),
+            cost: String(item.system?.ActionCost ?? item.system?.actionCost ?? "")
           });
         }
       }
@@ -513,7 +514,7 @@ const _plain = (s) => {
 /**
  * Папки компендиума в порядке типов. Компендиум перечитывается при каждом вызове,
  * как и раньше при открытии вкладки.
- * @returns {Promise<Array<{folder:string,type:string,items:Array<{id:string,name:string,img:string,desc:string}>}>>}
+ * @returns {Promise<Array<{folder:string,type:string,items:Array<{id:string,name:string,img:string,desc:string,cost:string}>}>>}
  */
 export async function loadBaseActions() {
   const cache = await _loadActions({ force: true });
@@ -523,7 +524,7 @@ export async function loadBaseActions() {
     .map((name) => ({
       folder: name,
       type: cache[name].meta?.type ?? "other",
-      items: cache[name].items.map((it) => ({ id: it.uuid, name: it.name, img: it.img, desc: _plain(it.desc) }))
+      items: cache[name].items.map((it) => ({ id: it.uuid, name: it.name, img: it.img, desc: _plain(it.desc), cost: it.cost ?? "" }))
     }));
 }
 

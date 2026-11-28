@@ -7,6 +7,7 @@
    ============================================================================ */
 import { OrderSfx } from "../OrderSfx.js";
 import { F } from "./OrderTokenHudAdapter.js";
+import { ActionEconomy as AE } from "../../core/action-economy.js";
 
 const OTH = "order-token-hud", TT = "oth-tt-el", POPUP = "oth-action-popup", MENU = "oth-settings";
 const CUTIN = "oth-cutin", SCHEME_STYLE = "oth-scheme-style", SPRITE = "oth-sprite", SLOTS = 10;
@@ -72,35 +73,40 @@ const hudEl = () => document.getElementById(OTH);
 /* --- флаги действий: паритет с OrderTokenHud.js --- */
 const getHands = (a) => { try { return Number(a?.getFlag("Order", "othHands")) || 0; } catch { return 0; } };
 const setHands = async (a, v) => { try { await a?.setFlag("Order", "othHands", v); } catch { /* */ } };
-const getMain = (a) => { try { return a?.getFlag("Order", "othMainAction") !== false; } catch { return true; } };
-const setMain = async (a, v) => { try { await a?.setFlag("Order", "othMainAction", !!v); } catch { /* */ } };
-const getBonus = (a) => { try { return a?.getFlag("Order", "othBonusAction") !== false; } catch { return true; } };
-const setBonus = async (a, v) => { try { await a?.setFlag("Order", "othBonusAction", !!v); } catch { /* */ } };
 const getMacros = (a) => { try { return structuredClone(a?.getFlag("Order", "tokenHudMacros") ?? {}); } catch { return {}; } };
 
-function getStunned(a) {
-  try {
-    const ef = Array.from(a?.effects ?? []).find((e) => e?.getFlag?.("Order", "debuffKey") === "Stunned" && e?.disabled !== true && e?.isSuppressed !== true);
-    const s = Number(ef?.getFlag?.("Order", "stateKey") ?? 0) || 0;
-    return s >= 1 && s <= 3 ? s : 0;
-  } catch { return 0; }
+/* --- действия хода: единственный источник — core/action-economy.js (флаг Order.actionState).
+   Оглушение больше не пишет флаги: максимум пулов считается на лету, сброс хода делает ядро. --- */
+const POOL_OF = { mainAction: "main", bonusAction: "bonus" };
+function actSnap(a) {
+  if (!a) return null;
+  try { return AE.snapshot(a); } catch (e) { console.warn("Order | TokenHud actions", e); return null; }
 }
-/* Напоминание об Оглушении: паритет с _applyStunnedActionReminder */
-export async function applyStunnedActionReminder(a, { newTurn = false } = {}) {
-  if (!a) return false;
-  const st = getStunned(a);
-  let changed = false;
-  const sm = async (v) => { if (getMain(a) !== v) { await setMain(a, v); changed = true; } };
-  const sb = async (v) => { if (getBonus(a) !== v) { await setBonus(a, v); changed = true; } };
-  if (newTurn) {
-    await sm(!(st === 2 || st === 3));
-    await sb(!(st === 1 || st === 3));
-    return changed;
+const fmtCells = (n) => String(Math.round(num(n) * 10) / 10).replace(".", ",");
+/* ЛКМ по действию: есть — потратить одно, нет — вернуть одно (как прежний переключатель при максимуме 1) */
+async function togglePool(a, pool, el) {
+  const s = actSnap(a);
+  if (!s || !a.isOwner) { sfx("errorLow"); return; }
+  if (s.left[pool] > 0) { await AE.spend(a, { [pool]: 1 }); return; }
+  if ((s.restorable?.[pool] ?? s.spent[pool]) > 0) { await AE.restore(a, pool, 1); return; }
+  // потрачено обменом (Спешка, Сверхскорость…) — кнопкой не вернуть
+  if (s.spent[pool] > 0) globalThis.ui?.notifications?.info?.("Это действие ушло на обмен (Спешка, Сверхскорость, Сверхточность или Маг. основное) — кнопкой его не вернуть.");
+  sfx("errorLow");
+  if (el) bump(el, -1);
+}
+/* Обмен действий: Спешка, Сверхскорость, Сверхточность, Маг. основное. Итог видят все — карточка в чат */
+async function doConvert(a, kind, el) {
+  const C = AE.CONVERSIONS[kind];
+  if (!a?.isOwner || !C) { sfx("errorLow"); return; }
+  const r = await AE.convert(a, kind);
+  if (!r.ok) {
+    sfx("errorLow");
+    if (el) bump(el, -1);
+    ui.notifications?.warn?.(`${C.label}: ${r.reason}.`);
+    return;
   }
-  if (st === 1) await sb(false);
-  else if (st === 2) await sm(false);
-  else if (st === 3) { await sm(false); await sb(false); }
-  return changed;
+  // звук и удар — в syncActions/syncEx по факту записи, чтобы их слышали все, кто смотрит на этого бойца
+  F.chat(a, `<p><strong>${esc(a.name)}</strong> — ${esc(C.label)}: ${esc(C.hint)}.</p>`);
 }
 
 /* --- стоимость действий: паритет с OrderTokenHud.js --- */
@@ -132,7 +138,7 @@ function requiredActionCount(raw, type) {
   const m = s.match(re), n = Number(m?.[1] ?? 1);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 1;
 }
-function actionItemStatus(actor, item, type, cost) {
+function actionItemStatus(actor, item, type, cost, snap = actSnap(actor)) {
   if (item?.type === "Skill") {
     const cd = F.skillCooldown(actor, item);
     if (cd?.active) {
@@ -146,7 +152,10 @@ function actionItemStatus(actor, item, type, cost) {
     const max = Number(actor?.system?.ManaFatigue?.max ?? 0) || 0;
     if (use > 0 && max > 0 && cur + use > max) return { key: "mana", label: "Нет маны", ic: "drop" };
   }
-  const available = (type === "main" ? getMain(actor) : getBonus(actor)) ? 1 : 0;
+  // заклинание может заплатить и особым пулом: Магическим бонусным или Магическим основным
+  const L = snap?.left ?? {};
+  const spell = item?.type === "Spell";
+  const available = type === "main" ? num(L.main) + (spell ? num(L.arcaneMain) : 0) : num(L.bonus) + (spell ? num(L.arcane) : 0);
   const required = requiredActionCount(cost, type);
   if (required > available) {
     if (required > 1) return { key: "cost", label: `Нужно ${required} действия`, ic: "layers" };
@@ -261,6 +270,11 @@ const SPRITE_SVG = `<svg id="${SPRITE}" xmlns="http://www.w3.org/2000/svg" style
 <symbol id="oth-i-act-main" viewBox="0 0 64 64"><circle cx="32" cy="32" r="8" fill="currentColor" stroke="none"/><path d="M32 8v10M32 46v10M8 32h10M46 32h10" stroke-width="6"/></symbol>
 <symbol id="oth-i-act-bonus" viewBox="0 0 64 64"><circle cx="30" cy="34" r="17" stroke-width="6"/><circle cx="45" cy="19" r="8" fill="currentColor" stroke="none"/></symbol>
 <symbol id="oth-i-act-instant" viewBox="0 0 64 64"><circle cx="40" cy="32" r="6" fill="currentColor" stroke="none"/><path d="M9 20h19M5 32h20M11 44h19" stroke-width="6"/></symbol>
+<symbol id="oth-i-ex-agile" viewBox="0 0 24 24"><path d="M11 5.5l6.5 6.5-6.5 6.5"/><path d="M2.5 8.5h6M4 12h6.5M2.5 15.5h6"/><path d="M17.5 5.5l3 3M17.5 18.5l3-3"/></symbol>
+<symbol id="oth-i-ex-precise" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></symbol>
+<symbol id="oth-i-ex-arcane" viewBox="0 0 24 24"><path d="M12 2.8l6.2 9.2-6.2 9.2-6.2-9.2z"/><path d="M12 7.8v8.4M9.2 12h5.6"/></symbol>
+<symbol id="oth-i-ex-adv" viewBox="0 0 24 24"><path d="M6 12.5l6-6 6 6M6 18.5l6-6 6 6"/></symbol>
+<symbol id="oth-i-swap" viewBox="0 0 24 24"><path d="M4 8.5h14l-3.5-3.5M20 15.5H6l3.5 3.5"/></symbol>
 </defs></svg>`;
 
 const SIGIL = `<svg class="oth-sigil" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g class="oth-sigil-a" fill="none" stroke="currentColor"><circle cx="100" cy="100" r="94" stroke-width="1"/><circle cx="100" cy="100" r="86" stroke-width="5" stroke-dasharray="1.4 7.6"/><circle cx="100" cy="100" r="66" stroke-width="1"/></g><g class="oth-sigil-b" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M100 30l60.6 105H39.4z"/><path d="M100 170L39.4 65h121.2z"/><circle cx="100" cy="100" r="20"/><path d="M100 64v72M64 100h72" stroke-width=".8"/></g></svg>`;
@@ -312,11 +326,13 @@ function build(a) {
 
   h += `<div class="oth-upper">`;
   h += `<div class="oth-deck-bg" aria-hidden="true"><span class="oth-stripes"></span><span class="oth-giant"></span></div>`;
+  // особые действия (Ловкое, Меткое, Магическое, Скрытое и полученные обменом): рельс над декой, заполняет syncEx
+  h += `<div class="oth-ex" role="group" aria-label="Особые действия" hidden></div>`;
   h += `<div class="oth-stats">`;
   h += `<div class="oth-actions" role="group" aria-label="Действия хода">`;
   h += `<button type="button" class="oth-act-btn oth-act-hands" data-act="hands"><span class="oth-act-plate" aria-hidden="true"></span>${ico("hand1", "oth-act-ic")}<span class="oth-act-k">Руки</span><span class="oth-act-v">—</span></button>`;
-  h += `<button type="button" class="oth-act-btn oth-act-main" data-act="mainAction"><span class="oth-act-plate" aria-hidden="true"></span>${ico("act-main", "oth-act-ic")}<span class="oth-act-k">Основное</span><span class="oth-act-v">Готово</span><span class="oth-act-stamp" aria-hidden="true">Потрачено</span></button>`;
-  h += `<button type="button" class="oth-act-btn oth-act-bonus" data-act="bonusAction"><span class="oth-act-plate" aria-hidden="true"></span>${ico("act-bonus", "oth-act-ic")}<span class="oth-act-k">Бонусное</span><span class="oth-act-v">Готово</span><span class="oth-act-stamp" aria-hidden="true">Потрачено</span></button>`;
+  h += `<button type="button" class="oth-act-btn oth-act-main" data-act="mainAction"><span class="oth-act-plate" aria-hidden="true"></span>${ico("act-main", "oth-act-ic")}<span class="oth-act-k">Основное</span><span class="oth-act-v">Готово</span><span class="oth-act-pips" aria-hidden="true"></span><span class="oth-act-stamp" aria-hidden="true">Потрачено</span></button>`;
+  h += `<button type="button" class="oth-act-btn oth-act-bonus" data-act="bonusAction"><span class="oth-act-plate" aria-hidden="true"></span>${ico("act-bonus", "oth-act-ic")}<span class="oth-act-k">Бонусное</span><span class="oth-act-v">Готово</span><span class="oth-act-pips" aria-hidden="true"></span><span class="oth-act-stamp" aria-hidden="true">Потрачено</span></button>`;
   h += `</div>`;
   h += `<div class="oth-sg" role="toolbar" aria-label="Характеристики">`;
   CHARS.forEach((c, i) => {
@@ -572,7 +588,8 @@ function sync(a, { silent = false } = {}) {
     }
   }
   hud.querySelector(".oth-armor b").textContent = String(F.armor(a));
-  hud.querySelector(".oth-speed b").textContent = String(num(sys.Movement?.value) + sumMods(sys.Movement?.modifiers));
+  const snapA = actSnap(a);
+  syncSpeed(hud, a, snapA, silent);
 
   // руки
   const hs = HANDS_STATES[getHands(a)] ?? HANDS_STATES[0];
@@ -583,7 +600,7 @@ function sync(a, { silent = false } = {}) {
     hb.querySelector(".oth-act-v").textContent = hs.label;
     hb.setAttribute("aria-label", `Руки: ${hs.tip}`);
   }
-  if (!S.hold) syncActions(a, { fx: !silent });
+  if (!S.hold) syncActions(a, { fx: !silent, snap: snapA });
 
   // характеристики
   for (const el of hud.querySelectorAll(".oth-sc")) {
@@ -611,25 +628,234 @@ function sync(a, { silent = false } = {}) {
   S.prev = cur;
 }
 
-function syncActions(a, { fx = true } = {}) {
+/* --- скорость: вне своего хода — клеток за Бонусное; в свой ход — «пройдено / оплачено» --- */
+function syncSpeed(hud, a, s, silent) {
+  const el = hud.querySelector(".oth-speed");
+  if (!el) return;
+  const sys = a.system ?? {};
+  const mv = s?.move;
+  const live = !!(s?.tracking && s.isTurn && mv && (mv.cells > 0 || mv.free > 0));
+  const over = live ? num(mv.over) : 0;
+  el.querySelector("span").textContent = live ? "Пройдено" : "Скорость";
+  el.querySelector("b").textContent = live ? `${fmtCells(mv.cells)}/${fmtCells(mv.paidCells)}` : String(mv?.speed ?? num(sys.Movement?.value) + sumMods(sys.Movement?.modifiers));
+  el.classList.toggle("is-live", live);
+  el.classList.toggle("is-over", over > 0);
+  el.classList.toggle("is-hidden-move", !!mv?.hidden);
+  const was = Number(el.dataset.over ?? 0);
+  el.dataset.over = String(over);
+  if (!silent && over > was && !calm()) {
+    el.classList.remove("is-over-hit"); reflow(el); el.classList.add("is-over-hit");
+    setTimeout(() => el.classList.remove("is-over-hit"), 300);
+  }
+}
+
+/* --- пипсы запаса: при максимуме больше 1 (Спешка дала второе Бонусное) --- */
+function pipsHtml(left, max, from = null) {
+  if (!(max > 1)) return "";
+  let h = "";
+  for (let i = 0; i < max; i++) {
+    const on = i < left;
+    const moved = from !== null && (on ? i >= from : i < from);
+    h += `<i class="${on ? "is-on" : ""}${moved ? (on ? " is-pop" : " is-drop") : ""}"></i>`;
+  }
+  return h;
+}
+
+function syncActions(a, { fx = true, snap = actSnap(a) } = {}) {
   const hud = hudEl();
-  if (!hud) return;
-  const st = getStunned(a);
-  const pairs = [["mainAction", getMain(a), st === 2 || st === 3], ["bonusAction", getBonus(a), st === 1 || st === 3]];
-  for (const [act, on, stunned] of pairs) {
+  if (!hud || !snap) return;
+  for (const [act, pool] of Object.entries(POOL_OF)) {
     const btn = hud.querySelector(`[data-act="${act}"]`);
     if (!btn) continue;
-    const was = btn.dataset.on;
+    const left = num(snap.left[pool]), max = num(snap.max[pool]);
+    const on = left > 0, stunned = snap.stun > 0 && max === 0;
+    const gained = pool === "bonus" ? num(snap.gained?.bonus) : 0;
+    const was = btn.dataset.on, wasLeft = btn.dataset.left, wasGained = btn.dataset.gained;
     const now = on ? "1" : "0";
     btn.dataset.on = now;
+    btn.dataset.left = String(left);
+    btn.dataset.gained = String(gained);
     btn.classList.toggle("oth-act-on", on);
     btn.classList.toggle("oth-act-off", !on);
     btn.querySelector(".oth-act-v").textContent = on ? "Готово" : stunned ? "Оглушён" : "Потрачено";
     btn.querySelector(".oth-act-stamp").textContent = stunned && !on ? "Оглушён" : "Потрачено";
-    btn.setAttribute("aria-label", `${act === "mainAction" ? "Основное" : "Бонусное"} действие: ${on ? "доступно" : "использовано"}`);
-    if (!fx || was === undefined || was === now) continue;
-    if (!on) stamp(btn); else tear(btn);
+    const moved = fx && wasLeft !== undefined && Number(wasLeft) !== left;
+    const pips = btn.querySelector(".oth-act-pips");
+    if (pips) pips.innerHTML = pipsHtml(left, max, moved && !calm() ? Number(wasLeft) : null);
+    const label = pool === "main" ? "Основное" : "Бонусное";
+    btn.setAttribute("aria-label", `${label} действие: ${on ? `доступно${max > 1 ? `, ${left} из ${max}` : ""}` : stunned ? "недоступно, Оглушение" : "использовано"}`);
+    if (!fx || was === undefined) continue;
+    // Спешка: Бонусных стало больше за счёт обмена — глухой «вдох», иконка подпрыгивает
+    if (wasGained !== undefined && gained > Number(wasGained)) { sfx("convertLow"); bump(btn.querySelector(".oth-act-ic")); }
+    if (was !== now) { if (!on) stamp(btn); else tear(btn); }
+    else if (moved) sfx(left < Number(wasLeft) ? "stampLow" : "ripLow");
   }
+  syncEx(snap, { fx });
+}
+
+/* ------------------------------------------------------------------ особые действия (рельс над декой) */
+const EX_ORDER = ["agile", "precise", "arcane", "shadow", "arcaneMain", "hyperShot"];
+const EX_META = {
+  agile: { ic: "ex-agile", tone: "ice", conv: "hyperSpeed", rule: "Отход на 1 кл. без реакций или 1 атака одноручным холодным оружием либо приёмом ближнего боя через Ловкость." },
+  precise: { ic: "ex-precise", tone: "ice", conv: "hyperShot", rule: "Смена оружия или выстрел 1 патроном из одноручного дальнобойного оружия." },
+  arcane: { ic: "ex-arcane", tone: "ice", conv: "arcaneMain", rule: "Заклинание за 1 Бонусное действие." },
+  shadow: { ic: "hood", tone: "ice", rule: "Попытка войти в Скрытность или перемещение в Скрытности." },
+  arcaneMain: { ic: "ex-arcane", tone: "gold", rule: "Только заклинание за 1 Основное действие." },
+  hyperShot: { ic: "ex-precise", tone: "gold", rule: "1 атака на максимальную дистанцию текущего дальнобойного оружия: она считается эффективной." },
+  adv: { ic: "ex-adv", tone: "gold", label: "Преимущество" },
+  mdef: { ic: "shield", tone: "ice", label: "Маг. защита" }
+};
+/* обмен с фишки доступен, только если пул у бойца полный (Ловкость/Меткость 10, Магия 10) */
+const exConv = (s, k) => {
+  const conv = EX_META[k]?.conv;
+  if (!conv) return null;
+  return (k === "arcane" ? num(s?.cap?.arcane) >= 1 : num(s?.cap?.[k]) >= 2) ? conv : null;
+};
+function exChips(s) {
+  const out = [];
+  for (const k of EX_ORDER) if (num(s.cap?.[k]) > 0) out.push(k);
+  if (s.adv) out.push("adv");
+  if (s.passive?.arcaneDefenseKnown) out.push("mdef");
+  return out;
+}
+function exChipHtml(k, i) {
+  const M = EX_META[k];
+  const label = M.label ?? AE.POOLS[k]?.label ?? k;
+  return `<button type="button" class="oth-ex-chip${k === "mdef" ? " is-passive" : ""}" data-ex="${k}" data-tone="${M.tone}" style="--i:${i}" tabindex="${i ? -1 : 0}">`
+    + `<span class="oth-ex-plate" aria-hidden="true"></span>${ico(M.ic, "oth-ex-ic")}<span class="oth-ex-l">${esc(label)}</span>`
+    + `<span class="oth-ex-pips" aria-hidden="true"></span><span class="oth-ex-badge" aria-hidden="true" hidden></span></button>`;
+}
+function syncEx(s, { fx = true } = {}) {
+  const rail = hudEl()?.querySelector(".oth-ex");
+  if (!rail || !s) return;
+  const keys = exChips(s);
+  const sig = keys.join(",");
+  const oldSig = rail.dataset.sig;
+  const live = fx && oldSig !== undefined; // звук — всегда, движение — только без «спокойного режима»
+  const anim = live && !calm();
+  if (sig !== oldSig) {
+    const before = new Set(String(oldSig ?? "").split(",").filter(Boolean));
+    const focusKey = rail.contains(document.activeElement) ? document.activeElement.dataset.ex : null;
+    rail.innerHTML = keys.map(exChipHtml).join("");
+    rail.dataset.sig = sig;
+    rail.hidden = !keys.length;
+    if (focusKey) rail.querySelector(`[data-ex="${focusKey}"]`)?.focus();
+    // новая фишка влетает; от обмена (Маг. основное, Сверхточное, преимущество Сверхскорости) — ещё звук и удар по деке
+    const fresh = live ? keys.filter((k) => !before.has(k)) : [];
+    const made = fresh.filter((k) => k === "arcaneMain" || k === "hyperShot" || k === "adv");
+    if (made.length) {
+      sfx("convertLow");
+      addTrauma(S.deckShake, hudEl()?.querySelector(".oth-upper"), 0.3);
+    }
+    if (anim) {
+      for (const k of fresh) {
+        const el = rail.querySelector(`[data-ex="${k}"]`);
+        el?.classList.add("is-new");
+        setTimeout(() => el?.classList.remove("is-new"), 520);
+      }
+    }
+  }
+  for (const el of rail.querySelectorAll("[data-ex]")) {
+    const k = el.dataset.ex;
+    if (k === "adv") {
+      el.setAttribute("aria-label", "Преимущество на первую атаку (Сверхскорость). Нажмите, чтобы снять");
+      continue;
+    }
+    if (k === "mdef") {
+      const ready = !!s.passive?.arcaneDefense;
+      el.classList.toggle("is-spent", !ready);
+      el.setAttribute("aria-label", `Магическая защита: ${ready ? "готова" : "недоступна, Оглушение"}`);
+      continue;
+    }
+    const left = num(s.left[k]), max = num(s.max[k]), cap = num(s.cap?.[k]);
+    const wasLeft = el.dataset.left;
+    const changed = live && wasLeft !== undefined && Number(wasLeft) !== left;
+    el.dataset.left = String(left);
+    el.classList.toggle("is-spent", left <= 0);
+    el.classList.toggle("is-stunned", max < cap);
+    const pips = el.querySelector(".oth-ex-pips");
+    // пипсы — по потолку пула, чтобы под Оглушением было видно, что отнято
+    let ph = "";
+    for (let i = 0; i < cap; i++) {
+      const on = i < left;
+      const moved = changed && anim && (on ? i >= Number(wasLeft) : i < Number(wasLeft));
+      ph += `<i class="${on ? "is-on" : ""}${moved ? (on ? " is-pop" : " is-drop") : ""}"></i>`;
+    }
+    if (pips) pips.innerHTML = ph;
+    // значок: обмен готов — золотые стрелки; перезарядка — число ходов
+    const badge = el.querySelector(".oth-ex-badge");
+    const conv = exConv(s, k);
+    const cd = conv ? num(s.cd?.[conv]) : 0;
+    const ready = !!(conv && s.inCombat && s.conv?.[conv]?.ok);
+    const bh = cd > 0 && s.inCombat ? `<b>${cd}</b>` : ready ? ico("swap") : "";
+    const bk = cd > 0 && s.inCombat ? "cd" : ready ? "conv" : "";
+    if (badge && badge.dataset.k !== bk) {
+      badge.innerHTML = bh;
+      badge.hidden = !bh;
+      badge.className = `oth-ex-badge${bk ? ` is-${bk}` : ""}${anim && bk === "conv" ? " is-new" : ""}`;
+      badge.dataset.k = bk;
+    } else if (badge && bk === "cd" && badge.textContent !== String(cd)) badge.innerHTML = bh;
+    const P = AE.POOLS[k];
+    el.setAttribute("aria-label", `${P.full}: ${left} из ${max}${max < cap ? ", Оглушение" : ""}${ready ? `. Средняя кнопка — ${AE.CONVERSIONS[conv].label}` : ""}`);
+    if (!changed) continue;
+    const spend = left < Number(wasLeft);
+    sfx(spend ? "stampLow" : "ripLow");
+    if (!anim) continue;
+    el.classList.remove("is-spend", "is-restore"); reflow(el); el.classList.add(spend ? "is-spend" : "is-restore");
+    setTimeout(() => el.classList.remove("is-spend", "is-restore"), 460);
+    if (spend) addTrauma(S.deckShake, hudEl()?.querySelector(".oth-upper"), 0.1);
+  }
+}
+function exTip(a, k) {
+  const s = actSnap(a);
+  if (!s) return "";
+  if (k === "adv") {
+    return `<div class="oth-tip-t">Преимущество</div><div class="oth-tip-d">Сверхскорость: преимущество на первый бросок атаки до начала следующего хода.</div>` + kbd(["ЛКМ", "снять"], ["ПКМ", "в чат"]);
+  }
+  if (k === "mdef") {
+    const ok = !!s.passive?.arcaneDefense;
+    return `<div class="oth-tip-t">Магическая защита</div><div class="oth-tip-d">Особое действие Защиты (Магия 7): только заклинание, которое требует 1 Защиту. Обычная Защита — лишь после провала Магической, и только немагический Блок или Уклонение.</div>`
+      + `<div class="oth-tip-r"><span>Статус</span><b class="${ok ? "ok" : "n"}">${ok ? "Готова" : "Оглушение"}</b></div>` + kbd(["ЛКМ", "в чат"]);
+  }
+  const P = AE.POOLS[k], M = EX_META[k];
+  const left = num(s.left[k]), max = num(s.max[k]);
+  let h = `<div class="oth-tip-t">${esc(P.full)}</div><div class="oth-tip-d">${esc(M.rule)}</div>`;
+  h += `<div class="oth-tip-r"><span>Осталось</span><b class="${left ? "ok" : "n"}">${left} / ${max}</b></div>`;
+  if (P.char) h += `<div class="oth-tip-r"><span>${esc(P.charLabel)}</span><b>${num(a.system?.[P.char]?.value)}</b></div>`;
+  if (max < num(s.cap?.[k])) h += `<div class="oth-tip-d">Оглушение отнимает этот пул на ход.</div>`;
+  const conv = exConv(s, k);
+  if (conv) {
+    const C = AE.CONVERSIONS[conv], c = s.conv?.[conv] ?? {};
+    h += `<hr><div class="oth-tip-m"><span>${esc(C.label)}</span><span class="${c.ok ? "p" : "n"}">${c.ok ? "готово" : esc(c.reason ?? "")}</span></div><div class="oth-tip-d">${esc(C.hint)}.</div>`;
+  }
+  if (!s.tracking) h += `<div class="oth-tip-d">Вне боя действия отмечаются вручную.</div>`;
+  return h + kbd(["ЛКМ", "потратить / вернуть"], ...(conv ? [["СКМ", AE.CONVERSIONS[conv].label]] : []), ["ПКМ", "в чат"]);
+}
+function exChat(a, k) {
+  const s = actSnap(a);
+  if (!s) return;
+  sfx("useLow");
+  const who = `<strong>${esc(a.name)}</strong>`;
+  if (k === "mdef") return F.chat(a, `<p>${who} — Магическая защита: ${s.passive?.arcaneDefense ? "готова" : "недоступна (Оглушение)"}</p>`);
+  if (k === "adv") return F.chat(a, `<p>${who} — преимущество на первую атаку (Сверхскорость)</p>`);
+  const P = AE.POOLS[k];
+  return F.chat(a, `<p>${who} — ${esc(P.full)}: ${num(s.left[k])} из ${num(s.max[k])}</p>`);
+}
+async function onExClick(a, el, shift) {
+  const k = el.dataset.ex;
+  if (k === "mdef") { bump(el.querySelector(".oth-ex-ic")); exChat(a, k); return; }
+  if (k === "adv") {
+    if (!a.isOwner) { sfx("errorLow"); return; }
+    await AE.clearAdvantage(a);
+    return;
+  }
+  if (shift) {
+    const conv = exConv(actSnap(a), k);
+    if (conv) await doConvert(a, conv, el);
+    else { sfx("errorLow"); bump(el, -1); }
+    return;
+  }
+  await togglePool(a, k, el);
 }
 
 function setBar(row, p, silent) {
@@ -782,7 +1008,7 @@ function bindRoot(hud) {
   hud.addEventListener("click", onClick);
   hud.addEventListener("contextmenu", onContext);
   hud.addEventListener("mousedown", onMouseDown);
-  hud.addEventListener("auxclick", (e) => { if (e.button === 1 && e.target.closest("[data-act=mainAction],[data-act=bonusAction]")) e.preventDefault(); });
+  hud.addEventListener("auxclick", (e) => { if (e.button === 1 && e.target.closest("[data-act=mainAction],[data-act=bonusAction],[data-ex]")) e.preventDefault(); });
   hud.addEventListener("keydown", onKey);
   hud.addEventListener("focusin", (e) => { if (e.target.matches(".oth-inp")) e.target.select(); });
   hud.addEventListener("input", (e) => {
@@ -827,8 +1053,9 @@ async function onClick(e) {
   if ((el = t.closest(".oth-pic"))) { if (S.picEdit) return; F.openSheet(a); sfx("useLow"); return; }
   if ((el = t.closest("[data-act=astral]"))) { e.preventDefault(); ttHide(); if (!a.isOwner || !a.osToggleAstralHealth) { sfx("errorLow"); return; } bump(el); await a.osToggleAstralHealth(); return; }
   if ((el = t.closest("[data-act=hands]"))) { e.preventDefault(); sfx("handsLow", 1); bump(el); await setHands(a, (getHands(a) + 1) % 3); return; }
-  if ((el = t.closest("[data-act=mainAction]"))) { e.preventDefault(); await setMain(a, !getMain(a)); return; }
-  if ((el = t.closest("[data-act=bonusAction]"))) { e.preventDefault(); await setBonus(a, !getBonus(a)); return; }
+  if ((el = t.closest("[data-act=mainAction]"))) { e.preventDefault(); if (e.shiftKey) await doConvert(a, "haste", el); else await togglePool(a, "main", el); return; }
+  if ((el = t.closest("[data-act=bonusAction]"))) { e.preventDefault(); await togglePool(a, "bonus", el); return; }
+  if ((el = t.closest("[data-ex]"))) { e.preventDefault(); ttHide(); await onExClick(a, el, e.shiftKey); return; }
   if ((el = t.closest(".oth-sc"))) { e.preventDefault(); ttHide(); press(el); sfx("useLow"); roll(a, el.dataset.a); return; }
   if ((el = t.closest(".oth-tb"))) { e.preventDefault(); ttHide(); setTab(el.dataset.t); return; }
   if ((el = t.closest("[data-iid]"))) {
@@ -860,8 +1087,14 @@ async function onContext(e) {
   const t = e.target;
   let el;
   if ((el = t.closest("[data-act=hands]"))) { sfx("handsLow", -1); bump(el, -1); await setHands(a, (getHands(a) + 2) % 3); return; }
-  if ((el = t.closest("[data-act=mainAction]"))) { sfx("useLow"); F.chat(a, `<p><strong>${esc(a.name)}</strong> — ${getMain(a) ? "есть" : "нет"} Основное действие</p>`); return; }
-  if ((el = t.closest("[data-act=bonusAction]"))) { sfx("useLow"); F.chat(a, `<p><strong>${esc(a.name)}</strong> — ${getBonus(a) ? "есть" : "нет"} Бонусное действие</p>`); return; }
+  if ((el = t.closest("[data-act=mainAction],[data-act=bonusAction]"))) {
+    const pool = POOL_OF[el.dataset.act], s = actSnap(a);
+    const left = num(s?.left?.[pool]), max = num(s?.max?.[pool]);
+    sfx("useLow");
+    F.chat(a, `<p><strong>${esc(a.name)}</strong> — ${left ? "есть" : "нет"} ${pool === "main" ? "Основное" : "Бонусное"} действие${max > 1 ? ` (${left} из ${max})` : ""}</p>`);
+    return;
+  }
+  if ((el = t.closest("[data-ex]"))) { ttHide(); exChat(a, el.dataset.ex); return; }
   if ((el = t.closest(".oth-sc"))) { ttHide(); press(el); sfx("useLow"); train(a, el.dataset.a); return; }
   if ((el = t.closest("[data-iid]"))) { sfx("moveLow"); F.openSheet(a.items.get(el.dataset.iid)); return; }
   if ((el = t.closest("[data-sl]"))) {
@@ -879,6 +1112,17 @@ async function onContext(e) {
 
 function onMouseDown(e) {
   if (e.button !== 1) return;
+  // СКМ по фишке особого действия — обмен (Сверхскорость, Сверхточность, Маг. основное)
+  const chip = e.target.closest("[data-ex]");
+  if (chip) {
+    e.preventDefault();
+    e.stopPropagation();
+    ttHide();
+    const conv = exConv(actSnap(S.a), chip.dataset.ex);
+    if (conv) doConvert(S.a, conv, chip);
+    else { sfx("errorLow"); bump(chip, -1); }
+    return;
+  }
   const btn = e.target.closest("[data-act=mainAction],[data-act=bonusAction]");
   if (!btn) return;
   e.preventDefault();
@@ -1004,6 +1248,7 @@ const ROVERS = [
   { sel: ".oth-tb", keys: ["ArrowUp", "ArrowDown"] },
   { sel: ".oth-sc", keys: ["ArrowLeft", "ArrowRight"] },
   { sel: ".oth-act-btn", keys: ["ArrowUp", "ArrowDown"] },
+  { sel: ".oth-ex-chip", keys: ["ArrowLeft", "ArrowRight"] },
   { sel: ".oth-area .oth-c, .oth-area .oth-ba-folder, .oth-area .oth-ba-crumb, .oth-area .oth-ba-item", keys: ["ArrowLeft", "ArrowRight"] }
 ];
 function onKey(e) {
@@ -1027,6 +1272,12 @@ function onKey(e) {
   if (e.key === "Enter" && e.shiftKey && t.matches("[data-act=mainAction],[data-act=bonusAction]")) {
     e.preventDefault(); e.stopPropagation();
     togglePopup(t.dataset.act === "mainAction" ? "main" : "bonus", t);
+    return;
+  }
+  // Shift+Enter на фишке — обмен, как СКМ
+  if (e.key === "Enter" && e.shiftKey && t.matches("[data-ex]")) {
+    e.preventDefault(); e.stopPropagation();
+    onExClick(S.a, t, true);
     return;
   }
   if ((e.key === "Enter" || e.key === " ") && t.matches("[role=button]:not(button)")) { e.preventDefault(); t.click(); return; }
@@ -1068,14 +1319,36 @@ async function useBaseAction(a, el) {
   const it = f?.items.find((x) => x.id === el.dataset.auuid);
   if (!it) return;
   const k = baKind(f.folder);
-  // паритет: папки основных/бонусных действий переключают флаг, затем бросок или карточка
-  if (k === "main") await setMain(a, !getMain(a));
-  else if (k === "bonus") await setBonus(a, !getBonus(a));
+  // стоимость — из предмета, а если поле пустое — по папке (Основные / Бонусные действия)
+  const cost = String(it.cost ?? "").trim() || (k === "main" ? "1 основное действие" : k === "bonus" ? "1 бонусное действие" : "");
+  if (a.isOwner) {
+    try {
+      // в бою: Спешка — обмен, перемещения дают запас клеток, остальное оплачивается по стоимости
+      if (AE.tracking(a)) await AE.payBaseAction(a, { name: it.name, cost });
+      // вне боя — как раньше: действие из папки ОСН/БОН отмечается потраченным
+      else if (k === "main" || k === "bonus") await AE.spend(a, { [k]: 1 });
+    } catch (err) { console.warn("Order | TokenHud base action payment", err); }
+  }
   await F.useBaseAction(a, it.id);
 }
 
 /* ------------------------------------------------------------------ подсказки */
-function tipTarget(t) { return t?.closest?.(".oth-sc, [data-tt], [data-act], [data-iid], [data-sl], .oth-ba-folder, .oth-ba-item, .oth-derived-stat, .oth-sfx-btn"); }
+function speedTip(a) {
+  const s = actSnap(a), mv = s?.move;
+  if (!mv) return `<div class="oth-tip-t">Скорость</div><div class="oth-tip-d">Перемещение с модификаторами, клеток за Бонусное действие.</div>`;
+  let h = `<div class="oth-tip-t">Скорость</div><div class="oth-tip-r"><span>За 1 Бонусное</span><b>${fmtCells(mv.speed)} кл.</b></div>`;
+  if (mv.hidden) h += `<div class="oth-tip-d">В Скрытности скорость 3 + Скрытность/2, перемещение платит Скрытое бонусное, пока оно есть.</div>`;
+  if (s.tracking && s.isTurn) {
+    h += `<div class="oth-tip-r"><span>Пройдено</span><b class="${mv.over > 0 ? "n" : ""}">${fmtCells(mv.cells)} кл.</b></div>`;
+    h += `<div class="oth-tip-r"><span>Оплачено</span><b>${fmtCells(mv.paidCells)} кл.</b></div>`;
+    if (mv.free > 0) h += `<div class="oth-tip-r"><span>Без действий</span><b class="ok">${fmtCells(mv.free)} кл.</b></div>`;
+    if (mv.over > 0) h += `<div class="oth-tip-d">Сверх действий: ${fmtCells(mv.over)} кл. Токен не останавливается — решает мастер.</div>`;
+  } else {
+    h += `<div class="oth-tip-d">${s.tracking ? "В свой ход перемещение токена само тратит Бонусное на каждые «Скорость» клеток." : "В бою перемещение токена в свой ход само тратит Бонусные действия."}</div>`;
+  }
+  return h;
+}
+function tipTarget(t) { return t?.closest?.(".oth-sc, [data-tt], [data-act], [data-ex], [data-iid], [data-sl], .oth-ba-folder, .oth-ba-item, .oth-derived-stat, .oth-sfx-btn"); }
 function onOver(e) {
   const el = tipTarget(e.target);
   if (!el || el.contains(e.relatedTarget)) return;
@@ -1101,8 +1374,20 @@ function onOver(e) {
     const st = HANDS_STATES[getHands(a)] ?? HANDS_STATES[0];
     h = `<div class="oth-tip-t">Занятые руки</div><div class="oth-tip-r"><span>Текущее</span><b>${st.tip}</b></div>` + kbd(["ЛКМ", "вперёд"], ["ПКМ", "назад"]);
   } else if (el.matches("[data-act=mainAction],[data-act=bonusAction]")) {
-    const main = el.dataset.act === "mainAction", on = main ? getMain(a) : getBonus(a);
-    h = `<div class="oth-tip-t">${main ? "Основное" : "Бонусное"} действие</div><div class="oth-tip-r"><span>Статус</span><b class="${on ? "ok" : "n"}">${on ? "Доступно" : "Использовано"}</b></div>` + kbd(["ЛКМ", "переключить"], ["СКМ", "список"], ["ПКМ", "в чат"]);
+    const pool = POOL_OF[el.dataset.act], main = pool === "main", s = actSnap(a);
+    if (!s) return;
+    const left = num(s.left[pool]), max = num(s.max[pool]);
+    const status = left ? (max > 1 ? `Доступно ${left} / ${max}` : "Доступно") : s.stun && !max ? "Оглушение" : "Использовано";
+    h = `<div class="oth-tip-t">${main ? "Основное" : "Бонусное"} действие</div><div class="oth-tip-r"><span>Статус</span><b class="${left ? "ok" : "n"}">${status}</b></div>`;
+    if (!main && num(s.gained?.bonus)) h += `<div class="oth-tip-d">+${num(s.gained.bonus)} от Спешки на этот ход.</div>`;
+    if (main && s.tracking) {
+      const c = s.conv?.haste ?? {};
+      h += `<div class="oth-tip-m"><span>Спешка</span><span class="${c.ok ? "p" : "n"}">${c.ok ? "Основное → ещё 1 Бонусное" : esc(c.reason ?? "")}</span></div>`;
+    }
+    h += `<div class="oth-tip-d">${s.tracking ? "В бою навыки, заклинания, атаки и перемещение тратят действия сами." : "Вне боя действия отмечаются вручную."}</div>`;
+    h += kbd(["ЛКМ", "потратить / вернуть"], ...(main ? [["Shift+ЛКМ", "Спешка"]] : []), ["СКМ", "список"], ["ПКМ", "в чат"]);
+  } else if (el.matches("[data-ex]")) {
+    h = exTip(a, el.dataset.ex);
   } else if (el.matches("[data-iid]")) {
     const it = a.items.get(el.dataset.iid);
     if (!it) return;
@@ -1123,7 +1408,7 @@ function onOver(e) {
     if (!it) return;
     h = `<div class="oth-tip-t">${esc(it.name)}</div>${it.desc ? `<div class="oth-tip-d">${esc(cut(it.desc, 200))}</div>` : ""}` + kbd(["ЛКМ", BA_KIND[baKind(f.folder)].hint], ["ПКМ", "лист"]);
   } else if (el.matches(".oth-derived-stat")) {
-    h = el.dataset.tip === "armor" ? `<div class="oth-tip-t">Броня</div><div class="oth-tip-d">Надетая броня и защитные баффы.</div>` : `<div class="oth-tip-t">Скорость</div><div class="oth-tip-d">Перемещение с модификаторами, клеток за ход.</div>`;
+    h = el.dataset.tip === "armor" ? `<div class="oth-tip-t">Броня</div><div class="oth-tip-d">Надетая броня и защитные баффы.</div>` : speedTip(a);
   } else if (el.matches(".oth-sfx-btn")) {
     h = `<div class="oth-tip-t">Звук HUD</div><div class="oth-tip-r"><span>Сейчас</span><b>${OrderSfx.enabled ? "включён" : "выключен"}</b></div>` + kbd(["ЛКМ", "вкл/выкл"], ["ПКМ", "настройки"]);
   } else if (el.matches("[data-tt]")) {
@@ -1188,13 +1473,19 @@ function renderPopup(a, type, { keepFocus = false } = {}) {
   p.dataset.actionType = type;
   const title = type === "main" ? "Основные действия" : "Бонусные действия";
   p.setAttribute("aria-label", title);
-  const count = (type === "main" ? getMain(a) : getBonus(a)) ? 1 : 0;
+  const snap = actSnap(a);
+  const count = num(snap?.left?.[type]);
   const rows = popupItems(a, type);
   let h = `<header class="oth-action-popup-head"><span class="oth-action-popup-ic">${ico(type === "main" ? "act-main" : "act-bonus")}</span><div class="oth-action-popup-title">${title}</div><div class="oth-action-popup-count${count ? "" : " oth-action-popup-count-off"}">${type === "main" ? "Основное" : "Бонусное"} <b>${count}</b></div><button type="button" class="oth-action-popup-close" aria-label="Закрыть">${ico("x")}</button></header>`;
+  // Спешка: в бою Основное можно обменять на ещё одно Бонусное
+  if (type === "main" && snap?.tracking) {
+    const c = snap.conv?.haste ?? {};
+    h += `<button type="button" class="oth-action-popup-haste" data-haste${c.ok ? "" : ' aria-disabled="true"'}>${ico("swap")}<b>Спешка</b><span>${c.ok ? "Основное → ещё 1 Бонусное на этот ход" : esc(c.reason ?? "")}</span></button>`;
+  }
   h += `<div class="oth-action-popup-list" role="listbox" aria-label="${title}">`;
   if (!rows.length) h += `<div class="oth-action-popup-empty">${ico("layers")}<span>Нет способностей или заклинаний с этой стоимостью действия.</span></div>`;
   rows.forEach(({ item, cost }, i) => {
-    const st = actionItemStatus(a, item, type, cost);
+    const st = actionItemStatus(a, item, type, cost, snap);
     const desc = cut(plainText(item.system?.Description ?? item.system?.description ?? ""));
     h += `<article class="oth-action-option is-${st.key}" data-action-item-id="${esc(item.id)}" role="option" tabindex="${i ? -1 : 0}" style="--i:${i}">`;
     h += `<img class="oth-action-option-img" src="${esc(item.img || "icons/svg/item-bag.svg")}" alt="">`;
@@ -1229,16 +1520,26 @@ function closePopup() {
 }
 async function onPopupClick(e) {
   if (e.target.closest(".oth-action-popup-close")) { e.preventDefault(); closePopup(); sfx("hudClose"); return; }
+  const haste = e.target.closest("[data-haste]");
+  if (haste) {
+    e.preventDefault();
+    if (haste.getAttribute("aria-disabled") === "true") { sfx("errorLow"); bump(haste, -1); return; }
+    await doConvert(S.a, "haste", haste);
+    return;
+  }
   const row = e.target.closest(".oth-action-option");
   if (!row) return;
   const a = S.a, type = S.popupType, item = a?.items.get(row.dataset.actionItemId);
   if (!item) return;
-  // паритет: использовать предмет и потратить действие
   closePopup();
   sfx("useLow");
+  // в бою платит диалог навыка/заклинания: подсказываем ему пул этого списка;
+  // вне боя — как раньше: после применения действие отмечается потраченным
+  const tracking = AE.tracking(a);
+  if (tracking) AE.preferNext(a, type);
   const used = await F.useItem(item);
-  if (!used) return;
-  if (type === "main") await setMain(a, false); else await setBonus(a, false);
+  if (!used || tracking || !a.isOwner) return;
+  await AE.spend(a, { [type]: 1 });
 }
 function onPopupContext(e) {
   e.preventDefault();
@@ -1651,23 +1952,26 @@ function bump(el, dir = 1) {
   setTimeout(() => el.classList.remove("is-bump"), 360);
 }
 
-/* --- «Ваш ход»: врезка-полоса, затем заряд ОСН/БОН --- */
-export async function turnStart(actor, { round = 1, reset = true, cutin = true } = {}) {
+/* --- «Ваш ход»: врезка-полоса, затем заряд ОСН/БОН и особых действий.
+   Сами действия восстанавливает core/action-economy.js (один писатель на ход);
+   пока идёт врезка, S.hold держит кнопки в старом виде, чтобы заряд был виден. --- */
+export async function turnStart(actor, { round = 1, cutin = true } = {}) {
   if (!actor) return;
   const mine = S.a?.id === actor.id;
   if (mine) S.hold = true;
   try {
-    if (reset) await applyStunnedActionReminder(actor, { newTurn: true });
     if (cutin) await cutIn(actor, round);
   } finally {
     if (mine) S.hold = false;
   }
   if (S.a?.id !== actor.id || !isVisible()) return;
-  const acts = hudEl()?.querySelector(".oth-actions");
+  const hud = hudEl();
   sfx("charge");
-  if (acts && !calm()) {
-    acts.classList.remove("is-charge"); reflow(acts); acts.classList.add("is-charge");
-    setTimeout(() => acts.classList.remove("is-charge"), 900);
+  if (hud && !calm()) {
+    for (const el of hud.querySelectorAll(".oth-actions, .oth-ex")) {
+      el.classList.remove("is-charge"); reflow(el); el.classList.add("is-charge");
+      setTimeout(() => el.classList.remove("is-charge"), 1000);
+    }
   }
   setTimeout(() => syncActions(actor, { fx: true }), calm() ? 0 : 260);
 }
@@ -1705,7 +2009,6 @@ const Token = foundry.canvas?.placeables?.Token ?? globalThis.Token;
 const C = { tok: null, releaseT: 0, sidebarRaf: 0, tokenHudFor: null, tokenHudT: 0 };
 
 const sameActor = (doc) => !!doc && !!S.a && doc.documentName === "Actor" && doc.id === S.a.id;
-const ownerOrGM = (a) => !!a && (!!game.user?.isGM || !!a.isOwner);
 const hoverToken = () => {
   try { return canvas?.tokens?.hover || canvas?.tokens?._hover || canvas?.tokens?.placeables?.find((t) => t?.hover) || null; } catch { return null; }
 };
@@ -1823,37 +2126,28 @@ Hooks.once("ready", () => {
   };
   for (const h of ["createItem", "updateItem", "deleteItem", "createActiveEffect", "updateActiveEffect", "deleteActiveEffect"]) Hooks.on(h, onChild);
 
-  // Оглушение снимает ОСН/БОН сразу (владелец или мастер)
-  const onStunned = async (effect) => {
-    try {
-      const actor = effect?.parent;
-      if (actor?.documentName !== "Actor" || effect?.getFlag?.("Order", "debuffKey") !== "Stunned") return;
-      if (!ownerOrGM(actor)) return;
-      await applyStunnedActionReminder(actor);
-    } catch (e) { console.warn("Order | TokenHud stunned action reminder failed", e); }
-  };
-  Hooks.on("createActiveEffect", onStunned);
-  Hooks.on("updateActiveEffect", onStunned);
+  // Оглушение отдельно не пишем: максимум действий ядро считает на лету, HUD обновит onChild
   Hooks.on("canvasTearDown", () => { C.tok = null; hide(); });
 
-  // бой: новый ход или раунд — сброс ОСН/БОН с учётом Оглушения и врезка «Ваш ход»
+  // бой: новый ход или раунд — врезка «Ваш ход». Сброс действий делает core/action-economy.js
   Hooks.on("updateCombat", async (combat, changed) => {
     try {
-      if (!combat?.started) return;
       const has = (k) => Object.prototype.hasOwnProperty.call(changed ?? {}, k);
+      // чей ход — от этого зависят «Пройдено» и подсказки показанного бойца
+      if (isVisible() && (has("turn") || has("round") || has("started"))) refresh();
+      if (!combat?.started) return;
       if (!has("turn") && !has("round")) return;
       const actor = combat.combatant?.actor ?? null;
       if (!actor) return;
-      // сбрасывает владелец или мастер, как раньше
-      const reset = ownerOrGM(actor);
       // врезку видит игрок-владелец, а мастер — только если HUD сейчас показывает этого бойца
       const cutin = F.hudEnabled() && ((!game.user?.isGM && !!actor.isOwner) || (sameActor(actor) && isVisible()));
-      if (!reset && !cutin) return;
-      await turnStart(actor, { round: Number(combat.round) || 1, reset, cutin });
+      if (!cutin) return;
+      await turnStart(actor, { round: Number(combat.round) || 1, cutin });
     } catch (e) {
-      console.warn("Order | TokenHud updateCombat reset failed", e);
+      console.warn("Order | TokenHud updateCombat failed", e);
     }
   });
+  Hooks.on("deleteCombat", () => { if (isVisible()) refresh(); });
 
   try { const c = canvas?.tokens?.controlled?.[0]; if (c?.actor) showFor(c); } catch { /* холст ещё не готов */ }
 });

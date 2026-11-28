@@ -1,0 +1,74 @@
+/* ============================================================================
+   order-actions.css — поле «Действие хода» в диалогах навыков, заклинаний и атак
+   (core/action-economy.js → fieldHtml). Варианты — плашки-радио; тон варианта —
+   фоновая подсветка слева направо: лёд — особые действия мастерства, золото —
+   полученные обменом, мята — бесплатно. Выбранный вариант — в цвете игрока (--accent).
+   Не хватает действия — подпись красная, а при выборе появляется предупреждение.
+   ============================================================================ */
+
+/* --- базовый вид: если диалог без оболочки osw --- */
+.order-pay.form-group { flex-wrap: wrap; row-gap: 6px; }
+.order-pay .order-pay-opts { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 6px; }
+.order-pay .order-pay-opt {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: pointer;
+  border: 1px solid var(--color-border-light-2, rgba(128, 128, 128, 0.5)); border-radius: 3px;
+}
+.order-pay .order-pay-opt:has(input:checked) { border-color: var(--color-border-highlight, #ff6400); }
+.order-pay .order-pay-opt.is-short .order-pay-name { color: #d43b3b; }
+.order-pay .order-pay-flag { font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.08em; color: #d43b3b; }
+.order-pay :is(.order-pay-cost, .order-pay-warn) { flex: 1 1 100%; margin: 0; font-size: 0.9em; }
+.order-pay .order-pay-stun { margin-left: 8px; color: #d43b3b; }
+.order-pay .order-pay-warn { display: none; color: #d43b3b; }
+.order-pay:has(.is-short input:checked) .order-pay-warn { display: block; }
+
+/* --- оболочка osw (тёмные диалоги системы) --- */
+.app.window-app.osw .form-group.order-pay { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.app.window-app.osw .order-pay .order-pay-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.app.window-app.osw .order-pay .order-pay-opt {
+  --tone-bg: transparent;
+  margin: 0;
+  background: linear-gradient(90deg, var(--tone-bg), transparent 78%), rgba(var(--line-rgb), 0.05);
+}
+.app.window-app.osw .order-pay .order-pay-opt.is-extra { --tone-bg: rgba(var(--ice-rgb), 0.22); }
+.app.window-app.osw .order-pay .order-pay-opt.is-made { --tone-bg: rgba(var(--gold-rgb), 0.24); }
+.app.window-app.osw .order-pay .order-pay-opt.is-free { --tone-bg: rgba(var(--mint-rgb), 0.18); }
+.app.window-app.osw .order-pay .order-pay-opt.is-none .order-pay-name { color: var(--paper-dim); }
+.app.window-app.osw .order-pay .order-pay-opt:hover {
+  background: linear-gradient(90deg, var(--tone-bg), transparent 78%), rgba(var(--line-rgb), 0.1);
+}
+.app.window-app.osw .order-pay .order-pay-opt:has(> input:checked) {
+  background: linear-gradient(90deg, var(--tone-bg), transparent 78%), rgba(var(--accent-rgb), 0.16);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.app.window-app.osw .order-pay .order-pay-opt.is-extra .order-pay-name { color: var(--ice-text); }
+.app.window-app.osw .order-pay .order-pay-opt.is-made .order-pay-name { color: var(--gold); }
+/* не хватает: красная подпись и метка «нет»; выбран — красное подчёркивание и ромб */
+.app.window-app.osw .order-pay .order-pay-opt.is-short .order-pay-name { color: var(--red-text); }
+.app.window-app.osw .order-pay .order-pay-flag {
+  padding: 2px 4px 1px; font: 600 9.5px / 1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--red-text); box-shadow: inset 0 0 0 1px currentColor;
+}
+.app.window-app.osw .order-pay .order-pay-opt.is-short:has(> input:checked) {
+  background: linear-gradient(90deg, rgba(var(--red-rgb), 0.2), transparent 78%), rgba(var(--red-rgb), 0.08);
+  box-shadow: inset 0 -2px 0 var(--red-hot);
+}
+.app.window-app.osw .order-pay .order-pay-opt.is-short input[type="radio"]:checked::before { background: var(--red-hot); }
+.app.window-app.osw .order-pay .order-pay-cost {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0; font: 400 12px / 1.35 var(--f-body); color: var(--mute);
+}
+.app.window-app.osw .order-pay .order-pay-stun {
+  margin: 0; padding: 2px 5px 1px; font: 600 10px / 1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--red-text); box-shadow: inset 0 0 0 1px currentColor;
+}
+.app.window-app.osw .order-pay .order-pay-warn {
+  margin: 0; padding: 7px 10px; font: 500 12.5px / 1.35 var(--f-body); color: var(--red-text);
+  background: rgba(var(--red-rgb), 0.1); box-shadow: inset 0 0 0 1px rgba(var(--red-rgb), 0.45);
+}
+.app.window-app.osw .order-pay:has(.is-short input:checked) .order-pay-warn { display: block; animation: order-pay-warn-in 220ms var(--ease-out, ease-out) both; }
+
+@keyframes order-pay-warn-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .order-pay .order-pay-warn { animation: none !important; }
+}
+body.order-no-animations .order-pay .order-pay-warn { animation: none !important; }

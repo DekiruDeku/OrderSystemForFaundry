@@ -344,6 +344,13 @@ const SOUNDS = {
     tone(ctx, d, { f0: 246.9, t: 0.31, dur: 0.14, peak: 0.08 });
     tone(ctx, d, { type: "triangle", f0: 329.6, t: 0.31, dur: 0.18, peak: 0.05 });
   },
+  // Обмен действий (Спешка, Сверхскорость, Сверхточность, Маг. основное): глухой вдох и квинта
+  convertLow(ctx, d) {
+    noise(ctx, d, { attack: 0.06, dur: 0.12, peak: 0.08, type: "lowpass", f0: 240, f1: 1500, q: 0.9 });
+    tone(ctx, d, { f0: 73, f1: 146, attack: 0.08, dur: 0.16, peak: 0.16 });
+    tone(ctx, d, { type: "triangle", f0: 196, t: 0.16, dur: 0.26, peak: 0.07, lp: 900 });
+    tone(ctx, d, { type: "triangle", f0: 293.7, t: 0.2, dur: 0.28, peak: 0.05, lp: 1100 });
+  },
   // «Ваш ход»: полоса проносится, удар, провал саба и низкий аккорд
   turnStart(ctx, d) {
     noise(ctx, d, { attack: 0.12, dur: 0.1, peak: 0.15, type: "lowpass", f0: 200, f1: 1600, q: 0.9 });
@@ -645,7 +652,7 @@ const SOUNDS = {
 
 // Минимальный интервал между повторами, мс: частые звуки не превращаются в пулемёт
 const THROTTLE = { hover: 45, move: 35, tickUp: 30, tickDown: 30, diceRattle: 120, fatigueUp: 90, alertCrit: 1500, alertFatigue: 1500, alertBreak: 1500,
-  moveLow: 35, handsLow: 40, tabLow: 60, useLow: 60, stampLow: 80, ripLow: 80, debuffUp: 60, debuffDown: 60, turnStart: 800, charge: 300,
+  moveLow: 35, handsLow: 40, tabLow: 60, useLow: 60, stampLow: 80, ripLow: 80, debuffUp: 60, debuffDown: 60, turnStart: 800, charge: 300, convertLow: 200,
   segment: 30, segmentDown: 30, roundIn: 25, roundOut: 40, dmgLow: 60, breakLow: 900, alarmLow: 500, emptyClick: 300,
   levelUpLow: 400, maxLow: 600, slash: 120, choose: 80, toggleLow: 40, pillAdd: 50, pillRemove: 50, itemOpen: 200,
   wipeLow: 120, pageBack: 120, cardIn: 140, attackAlarm: 1400, critSlam: 400, failThud: 400, verdictHit: 200, verdictMiss: 200, cutinDrone: 1500, hurtLow: 120,
