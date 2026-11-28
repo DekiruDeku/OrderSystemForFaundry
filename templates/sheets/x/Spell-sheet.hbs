@@ -47,7 +47,7 @@
       </tbody></table>
     </div>
     <div class="osi-headside">
-      <div class="osi-ring{{#if osi.ring.isMax}} is-max{{/if}}">
+      <div class="osi-ring{{#if osi.ring.isMax}} is-max{{/if}}{{#if data.noTraining}} is-notrain{{/if}}">
         <div class="osi-ring-box">
           <canvas
             class="circle-progress-skill"
@@ -57,12 +57,19 @@
           ></canvas>
           <div class="osi-ring-center" aria-hidden="true">{{#if osi.ring.isMax}}<b>{{osi.ring.level}}</b><em>МАКС</em>{{else}}<b>{{osi.ring.fill}}</b><em>из {{osi.ring.total}}</em>{{/if}}</div>
           <i class="osi-ring-burst"></i>
+          {{#if data.noTraining}}<span class="osi-ring-stamp" aria-hidden="true">Не тренируется</span>{{/if}}
         </div>
-        <span class="osi-ring-hint">{{#if osi.ring.variantOf}}Уровень — у исходной{{else}}{{#if osi.ring.isMax}}Уровень освоен{{else}}До уровня {{osi.ring.next}}{{#if osi.ring.nextEvo}} · <em class="osi-lv-evo" title="Уровень Эволюции: два улучшения или улучшение и новая версия способности">Эволюция</em>{{/if}}{{/if}}{{/if}}</span>
+        <span class="osi-ring-hint">{{#if data.noTraining}}Тренировка закрыта{{else if osi.ring.variantOf}}Уровень — у исходной{{else}}{{#if osi.ring.isMax}}Уровень освоен{{else}}До уровня {{osi.ring.next}}{{#if osi.ring.nextEvo}} · <em class="osi-lv-evo" title="Уровень Эволюции: два улучшения или улучшение и новая версия способности">Эволюция</em>{{/if}}{{/if}}{{/if}}</span>
         {{#if osi.ring.pendingLevel}}<button type="button" class="osi-lv-pending{{#if osi.ring.pendingReplace}} is-replace{{/if}}" data-hint="lvpick">Ур. <b>{{osi.ring.pendingLevel}}</b> · {{#if osi.ring.pendingReplace}}заменить заявку{{else}}выбрать улучшение{{/if}}{{#if osi.ring.pendingMore}}<small>{{osi.ring.pendingMore}}</small>{{/if}}</button>{{/if}}
         {{#if osi.ring.variantOf}}<button type="button" class="osi-lv-variant" data-hint="lvparent" data-lv-parent="{{osi.ring.variantOf.id}}"{{#if osi.ring.variantOf.missing}} disabled{{/if}}>Эволюция «{{osi.ring.variantOf.name}}»</button>{{/if}}
-        <button type="button" class="train-item-sheet osi-act" title="{{#if osi.ring.lvOn}}Прокачка{{else}}Тренировка{{/if}}" data-hint="train"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-book"/></svg>Тренировка</button>
+        {{#unless data.noTraining}}<button type="button" class="train-item-sheet osi-act" title="{{#if osi.ring.lvOn}}Прокачка{{else}}Тренировка{{/if}}" data-hint="train"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-book"/></svg>Тренировка</button>{{/unless}}
       </div>
+      {{#if osCanEdit}}
+      <label class="osi-toggle osi-notrain osi-edit-reveal" data-hint="notrain">
+        <input type="checkbox" name="data.noTraining" {{#if data.noTraining}}checked{{/if}} />
+        <span class="osi-toggle-face"><svg class="ic" aria-hidden="true" focusable="false"><use href="#osi-i-x"/></svg>Нельзя тренировать<span class="osi-toggle-state">{{#if data.noTraining}}ДА{{else}}НЕТ{{/if}}</span></span>
+      </label>
+      {{/if}}
     </div>
   </header>
 
@@ -116,6 +123,8 @@
               <select name="data.DamageMode" data-type="String" style="max-width:140px;">
                 <option value="damage" {{isSelected data.DamageMode "damage" }}>Урон</option>
                 <option value="heal" {{isSelected data.DamageMode "heal" }}>Лечение</option>
+                <option value="stress" {{isSelected data.DamageMode "stress"}}>Стресс</option>
+                <option value="stress-relief" {{isSelected data.DamageMode "stress-relief"}}>Снятие стресса</option>
               </select>
               <input type="text" inputmode="numeric" name="data.Damage" value="{{data.Damage}}" data-dtype="Number" min="0"
               readonly />
@@ -127,6 +136,8 @@
                     <select disabled style="max-width:140px; opacity:0.9;" title="Общий режим воздействия">
                       <option value="damage" {{isSelected @root.data.DamageMode "damage"}}>Урон</option>
                       <option value="heal" {{isSelected @root.data.DamageMode "heal"}}>Лечение</option>
+                      <option value="stress" {{isSelected @root.data.DamageMode "stress"}}>Стресс</option>
+                      <option value="stress-relief" {{isSelected @root.data.DamageMode "stress-relief"}}>Снятие стресса</option>
                     </select>
                     <input type="text" value="{{entry.value}}" readonly />
                   </div>

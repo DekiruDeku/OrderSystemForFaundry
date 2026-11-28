@@ -172,6 +172,22 @@
   font: 600 10px / 1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--res-text);
 }
 #order-token-hud .oth-ob-label .oth-ic { font-size: 12px; }
+/* ХП ⇄ астральное здоровье: подпись кликабельна, в астрале строка тускло-жёлтая */
+#order-token-hud .oth-astral-toggle { cursor: pointer; transition: color var(--dur-s, 160ms) ease; }
+#order-token-hud .oth-astral-toggle:hover { color: var(--paper); }
+#order-token-hud .oth-astral-toggle:focus-visible { outline: 1px solid var(--res); outline-offset: 2px; }
+#order-token-hud .oth-ob-health.is-astral { --res: #b9a556; --res-deep: #4f4620; --res-text: #d4c27a; }
+#order-token-hud .oth-ob-health.is-astral .oth-inp { color: #efe3b0; }
+#order-token-hud .oth-ob-health.is-astral-swap .oth-bar-fill { animation: oth-astral-swap 520ms var(--ease-out, ease-out); }
+#order-token-hud .oth-ob-health.is-astral-swap .oth-astral-toggle { animation: oth-astral-label 380ms var(--ease-out, ease-out); }
+@keyframes oth-astral-swap { 0% { filter: brightness(2) saturate(0.4); } 100% { filter: none; } }
+@keyframes oth-astral-label { 0% { opacity: 0; transform: translateY(4px); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #order-token-hud .oth-ob-health.is-astral-swap .oth-bar-fill,
+  #order-token-hud .oth-ob-health.is-astral-swap .oth-astral-toggle { animation: none; }
+}
+body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-bar-fill,
+body.order-no-animations #order-token-hud .oth-ob-health.is-astral-swap .oth-astral-toggle { animation: none; }
 #order-token-hud .oth-bar {
   position: relative; display: block; height: 6px; overflow: hidden;
   transform: skewX(calc(var(--skL) * -1));

@@ -2377,7 +2377,7 @@ export class OrderCharacterCreationWizard extends FormApplication {
   }
 
   _getSpellProgressionChoices() {
-    return (this.actor.items?.filter(i => i.type === "Spell") ?? []).map(sp => {
+    return (this.actor.items?.filter(i => i.type === "Spell" && !i.system?.noTraining) ?? []).map(sp => {
       const circle = Number(sp.system?.Circle ?? 0) || 0;
       const level = Number(sp.system?.Level ?? 0) || 0;
       const max = this._getMaxLevelForCircle(circle);
@@ -2398,7 +2398,7 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
   _getSkillProgressionChoices() {
     return (this.actor.items?.filter(i => i.type === "Skill") ?? [])
-      .filter(sk => !sk.system?.isRacial)
+      .filter(sk => !sk.system?.isRacial && !sk.system?.noTraining)
       .map(sk => {
         const circle = Number(sk.system?.Circle ?? 0) || 0;
         const level = Number(sk.system?.Level ?? 0) || 0;

@@ -632,6 +632,24 @@ body.order-no-animations .app.window-app.osx .osx-embers, body.order-no-animatio
 .app.window-app.osx .osx-bd-danger { background: radial-gradient(ellipse at 45% 55%, transparent 52%, rgba(var(--blood-rgb), 0.42) 100%); }
 .app.window-app.osx .osx-res--hp .osx-res-flag { background: var(--blood); }
 
+/* астральное (духовное) здоровье: тускло-жёлтая строка; клик по названию — переключение */
+.app.window-app.osx .osx-astral-toggle { cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; transition: color var(--dur-s) ease; }
+.app.window-app.osx .osx-astral-toggle:hover { color: #fff; }
+.app.window-app.osx .osx-astral-toggle:focus-visible { outline: 2px solid var(--res); outline-offset: 3px; }
+.app.window-app.osx .osx-res--hp.is-astral { --res: #b9a556; --res-deep: #4f4620; --res-text: #d4c27a; }
+.app.window-app.osx .osx-res--hp.is-astral .osx-res-flag { background: #8a7b38; }
+.app.window-app.osx .osx-res--hp.is-astral .os-resource-values .osx-res-value { color: #efe3b0; }
+.app.window-app.osx .osx-res.is-astral-swap .os-bar-fill { animation: osx-astral-swap 520ms var(--ease-out); }
+.app.window-app.osx .osx-res.is-astral-swap .osx-astral-toggle { animation: osx-astral-label 420ms var(--ease-out); }
+@keyframes osx-astral-swap { 0% { transform: scaleX(0); filter: brightness(1.8); } 100% { transform: scaleX(var(--p, 0)); filter: none; } }
+@keyframes osx-astral-label { 0% { opacity: 0; transform: translateY(5px); } 100% { opacity: 1; transform: none; } }
+body.order-no-animations .app.window-app.osx .osx-res.is-astral-swap .os-bar-fill,
+body.order-no-animations .app.window-app.osx .osx-res.is-astral-swap .osx-astral-toggle { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osx .osx-res.is-astral-swap .os-bar-fill,
+  .app.window-app.osx .osx-res.is-astral-swap .osx-astral-toggle { animation: none; }
+}
+
 /* старые глобальные правила системы, которые не должны трогать этот лист */
 .app.window-app.osx .modifiers-total::before, .app.window-app.osx .modifiers-total::after { content: none; }
 .app.window-app.osx .modifiers-wrapper, .app.window-app.osx .weapon-penalty-wrapper { margin-left: 0; }

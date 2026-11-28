@@ -687,6 +687,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
       return `<span>${k("ЛКМ")}показывать на листе бойца</span>${ability && canEdit ? `<span>${k("ПКМ")}подсветить значение при правке</span><span>${k("-")}в значении скрывает поле</span>` : ""}`;
     }
     if (t.closest(".add-field")) return `<span>${k("ЛКМ")}вернуть скрытое поле или добавить своё</span>`;
+    if (t.closest(".osi-ring.is-notrain")) return "<span>Тренировка закрыта: снимите галочку «Нельзя тренировать» в режиме правки</span>";
     if (t.closest("canvas.circle-progress-skill")) return `<span>${k("ЛКМ")}+1 сегмент</span><span>${k("ПКМ")}−1 сегмент</span>`;
     if (t.closest(".osi-tab")) return `<span>${k("←")}${k("→")}переключить раздел</span>`;
     if (t.closest(".modification-open")) return `<span>${k("ЛКМ")}открыть лист модификации</span>`;
@@ -706,6 +707,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
     if (hint === "lvparent") return `<span>${k("ЛКМ")}открыть лист исходной способности: уровень растёт у неё</span>`;
     if (hint === "drop") return "<span>Перетащите сюда предмет типа «Regular Item» из инвентаря или каталога</span>";
     if (hint === "equip" || hint === "used") return `<span>${k("ЛКМ")}переключить</span>`;
+    if (hint === "notrain") return `<span>${k("ЛКМ")}переключить: способность не тренируется и не показывается в окне «Прокачка» и мастерах ранга</span>`;
     if (this._osIsLockableItemSheet() && !canEdit && t.closest("input[readonly], textarea[readonly], select:disabled, td, .os-field")) {
       return `<span>${osiIcon("edit")}Правка закрыта: нажмите Edit в шапке</span>`;
     }
@@ -829,7 +831,7 @@ export default class OrderItemSheetX extends OrderItemSheet {
       over: lists.mods > num(s.Modificationslots),
       unmet: L.unmet ?? 0,
       hidden: L.hiddenCount ?? 0,
-      toggles: { inHand: !!s.inHand, isEquiped: !!s.isEquiped, isUsed: !!s.isUsed },
+      toggles: { inHand: !!s.inHand, isEquiped: !!s.isEquiped, isUsed: !!s.isUsed, noTraining: !!s.noTraining },
       lists,
       fields
     };
@@ -896,10 +898,15 @@ export default class OrderItemSheetX extends OrderItemSheet {
       }
     }
 
-    for (const k of ["inHand", "isEquiped", "isUsed"]) {
+    for (const k of ["inHand", "isEquiped", "isUsed", "noTraining"]) {
       if (a.toggles[k] === b.toggles[k]) continue;
       sfx("toggleLow", b.toggles[k] ? 1 : -1);
       form.querySelector(`input[name="data.${k}"]`)?.closest(".osi-toggle")?.classList.add("is-flip");
+      // штамп на кольце ставится с ударом только в момент включения, а не на каждом рендере
+      if (k === "noTraining" && b.toggles[k] && !calm()) {
+        form.querySelector(".osi-ring-stamp")?.classList.add("is-in");
+        setTimeout(() => sfx("stampLow"), 220);
+      }
     }
 
     // строки списков и поля: только если вид листа не сменился (Edit, перк)

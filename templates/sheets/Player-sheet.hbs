@@ -49,9 +49,9 @@
         <!-- Left: resources (HP / Mana / Stress) as separate panels -->
         <div class="os-mid-left">
           <!-- HP -->
-          <div class="os-panel os-resource os-resource-hp" style="--bar-color: var(--os-red)">
+          <div class="os-panel os-resource os-resource-hp{{#if data.AstralHealth.active}} is-astral{{/if}}" style="--bar-color: {{#if data.AstralHealth.active}}#b9a556{{else}}var(--os-red){{/if}}">
             <div class="os-resource-header">
-              <span class="os-resource-label">Здоровье</span>
+              <span class="os-resource-label os-astral-toggle" role="button" tabindex="0" title="{{#if data.AstralHealth.active}}Вернуться к обычному здоровью (тело {{data._physicalHealth.value}}/{{data._physicalHealth.max}}){{else}}Перейти на астральное здоровье ({{data.AstralHealth.value}}/{{data.AstralHealth.max}}){{/if}}" style="cursor:pointer;{{#if data.AstralHealth.active}} color:#d4c27a;{{/if}}">{{#if data.AstralHealth.active}}Астрал. здоровье{{else}}Здоровье{{/if}}</span>
             </div>
             <div class="os-bar">
               <div class="os-bar-fill" style="width: {{barPct data.Health.value data.Health.max}}%;"></div>
@@ -59,7 +59,7 @@
             <div class="os-resource-values">
               <input name="data.Health.value" type="text" value="{{data.Health.value}}" data-dtype="Number" />
               <span class="os-split">/</span>
-              <input name="data.Health.max" type="text" value="{{data.Health.max}}" data-dtype="Number" {{#if (eq actor.type "Player")}}readonly{{/if}} />
+              <input name="data.Health.max" type="text" value="{{data.Health.max}}" data-dtype="Number" {{#if (eq actor.type "Player")}}readonly{{else if data.AstralHealth.active}}readonly{{/if}} />
             </div>
           </div>
 

@@ -411,6 +411,10 @@
 .app.window-app.osi .osi-toggle input:disabled + .osi-toggle-face { opacity: 0.55; }
 .app.window-app.osi .osi-toggle.is-flip .osi-toggle-face { animation: osi-flip 360ms var(--ease-snap); }
 .app.window-app.osi .osi-toggles { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+/* «Нельзя тренировать» в шапке навыка/заклинания: только в режиме правки, компактнее основных плашек */
+.app.window-app.osi .osi-notrain { align-self: flex-end; }
+.app.window-app.osi .osi-notrain .osi-toggle-face { height: 30px; gap: 8px; padding: 0 12px 0 10px; font-size: 11px; letter-spacing: 0.12em; }
+.app.window-app.osi .osi-notrain .osi-toggle-face .ic { width: 14px; height: 14px; }
 
 /* магазин дальнего оружия */
 .app.window-app.osi .osi-mag { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
@@ -484,6 +488,25 @@
   opacity: 0; pointer-events: none;
 }
 .app.window-app.osi .osi-ring.is-burst .osi-ring-burst { animation: osi-burst 620ms var(--ease-out); }
+/* «Нельзя тренировать»: кольцо гаснет и закрыто штампом, клики не проходят */
+.app.window-app.osi .osi-ring.is-notrain canvas.circle-progress-skill { pointer-events: none; cursor: default; opacity: 0.28; filter: grayscale(1); }
+.app.window-app.osi .osi-ring.is-notrain .osi-ring-center { opacity: 0.3; }
+.app.window-app.osi .osi-ring.is-notrain .osi-ring-box { cursor: not-allowed; }
+.app.window-app.osi .osi-ring-stamp {
+  position: absolute; left: 50%; top: 50%; z-index: 3;
+  padding: 5px 9px 6px; white-space: nowrap; pointer-events: none;
+  font: 700 13px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase;
+  color: var(--blood); background: rgba(var(--shade-rgb), 0.72);
+  box-shadow: inset 0 0 0 2px var(--blood), 3px 3px 0 rgba(var(--blood-rgb), 0.35);
+  transform: translate(-50%, -50%) rotate(-14deg);
+}
+.app.window-app.osi .osi-ring-stamp.is-in { animation: osi-ring-stamp 460ms var(--ease-snap) backwards; }
+@keyframes osi-ring-stamp {
+  0% { transform: translate(-50%, -50%) scale(2.2) rotate(-24deg); opacity: 0; }
+  55% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) rotate(-14deg); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .app.window-app.osi .osi-ring-stamp.is-in { animation: none; } }
 .app.window-app.osi .osi-ring.is-burst .osi-ring-center b { animation: osi-slam 460ms var(--ease-snap); }
 .app.window-app.osi .osi-ring-hint { font: 500 11px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
 /* окно «Прокачка»: следующий уровень — Эволюция, уровень ждёт выбора, это вариант Эволюции */

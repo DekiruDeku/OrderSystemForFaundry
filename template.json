@@ -115,6 +115,12 @@
           "value": 0,
           "max": 100
         },
+        "AstralHealth": {
+          "name": "AstralHealth",
+          "value": null,
+          "max": 75,
+          "active": false
+        },
         "Movement": {
           "value": 0,
           "modifiers": []
@@ -319,6 +325,7 @@
       "Cooldown": 1,
       "Multiplier": 0,
       "isRacial": false,
+      "noTraining": false,
       "Effects": [],
       "UsageCost": "",
       "ActionCost": "",
@@ -369,6 +376,7 @@
       "UsageCost": "",
       "ActionCost": "",
       "UsageThreshold": 0,
+      "noTraining": false,
       "displayFields": {},
       "additionalFields": [],
       "hiddenDefaults": {},

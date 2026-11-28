@@ -12,6 +12,7 @@
    ========================================================================= */
 
 import { evaluateDamageFormula, evaluateRangeFormula } from "../mechanics/OrderDamageFormula.js";
+import { impactWord as impactWordOf } from "../core/impact.js";
 
 /* Потолок уровня по кругу */
 export const MAX_LEVEL = { 0: 3, 1: 5, 2: 7, 3: 9, 4: 11 };
@@ -77,8 +78,11 @@ export function lvFlags(item) {
 export const isPerk = (item) => item?.type === "Skill" && !!sysOf(item).isPerk;
 export const isRacial = (item) => item?.type === "Skill" && !!sysOf(item).isRacial;
 export const isVariant = (item) => !!lvFlags(item).evolutionOf;
-/* Что показывается в окне прокачки: заклинания и навыки, кроме перков (у них своя логика) */
-export const isLevelable = (item) => (item?.type === "Spell" || item?.type === "Skill") && !isPerk(item);
+/* Галочка «Нельзя тренировать» на листе способности (видна только в режиме правки) */
+export const isNoTraining = (item) => (item?.type === "Spell" || item?.type === "Skill") && !!sysOf(item).noTraining;
+/* Что показывается в окне прокачки: заклинания и навыки, кроме перков (у них своя логика)
+   и способностей с галочкой «Нельзя тренировать» */
+export const isLevelable = (item) => (item?.type === "Spell" || item?.type === "Skill") && !isPerk(item) && !isNoTraining(item);
 /* Что тренируется: всё прокачиваемое, кроме расовых навыков и вариантов Эволюции */
 export const isTrainable = (item) => isLevelable(item) && !isRacial(item) && !isVariant(item);
 
@@ -275,7 +279,7 @@ export function buildOptions(item, actor) {
   const c = circleOf(item);
   const max = maxLevel(item);
   const out = [];
-  const impactWord = s.DamageMode === "heal" ? "лечение" : "урон";
+  const impactWord = impactWordOf(s.DamageMode);
   const forms = damageFormulas(s);
 
   if (!hidden(s, "DamageFormula")) {

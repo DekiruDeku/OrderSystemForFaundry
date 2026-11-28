@@ -62,6 +62,7 @@ import { registerOrderDodgeStateHooks } from "./module/combat/OrderDodgeState.js
 import { registerOrderHiddenRollHooks } from "./module/mechanics/OrderHiddenRolls.js";
 import { registerArmorDefenseBuffTurnHook } from "./module/combat/OrderArmorDefenseBuff.js";
 import { registerOrderMassRoll } from "./module/apps/OrderMassRoll.js";
+import { registerOrderAstralHealth } from "./module/mechanics/OrderAstralHealth.js";
 import { syncAllManaOverflowDebuffs } from "./module/mechanics/OrderMagicFatigue.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
@@ -602,6 +603,8 @@ Hooks.once("init", function () {
   registerOrderHotbarSupport();
   // Ctrl+R mass roll for selected tokens.
   registerOrderMassRoll();
+  // Астральное здоровье: тускло-жёлтая полоса здоровья токена в астрале
+  registerOrderAstralHealth();
 
   // Global level-up summary popup for Skills/Spells (when system.Level increases).
   // У бойцов (Player) его заменяет окно «Прокачка»; диалог остаётся для NPC, дронов и перков.

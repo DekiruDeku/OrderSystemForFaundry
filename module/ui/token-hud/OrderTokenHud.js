@@ -276,8 +276,12 @@ const S = {
 
 /* ------------------------------------------------------------------ сборка */
 function resRow(key, cls, label, ic, aria) {
+  // ХП: значок и подпись переключают обычное ⇄ астральное здоровье
+  const lbl = key === "Health"
+    ? `<span class="oth-ob-label oth-astral-toggle" data-act="astral" role="button" tabindex="0" aria-pressed="false" aria-label="Переключить обычное и астральное здоровье">${ico(ic)}<span class="oth-ob-label-text">${label}</span></span>`
+    : `<span class="oth-ob-label">${ico(ic)}<span>${label}</span></span>`;
   return `<div class="oth-ob ${cls}" data-res-row="${key}">
-    <span class="oth-ob-label">${ico(ic)}<span>${label}</span></span>
+    ${lbl}
     <span class="oth-bar" aria-hidden="true"><i class="oth-bar-ghost"></i><i class="oth-bar-fill"></i></span>
     <span class="oth-ob-readout"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="${aria}" class="oth-inp" data-f="system.${key}.value" data-res="${key}" value=""><span class="oth-ob-rule" aria-hidden="true">/</span><b class="oth-ob-max">0</b></span>
   </div>`;
@@ -558,6 +562,14 @@ function sync(a, { silent = false } = {}) {
     const p = max > 0 ? v / max : 0;
     row.classList.toggle("is-warn", key === "Health" ? p <= 0.25 : p >= 0.75);
     row.classList.toggle("is-over", key !== "Health" && p >= 1);
+    if (key === "Health") {
+      const astral = !!sys.AstralHealth?.active;
+      row.classList.toggle("is-astral", astral);
+      const lt = row.querySelector(".oth-ob-label-text");
+      if (lt) lt.textContent = astral ? "Астрал" : "ХП";
+      row.querySelector(".oth-astral-toggle")?.setAttribute("aria-pressed", astral ? "true" : "false");
+      if (inp) inp.setAttribute("aria-label", astral ? "Текущее астральное здоровье" : "Текущие ХП");
+    }
   }
   hud.querySelector(".oth-armor b").textContent = String(F.armor(a));
   hud.querySelector(".oth-speed b").textContent = String(num(sys.Movement?.value) + sumMods(sys.Movement?.modifiers));
@@ -813,6 +825,7 @@ async function onClick(e) {
   if (t.closest(".oth-inp")) return;
   let el;
   if ((el = t.closest(".oth-pic"))) { if (S.picEdit) return; F.openSheet(a); sfx("useLow"); return; }
+  if ((el = t.closest("[data-act=astral]"))) { e.preventDefault(); ttHide(); if (!a.isOwner || !a.osToggleAstralHealth) { sfx("errorLow"); return; } bump(el); await a.osToggleAstralHealth(); return; }
   if ((el = t.closest("[data-act=hands]"))) { e.preventDefault(); sfx("handsLow", 1); bump(el); await setHands(a, (getHands(a) + 1) % 3); return; }
   if ((el = t.closest("[data-act=mainAction]"))) { e.preventDefault(); await setMain(a, !getMain(a)); return; }
   if ((el = t.closest("[data-act=bonusAction]"))) { e.preventDefault(); await setBonus(a, !getBonus(a)); return; }
@@ -1076,6 +1089,14 @@ function onOver(e) {
     h = `<div class="oth-tip-t">${esc(c?.l)}</div><div class="oth-tip-r"><span>Значение</span><b>${num(cd.value)}</b></div><div class="oth-tip-r"><span>Мод.</span><b class="${tot > 0 ? "p" : tot < 0 ? "n" : ""}">${fmtMod(tot)}</b></div>`;
     if (mods.length) h += `<hr>` + mods.map((m) => `<div class="oth-tip-m"><span>${esc(m.effectName || "?")}</span><span class="${m.value > 0 ? "p" : "n"}">${fmtMod(num(m.value))}</span></div>`).join("");
     h += kbd(["ЛКМ", "бросок"], ["ПКМ", "тренировка"]);
+  } else if (el.matches("[data-act=astral]")) {
+    const s = a.system ?? {}, as = s.AstralHealth ?? {}, ph = s._physicalHealth ?? {};
+    const on = !!as.active;
+    h = `<div class="oth-tip-t">${on ? "Астральное здоровье" : "Здоровье"}</div>`
+      + `<div class="oth-tip-r"><span>Тело</span><b class="${on ? "" : "ok"}">${num(ph.value)} / ${num(ph.max)}</b></div>`
+      + `<div class="oth-tip-r"><span>Астрал</span><b class="${on ? "ok" : ""}">${num(as.value)} / ${num(as.max)}</b></div>`
+      + `<div class="oth-tip-d">Урон и лечение идут в активное здоровье.</div>`
+      + kbd(["ЛКМ", on ? "вернуться в тело" : "перейти в астрал"]);
   } else if (el.matches("[data-act=hands]")) {
     const st = HANDS_STATES[getHands(a)] ?? HANDS_STATES[0];
     h = `<div class="oth-tip-t">Занятые руки</div><div class="oth-tip-r"><span>Текущее</span><b>${st.tip}</b></div>` + kbd(["ЛКМ", "вперёд"], ["ПКМ", "назад"]);
@@ -1460,7 +1481,7 @@ async function onPicMenu(b) {
 /* ------------------------------------------------------------------ FX: разница состояний */
 const snap = (a) => {
   const s = a?.system ?? {};
-  return { id: a?.id, hp: num(s.Health?.value), hpMax: num(s.Health?.max), mf: num(s.ManaFatigue?.value), mfMax: num(s.ManaFatigue?.max), st: num(s.Stress?.value), stMax: num(s.Stress?.max, 100) };
+  return { id: a?.id, astral: !!s.AstralHealth?.active, hp: num(s.Health?.value), hpMax: num(s.Health?.max), mf: num(s.ManaFatigue?.value), mfMax: num(s.ManaFatigue?.max), st: num(s.Stress?.value), stMax: num(s.Stress?.max, 100) };
 };
 const isCrit = (s) => s.hpMax > 0 && s.hp <= s.hpMax * 0.25;
 const isLimit = (s) => s.mfMax > 0 && s.mf >= s.mfMax;
@@ -1468,8 +1489,10 @@ const isBreak = (s) => s.stMax > 0 && s.st >= s.stMax;
 
 function fxDiff(p, c) {
   if (!p || p.id !== c.id) return;
-  const dh = c.hp - p.hp;
-  if (dh < 0) hit(-dh, c);
+  const swap = p.astral !== c.astral;
+  const dh = swap ? 0 : c.hp - p.hp;
+  if (swap) astralSwap(c.astral);
+  else if (dh < 0) hit(-dh, c);
   else if (dh > 0) heal(dh);
   const dm = c.mf - p.mf;
   if (dm > 0) { float(`+${dm}`, "mana", "МУ"); sfx("fatigueUp"); }
@@ -1477,9 +1500,19 @@ function fxDiff(p, c) {
   const ds = c.st - p.st;
   if (ds > 0) { float(`+${ds}`, "stress", "Стресс"); sfx("stress"); }
   else if (ds < 0) float(`−${-ds}`, "stress-down", "Стресс");
-  if (isCrit(c) && !isCrit(p)) alert("crit", c);
+  if (!swap && isCrit(c) && !isCrit(p)) alert("crit", c);
   if (isLimit(c) && !isLimit(p)) alert("limit", c);
   if (isBreak(c) && !isBreak(p)) alert("break", c);
+}
+
+/* смена обычного ⇄ астрального здоровья: тихий звук и короткая вспышка строки, без «урона» */
+function astralSwap(on) {
+  sfx(on ? "stealthOn" : "stealthOff");
+  if (calm()) return;
+  const row = hudEl()?.querySelector('[data-res-row="Health"]');
+  if (!row) return;
+  row.classList.remove("is-astral-swap"); reflow(row); row.classList.add("is-astral-swap");
+  setTimeout(() => row.classList.remove("is-astral-swap"), 600);
 }
 
 function hit(amount, c) {

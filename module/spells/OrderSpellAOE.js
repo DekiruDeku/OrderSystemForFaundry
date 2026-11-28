@@ -4,6 +4,7 @@
  * (RESOLVE_SPELL_AOE_DEFENSE, APPLY_SPELL_AOE_TARGET_ACTION).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "./OrderSpellEffects.js";
 import { castDefensiveSpellDefense, getDefensiveReactionSpells } from "./OrderSpellDefenseReaction.js";
 import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "../skills/OrderSkillDefenseReaction.js";
@@ -111,7 +112,7 @@ export async function startSpellAoEWorkflow({
   const nat20 = castRoll ? isNaturalTwenty(castRoll) : !!rollSnapshot?.nat20;
   const nat1 = castRoll ? isNaturalOne(castRoll) : !!rollSnapshot?.nat1;
   const rollHTML = castRoll ? await castRoll.render() : String(rollSnapshot?.html ?? "");
-  const isHeal = impact.mode === "heal";
+  const isHeal = isHealLikeMode(impact.mode);
   const isConsumableWorkflow = String(spellItem?.type ?? "").trim().toLowerCase() === "consumables";
   const requiresDefense = !isHeal;
   const areaPersistent = !!s.AreaPersistent;
@@ -287,7 +288,7 @@ function renderSpellAoEContent(ctx) {
   const spellName = ctx.spellName ?? "AoE";
   const attackTotal = Number(ctx.attackTotal ?? 0) || 0;
   const baseDamage = Number(ctx.baseDamage ?? 0) || 0;
-  const isHeal = String(ctx.damageMode || "damage") === "heal";
+  const isHeal = isHealLikeMode(ctx.damageMode);
   const nat20 = !!ctx.nat20;
   const nat1 = !!ctx.nat1;
   const rollHTML = String(ctx.rollHTML ?? "");
@@ -348,7 +349,7 @@ function renderSpellAoEContent(ctx) {
       </div>
 
       <hr/>
-      ${requiresDefense ? `<p><strong>Статус защит:</strong> ${unresolved ? `ожидаются (${unresolved})` : "завершены"}</p>` : `<p><strong>Статус защит:</strong> не требуется (лечение)</p>`}
+      ${requiresDefense ? `<p><strong>Статус защит:</strong> ${unresolved ? `ожидаются (${unresolved})` : "завершены"}</p>` : `<p><strong>Статус защит:</strong> не требуется (${impactWord(ctx.damageMode)})</p>`}
 
       <hr/>
 
@@ -642,10 +643,11 @@ async function gmApplyAoETargetAction({ messageId, targetTokenId, mode }) {
   if (!raw) return;
 
   const isHeal = String(ctx?.damageMode || "damage") === "heal";
+  const isStress = isStressImpactMode(ctx?.damageMode);
   const isCritMode = normalizedMode === "crit";
   const damageBase = Math.abs(raw * (isCritMode ? 2 : 1));
   let applied = 0;
-  if (isHeal) {
+  if (isHeal || isStress) {
     applied = damageBase;
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   } else {
@@ -654,7 +656,8 @@ async function gmApplyAoETargetAction({ messageId, targetTokenId, mode }) {
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   }
 
-  if (isHeal) await applyHeal(actor, applied, token);
+  if (isStress) await gmApplyStressImpact({ token, actor, amount: applied, mode: ctx.damageMode, nat20: isCritMode, postChat: false });
+  else if (isHeal) await applyHeal(actor, applied, token);
   else await applyDamage(actor, applied, token);
 
   const ctx2 = foundry.utils.duplicate(ctx);
@@ -744,8 +747,8 @@ function getSystem(obj) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function getItemSystem(item) {

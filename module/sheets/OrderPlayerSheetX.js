@@ -247,14 +247,23 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       modsClass: mvMods < 0 ? "is-neg" : mvMods === 0 ? "is-zero" : ""
     };
 
+    const astral = sys.AstralHealth || null;
+    const astralOn = !!astral?.active;
     const res = RES.map((r) => {
       const d = sys[r.key] || {};
       const value = num(d.value), max = num(d.max);
       const p = max > 0 ? clamp(value / max, 0, 1) : 0;
       const warn = max > 0 && (r.key === "Health" ? p <= 0.25 : r.key === "Stress" ? p >= 0.75 : value >= max);
       const usePips = r.kind === "mana" && max > 0 && max <= 30;
+      // Здоровье: клик по названию переключает обычное ⇄ астральное, второе видно мелко рядом
+      const hp = r.key === "Health" && astral ? {
+        toggle: true,
+        astral: astralOn,
+        label: astralOn ? "Астрал. здоровье" : r.label,
+        hint: `Название~${astralOn ? "вернуться к обычному здоровью" : "перейти на астральное здоровье: урон и лечение идут в него"}|${r.hint}`
+      } : null;
       return {
-        ...r, value, max, warn,
+        ...r, ...(hp || {}), value, max, warn,
         p: p.toFixed(4),
         fb: ((61 + r.top + 6.8) / 100).toFixed(3),
         pips: usePips ? Array.from({ length: max }, (_, i) => i < value) : null
@@ -510,6 +519,7 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       const item = this.actor.items.get(card.dataset.itemId);
       if (!item || !["Skill", "Spell"].includes(item.type)) return;
       if (item.type === "Skill" && item.system?.isPerk) return;
+      if (item.system?.noTraining) return;
       const b = document.createElement("button");
       b.type = "button";
       b.className = "train-item";
@@ -715,10 +725,17 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     form.addEventListener("keydown", (e) => {
       if (e.key !== "Enter" && e.key !== " ") return;
       const t = e.target;
-      if (t.matches?.(".train-characteristic, .osx-tags .item-edit, .osx-tags .item-delete, .osx-gacs")) {
+      if (t.matches?.(".train-characteristic, .osx-tags .item-edit, .osx-tags .item-delete, .osx-gacs, .osx-astral-toggle")) {
         e.preventDefault();
         t.click();
       }
+    });
+
+    // Здоровье: клик по названию — обычное ⇄ астральное
+    form.querySelector(".osx-astral-toggle")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      if (!this.actor?.isOwner) return sfx("errorLow");
+      this.actor.osToggleAstralHealth?.();
     });
 
     // ГАЦ в строке-хинте: открыть инвентарь и поле суммы
@@ -1126,7 +1143,7 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     for (const k of STAT_KEYS) stats[k] = { value: num(s[k]?.value), filled: num(s[k]?.filledSegments) };
     const effects = new Map();
     for (const e of this.actor.effects ?? []) effects.set(e.id, num(e.flags?.Order?.stateKey));
-    return { res, stats, effects, rank: num(s.Rank), gacs: num(s.gacs), img: this.actor.img, edit: !!this._osEditMode };
+    return { res, stats, effects, rank: num(s.Rank), gacs: num(s.gacs), img: this.actor.img, edit: !!this._osEditMode, astral: !!s.AstralHealth?.active };
   }
 
   _osxDiff(prev, now, form) {
@@ -1187,13 +1204,17 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     if (statSound) Array.isArray(statSound) ? sfx(...statSound) : sfx(statSound);
 
     // ресурсы
-    for (const r of RES) this._osxResourceFx(form, r.key, prev.res[r.key], now.res[r.key]);
+    const astralSwap = prev.astral !== now.astral;
+    for (const r of RES) {
+      if (r.key === "Health" && astralSwap) { this._osxAstralSwapFx(form, now.astral); continue; }
+      this._osxResourceFx(form, r.key, prev.res[r.key], now.res[r.key]);
+    }
 
     // алерты: порог пересечён в этом обновлении
     const alerts = [];
     const crossedUp = (a, b) => b.max > 0 && a.value < (a.max || b.max) && b.value >= b.max;
     const hp0 = prev.res.Health, hp1 = now.res.Health;
-    if (hp1.max > 0 && hp0.value / (hp0.max || hp1.max) > 0.25 && hp1.value / hp1.max <= 0.25) alerts.push(["crit", hp1]);
+    if (!astralSwap && hp1.max > 0 && hp0.value / (hp0.max || hp1.max) > 0.25 && hp1.value / hp1.max <= 0.25) alerts.push(["crit", hp1]);
     if (crossedUp(prev.res.ManaFatigue, now.res.ManaFatigue)) alerts.push(["fatigue", now.res.ManaFatigue]);
     if (crossedUp(prev.res.Stress, now.res.Stress)) alerts.push(["break", now.res.Stress]);
     alerts.forEach(([kind, v], i) => {
@@ -1240,6 +1261,14 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
         requestAnimationFrame(tick);
       }
     }
+  }
+
+  /** Смена обычного ⇄ астрального здоровья: строка перекрашивается и «переворачивается», без урона и лечения */
+  _osxAstralSwapFx(form, on) {
+    sfx(on ? "stealthOn" : "stealthOff");
+    if (calm()) return;
+    const row = form.querySelector('.osx-res[data-res="Health"]');
+    row?.classList.add("is-astral-swap");
   }
 
   _osxResourceFx(form, key, was, cur) {

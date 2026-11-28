@@ -4,6 +4,7 @@
  * (RESOLVE_SKILL_SAVE, APPLY_SKILL_SAVE_DAMAGE, APPLY_SKILL_SAVE_EFFECTS).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { buildCombatRollFlavor } from "../mechanics/OrderRollFlavor.js";
 import { evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
 import { getDefenseD20Formula, promptDefenseRollSetup } from "../apps/OrderDefenseRollDialog.js";
@@ -30,8 +31,8 @@ function shouldPostHpChatLog(actor) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function escapeHtml(str) {
@@ -262,7 +263,7 @@ export async function startSkillSaveWorkflow({
       <p><strong>Проверка цели:</strong> ${saveAbilityLabel}</p>
       <p><strong>Сложность (DC):</strong> ${dc} <span style="opacity:.8;">(${escapeHtml(dcFormula)})</span></p>
 
-      ${baseDamage ? `<p><strong>Базовое ${impact.mode === "heal" ? "лечение" : "урон"}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
+      ${baseDamage ? `<p><strong>Базовое ${impactWord(impact.mode)}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
       ${effectsPreviewHtml}
 
       <hr/>
@@ -438,9 +439,9 @@ async function gmResolveSkillSave({ messageId, saveTotal, saveNat1 = false, save
       <div class="order-skill-save-apply-card">
         <p><strong>Применить результат навыка:</strong> ${ctx.skillName}</p>
         <p><strong>Цель:</strong> ${targetToken?.name ?? targetActor?.name ?? "—"}</p>
-        <p><strong>База (${String(ctx.damageMode || "damage") === "heal" ? "лечение" : "урон"}):</strong> ${Math.abs(baseDamage)}</p>
-        <button class="order-skill-save-apply" data-mode="armor">${String(ctx.damageMode || "damage") === "heal" ? "Применить лечение" : "Урон с учётом брони"}</button>
-        ${String(ctx.damageMode || "damage") === "heal" ? "" : `<button class="order-skill-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+        <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
+        <button class="order-skill-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
+        ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
       </div>
     `,
     style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -499,6 +500,10 @@ async function gmApplySkillSaveDamage({ sourceMessageId, targetTokenId, baseDama
   if (!token || !actor) return;
 
   const raw = Number(baseDamage ?? 0) || 0;
+  if (isStressImpactMode(damageMode)) {
+    await gmApplyStressImpact({ token, actor, amount: Math.abs(raw), mode: damageMode });
+    return;
+  }
   const isHeal = String(damageMode || "damage") === "heal";
 
   // armor only affects damage

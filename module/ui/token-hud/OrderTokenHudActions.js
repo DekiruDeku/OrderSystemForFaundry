@@ -1,6 +1,7 @@
 import { evaluateRollFormula, evaluateDamageFormula } from "../../mechanics/OrderDamageFormula.js";
 import { buildSkillDeliveryPipeline } from "../../mechanics/OrderDeliveryPipeline.js";
 import { isNaturalOne, critFailTagHtml } from "../../core/dice.js";
+import { normalizeImpactMode, isHealLikeMode } from "../../core/impact.js";
 
 /**
  * OrderTokenHudActions.js — данные и бросок для вкладки «Базовые действия» HUD токена.
@@ -217,7 +218,7 @@ function _getActionImpactMeta({ actor, item } = {}) {
   const s = item?.system ?? item?.data?.system ?? {};
   const formulas = _collectImpactFormulas(item);
   const impactFormulaRaw = String(formulas[0] ?? "").trim();
-  const damageMode = String(s?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
+  const damageMode = normalizeImpactMode(s?.DamageMode);
 
   let impactValue = null;
   if (impactFormulaRaw) {
@@ -232,8 +233,9 @@ function _getActionImpactMeta({ actor, item } = {}) {
   }
 
   const absImpact = Math.max(0, Number(impactValue ?? 0) || 0);
-  const baseDamage = damageMode === "heal" ? -absImpact : absImpact;
-  const hasDefendableImpact = !!impactFormulaRaw && damageMode === "damage" && absImpact > 0;
+  const baseDamage = isHealLikeMode(damageMode) ? -absImpact : absImpact;
+  // Урон и стресс цель защищает; лечение и снятие стресса — нет
+  const hasDefendableImpact = !!impactFormulaRaw && !isHealLikeMode(damageMode) && absImpact > 0;
 
   return { impactFormulaRaw, impactValue: absImpact, baseDamage, damageMode, hasDefendableImpact };
 }

@@ -187,8 +187,12 @@
 
       <div class="os-mid-left osx-resources">
         {{#each osx.res as |r|}}
-        <div class="osx-res osx-res--{{r.kind}} os-resource {{#if r.warn}}is-warn{{/if}}" data-res="{{r.key}}" style="--top:{{r.top}}cqh;--fb:{{r.fb}}" data-hint="{{r.hint}}">
+        <div class="osx-res osx-res--{{r.kind}} os-resource {{#if r.warn}}is-warn{{/if}}{{#if r.astral}} is-astral{{/if}}" data-res="{{r.key}}" style="--top:{{r.top}}cqh;--fb:{{r.fb}}" data-hint="{{r.hint}}">
+          {{#if r.toggle}}
+          <span class="osx-res-label osx-astral-toggle" role="button" tabindex="0" aria-pressed="{{#if r.astral}}true{{else}}false{{/if}}" data-hint-key="Название">{{r.label}}</span>
+          {{else}}
           <span class="osx-res-label">{{r.label}}</span>
+          {{/if}}
           <span class="osx-res-flag">{{r.flag}}</span>
           <div class="os-resource-values">
             <input class="osx-res-value" type="text" inputmode="numeric" name="data.{{r.key}}.value" value="{{r.value}}" data-dtype="Number" aria-label="{{r.label}}: текущее" data-hint-key="Число" />

@@ -134,7 +134,8 @@ export class OrderRankUpWizard extends FormApplication {
       const can = !(max > 0 && level >= max);
       return { nextLevel: can ? next : null, nextEvo: levelingWindow && can && isLevelable(it) && isEvolutionLevel(next), pending: levelingWindow ? lvFlags(it).pending.length : 0 };
     };
-    const notVariant = (it) => !(levelingWindow && isVariant(it));
+    // «Нельзя тренировать» — способность не предлагается к повышению
+    const notVariant = (it) => !(levelingWindow && isVariant(it)) && !it?.system?.noTraining;
 
     const spells = (this.actor.items?.filter(i => i.type === "Spell" && notVariant(i)) ?? []).map(sp => {
       const circle = num(sp.system?.Circle ?? 0, 0);

@@ -12,6 +12,7 @@
 
 import * as R from "./rules.js";
 import * as A from "./actions.js";
+import { impactWordCap } from "../core/impact.js";
 import OrderSfx from "../ui/OrderSfx.js";
 import { osiCalm } from "../sheets/OrderItemSheetX.js";
 
@@ -362,7 +363,7 @@ export default class OrderLevelingApp extends Application {
      ========================================================================= */
   _statList(it) {
     const s = it.system, a = this.actor, out = [];
-    const word = s.DamageMode === "heal" ? "Лечение" : "Урон";
+    const word = impactWordCap(s.DamageMode);
     const forms = R.damageFormulas(s);
     if (!R.hidden(s, "DamageFormula")) {
       forms.forEach((f, i) => out.push({ key: `damage:${i}`, label: forms.length > 1 ? `${word} ${i + 1}` : word, value: R.evalDamage(f, a, s), note: R.hasLetters(f) ? R.prettyFormula(f) : "" }));

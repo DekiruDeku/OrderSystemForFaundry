@@ -17,7 +17,94 @@ export class OrderActor extends Actor {
    * actor.update({"data.X": ...}) и поля форм name="data.X" работали как в v11.
    */
   update(data = {}, context = {}) {
-    return super.update(osRemapLegacyDataKeys(data), context);
+    return super.update(this._osRedirectAstralHealthUpdate(osRemapLegacyDataKeys(data)), context);
+  }
+
+  /* ------------------------------------------------------------------
+     Астральное (духовное) здоровье
+     ------------------------------------------------------------------
+     system.AstralHealth = { value, max, active }. Предел: 75 + Стойкость духа × 5.
+     Пока active, в памяти system.Health показывает астральное здоровье (value/max),
+     поэтому лист, TokenHUD, полоса токена и все расчёты урона/лечения видят его.
+     Любая запись в system.Health.value в этот момент уходит в system.AstralHealth.value,
+     а обычное здоровье в базе не меняется и возвращается при переключении обратно.
+     Перемещение в астрале: 3 + ⌈Стойкость духа / 2⌉ (модификаторы перемещения сохраняются). */
+
+  static ASTRAL_HP_BASE = 75;
+  static ASTRAL_HP_PER_WILL = 5;
+
+  /** Может ли актор переключаться на астральное здоровье */
+  get osHasAstralHealth() {
+    return ["Player", "NPC"].includes(this.type);
+  }
+
+  get osAstralActive() {
+    return this.osHasAstralHealth && !!this.system?.AstralHealth?.active;
+  }
+
+  /** Переключить обычное ⇄ астральное здоровье */
+  async osToggleAstralHealth(force) {
+    if (!this.osHasAstralHealth) return this;
+    const cur = !!this.system?.AstralHealth?.active;
+    const next = typeof force === "boolean" ? force : !cur;
+    if (next === cur) return this;
+    return this.update({ "system.AstralHealth.active": next });
+  }
+
+  _prepareAstralHealth(system) {
+    if (!["Player", "NPC"].includes(this.type) || !system?.Health) return;
+    const src = this._source?.system ?? {};
+    const srcAstral = (src.AstralHealth && typeof src.AstralHealth === "object") ? src.AstralHealth : {};
+    const will = Number(system?.Will?.value ?? 0) || 0;
+    const perk = Number(system?._perkBonuses?.AstralHealthMax ?? 0) || 0;
+    const max = Math.max(0, OrderActor.ASTRAL_HP_BASE + will * OrderActor.ASTRAL_HP_PER_WILL + perk);
+    const raw = srcAstral.value;
+    const value = (raw === null || raw === undefined || raw === "") ? max : (Number(raw) || 0);
+    const active = !!srcAstral.active;
+    system.AstralHealth = { name: "AstralHealth", value, max, active };
+
+    // обычное здоровье — из базы (value) и из только что посчитанного предела (у бойца) / из базы (у NPC)
+    const physMax = this.type === "Player"
+      ? (Number(system.Health.max) || 0)
+      : (Number(src.Health?.max ?? system.Health.max) || 0);
+    const physValue = Number(src.Health?.value ?? system.Health.value) || 0;
+    system._physicalHealth = { value: physValue, max: physMax };
+    system._astralMovement = 3 + Math.ceil(will / 2);
+
+    if (active) {
+      system.Health.value = value;
+      system.Health.max = max;
+      if (system.Movement) system.Movement.value = system._astralMovement;
+    }
+  }
+
+  /** Пока активно астральное здоровье: Health.value → AstralHealth.value; Health.max и Movement.value не пишем */
+  _osRedirectAstralHealthUpdate(data) {
+    if (!this.osAstralActive || !data || typeof data !== "object" || Array.isArray(data)) return data;
+    if (!Object.keys(data).some((k) => k === "system" || k.startsWith("system."))) return data;
+    const d = foundry.utils.expandObject(data);
+    const sys = d.system;
+    if (!sys || typeof sys !== "object") return d;
+    // переключение в этом же обновлении — пишем как есть
+    if (sys.AstralHealth && typeof sys.AstralHealth === "object" && "active" in sys.AstralHealth) return d;
+
+    const h = sys.Health;
+    if (h && typeof h === "object" && !Array.isArray(h)) {
+      if ("value" in h) {
+        const max = Number(this.system.AstralHealth?.max) || 0;
+        const v = Math.max(0, Number(h.value) || 0);
+        sys.AstralHealth = { ...(sys.AstralHealth ?? {}), value: max > 0 ? Math.min(max, v) : v };
+        delete h.value;
+      }
+      delete h.max;
+      if (!Object.keys(h).length) delete sys.Health;
+    }
+    const mv = sys.Movement;
+    if (mv && typeof mv === "object" && !Array.isArray(mv) && "value" in mv) {
+      delete mv.value;
+      if (!Object.keys(mv).length) delete sys.Movement;
+    }
+    return d;
   }
 
   prepareData() {
@@ -68,6 +155,7 @@ export class OrderActor extends Actor {
   async _prepareOrderActorData() {
     if (this.type === "NPC") {
       this.system._perkBonuses = this._collectPerkBonuses();
+      this._prepareAstralHealth(this.system);
       this._applyDamageAndRangeFormulasToEmbeddedItems();
       // МУ сверх предела → дебафф «Магическая усталость» (module/mechanics/OrderMagicFatigue.js)
       syncManaOverflowDebuff(this);
@@ -192,6 +280,9 @@ export class OrderActor extends Actor {
     // Формула: 3 + Dexterity / 2
     const dexVal = system?.Dexterity?.value || 0;
     system.Movement.value = 3 + Math.ceil(dexVal / 2);
+
+    // 3b. Астральное здоровье: предел от Стойкости духа; если активно — подменяет Health и Movement
+    this._prepareAstralHealth(system);
 
     // ------------------------------
     // 4. Inventory and Carrying Capacity

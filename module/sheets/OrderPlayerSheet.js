@@ -412,8 +412,9 @@ export default class OrderPlayerSheet extends ActorSheet {
       const level = Number(item?.system?.Level ?? 0) || 0;
       const filled = Math.max(0, Number(item?.system?.filledSegments ?? 0) || 0);
       const maxLevel = this._getItemMaxLevelForCircle(circle);
-      const atMax = maxLevel > 0 && level >= maxLevel;
-      const total = atMax ? 0 : Math.max(0, this._calculateItemSegments(level, circle, item));
+      const noTraining = !!item?.system?.noTraining;
+      const atMax = !noTraining && maxLevel > 0 && level >= maxLevel;
+      const total = (atMax || noTraining) ? 0 : Math.max(0, this._calculateItemSegments(level, circle, item));
       const percent = atMax ? 100 : (total > 0 ? Math.max(0, Math.min(100, Math.round((filled / total) * 100))) : 0);
 
       item._abilityFilterTags = tags.join("|~|");
@@ -608,6 +609,14 @@ export default class OrderPlayerSheet extends ActorSheet {
 
   activateListeners(html) {
     super.activateListeners(html);
+
+    // Здоровье: клик по названию — обычное ⇄ астральное (классический лист и лист NPC)
+    html.find(".os-astral-toggle").on("click keydown", (ev) => {
+      if (ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      if (!this.actor?.isOwner) return;
+      this.actor.osToggleAstralHealth?.();
+    });
 
     // Keep the header Edit button visually in sync with the current edit state.
     // (Do NOT add extra classes via header button config; Foundry uses the config class as a lookup key.)
@@ -3251,6 +3260,10 @@ export default class OrderPlayerSheet extends ActorSheet {
    * прежний диалог _openItemTrainingDialogLegacy.
    */
   _openItemTrainingDialog(item) {
+    if (item?.system?.noTraining) {
+      ui.notifications?.info?.(`«${item.name}» нельзя тренировать.`);
+      return;
+    }
     if (this.actor?.type === "Player" && isLevelable(item) && game.OrderLeveling?.open) {
       game.OrderLeveling.open(this.actor, { itemId: item.id });
       return;

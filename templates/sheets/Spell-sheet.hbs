@@ -88,6 +88,8 @@
               <select name="data.DamageMode" data-type="String" style="max-width:140px;">
                 <option value="damage" {{isSelected data.DamageMode "damage" }}>Урон</option>
                 <option value="heal" {{isSelected data.DamageMode "heal" }}>Лечение</option>
+                <option value="stress" {{isSelected data.DamageMode "stress"}}>Стресс</option>
+                <option value="stress-relief" {{isSelected data.DamageMode "stress-relief"}}>Снятие стресса</option>
               </select>
               <input type="text" inputmode="numeric" name="data.Damage" value="{{data.Damage}}" data-dtype="Number" min="0"
               readonly />
@@ -99,6 +101,8 @@
                     <select disabled style="max-width:140px; opacity:0.9;" title="Общий режим воздействия">
                       <option value="damage" {{isSelected @root.data.DamageMode "damage"}}>Урон</option>
                       <option value="heal" {{isSelected @root.data.DamageMode "heal"}}>Лечение</option>
+                      <option value="stress" {{isSelected @root.data.DamageMode "stress"}}>Стресс</option>
+                      <option value="stress-relief" {{isSelected @root.data.DamageMode "stress-relief"}}>Снятие стресса</option>
                     </select>
                     <input type="text" value="{{entry.value}}" readonly />
                   </div>

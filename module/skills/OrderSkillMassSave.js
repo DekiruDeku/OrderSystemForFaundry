@@ -4,6 +4,7 @@
  * (RESOLVE_SKILL_MASS_SAVE_TARGET, APPLY_SKILL_MASS_SAVE_TARGET_ACTION).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { collectItemAoETargetIds } from "../combat/OrderItemAoE.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "../spells/OrderSpellEffects.js";
 import { evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
@@ -35,8 +36,8 @@ function escapeHtml(str) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function parseDCFormula(formula, casterActor, skillItem) {
@@ -217,7 +218,7 @@ function renderContent(ctx) {
   const unresolved = getUnresolvedCount(ctx);
   const failedCount = getFailedTargetIds(ctx).length;
   const baseDamage = Number(ctx?.baseDamage ?? 0) || 0;
-  const isDamageMode = String(ctx?.damageMode || "damage") === "damage";
+  const isDamageMode = !isHealLikeMode(ctx?.damageMode);
   const showCritAction = !!ctx?.nat20 && isDamageMode;
   const effectsSummaryHtml = renderAppliedEffectsSummary(ctx);
   const configuredEffectsHtml = buildConfiguredEffectsListHtml(resolveSkillItemFromCtx(ctx), { title: "Эффекты навыка" });
@@ -656,10 +657,11 @@ async function gmApplyTargetAction({ messageId, targetTokenId, mode }) {
   if (!raw) return;
 
   const isHeal = String(ctx?.damageMode || "damage") === "heal";
+  const isStress = isStressImpactMode(ctx?.damageMode);
   const isCritMode = normalizedMode === "crit";
   const baseValue = Math.abs(raw) * (isCritMode ? 2 : 1);
   let applied = 0;
-  if (isHeal) {
+  if (isHeal || isStress) {
     applied = baseValue;
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   } else {
@@ -668,7 +670,9 @@ async function gmApplyTargetAction({ messageId, targetTokenId, mode }) {
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   }
 
-  if (isHeal) {
+  if (isStress) {
+    await gmApplyStressImpact({ token, actor, amount: applied, mode: ctx.damageMode, nat20: isCritMode, postChat: false });
+  } else if (isHeal) {
     await applyHeal(actor, applied);
     canvas.interface.createScrollingText(token.center, `+${applied}`, { fontSize: 32, strokeThickness: 4 });
   } else {

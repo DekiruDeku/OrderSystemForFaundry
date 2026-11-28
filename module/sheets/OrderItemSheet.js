@@ -1657,6 +1657,8 @@ export default class OrderItemSheet extends ItemSheet {
 
     // Добавляем обработчики кликов на Canvas
     html.find('.circle-progress-skill').on('mousedown', async event => {
+      // «Нельзя тренировать»: кольцо закрыто штампом, сегменты не меняются
+      if (this.item?.system?.noTraining) return;
       const canvas = event.currentTarget;
       const circleRaw = parseInt(canvas.dataset.circle, 10);
       const circle = Number.isNaN(circleRaw) ? 1 : circleRaw;
@@ -3671,6 +3673,10 @@ export default class OrderItemSheet extends ItemSheet {
       // Perks use their own progression logic
       if (item.type === "Skill" && item.system?.isPerk) {
         ui.notifications?.warn?.("Перки тренируются по другой логике.");
+        return;
+      }
+      if (item.system?.noTraining) {
+        ui.notifications?.info?.(`«${item.name}» нельзя тренировать.`);
         return;
       }
 

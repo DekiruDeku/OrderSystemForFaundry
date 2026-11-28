@@ -5,6 +5,7 @@
  * Чистая 1 на защите — крит. провал, защита не срабатывает (core/dice.js).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { rollDefensiveSkillDefense } from "./OrderSkillDefenseReaction.js";
 import { castDefensiveSpellDefense } from "../spells/OrderSpellDefenseReaction.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
@@ -38,8 +39,8 @@ function normalizeSkillEffects(rawEffects) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function getArmorValueFromItems(actor) {
@@ -202,7 +203,7 @@ export async function startSkillAttackWorkflow({
   let baseDamage = impact.signed;
   const perkSkillDmg = Number(attackerActor?.system?._perkBonuses?.SkillDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSkillDmg) baseDamage += perkSkillDmg;
-  const isHeal = impact.mode === "heal";
+  const isHeal = isHealLikeMode(impact.mode);
 
   const hasShield = actorHasEquippedWeaponTag(defenderActor, "shield");
   const allowStrengthBlock = delivery === "attack-melee";
@@ -265,7 +266,7 @@ export async function startSkillAttackWorkflow({
         <p><strong>Результат атаки:</strong> ${attackTotal}${nat20 ? ` <span style="color:#c00; font-weight:700;">[КРИТ]</span>` : ""}${nat1 ? critFailTagHtml() : ""}</p>
         <p class="order-roll-flavor">${cardFlavor}</p>  
         <div class="inline-roll">${rollHTML}</div>
-        ${baseDamage ? `<p><strong>Базовое ${impact.mode === "heal" ? "лечение" : "урон"}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
+        ${baseDamage ? `<p><strong>Базовое ${impactWord(impact.mode)}:</strong> ${Math.abs(baseDamage)}</p>` : ""}
         ${effectsPreviewHtml}
       </div>
 
@@ -619,10 +620,10 @@ async function createSkillApplyMessage({ messageId, ctx, attackerActor, attacker
       <div class="order-skill-apply-card">
         <p><strong>Применить результат навыка:</strong> ${ctx.skillName}</p>
         <p><strong>Цель:</strong> ${defenderToken?.name ?? defenderActor?.name ?? "—"}</p>
-        <p><strong>База (${String(ctx.damageMode || "damage") === "heal" ? "лечение" : "урон"}):</strong> ${Math.abs(baseDamage)}</p>
+        <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
         ${ctx.nat20 ? `<p style="color:#c00;"><strong>КРИТ:</strong> урон/лечение ×2.</p>` : ""}
-        <button class="order-skill-apply" data-mode="armor">${String(ctx.damageMode || "damage") === "heal" ? "Применить лечение" : "Урон с учётом брони"}</button>
-        ${String(ctx.damageMode || "damage") === "heal" ? "" : `<button class="order-skill-apply" data-mode="pierce">Урон сквозь броню</button>`}
+        <button class="order-skill-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
+        ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-skill-apply" data-mode="pierce">Урон сквозь броню</button>`}
       </div>
     `,
     style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -657,6 +658,11 @@ async function gmApplySkillResult({ sourceMessageId, defenderTokenId, baseDamage
 
   const raw = Number(baseDamage ?? 0) || 0;
   const critMult = nat20 ? 2 : 1;
+
+  if (isStressImpactMode(damageMode)) {
+    await gmApplyStressImpact({ token, actor, amount: Math.abs(raw) * critMult, mode: damageMode, nat20 });
+    return;
+  }
 
   const isHeal = String(damageMode || "damage") === "heal";
   if (isHeal) {

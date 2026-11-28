@@ -5,6 +5,7 @@
  * Постоянные области снимаются по хукам боя.
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { castDefensiveSpellDefense, getDefensiveReactionSpells } from "../spells/OrderSpellDefenseReaction.js";
 import { rollDefensiveSkillDefense, getDefensiveReactionSkills } from "./OrderSkillDefenseReaction.js";
 import { pickTargetsDialog } from "../apps/OrderMultiTargetPicker.js";
@@ -30,8 +31,8 @@ function getSystem(obj) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function escapeHtml(str) {
@@ -215,7 +216,7 @@ export async function startSkillAoEWorkflow({
   const perkSkillDmg = Number(casterActor?.system?._perkBonuses?.SkillDamage ?? 0) || 0;
   if (impact.mode === "damage" && perkSkillDmg) baseDamage += perkSkillDmg;
 
-  const isHeal = impact.mode === "heal";
+  const isHeal = isHealLikeMode(impact.mode);
   const requiresDefense = !isHeal;
 
   const impactTotal = Number(impactRoll?.total ?? rollSnapshot?.total ?? 0) || 0;
@@ -380,7 +381,7 @@ function renderSkillAoEContent(ctx) {
   const skillName = ctx.skillName ?? "AoE";
   const attackTotal = Number(ctx.attackTotal ?? 0) || 0;
   const baseDamage = Number(ctx.baseDamage ?? 0) || 0;
-  const isHeal = String(ctx.damageMode || "damage") === "heal";
+  const isHeal = isHealLikeMode(ctx.damageMode);
   const nat20 = !!ctx.nat20;
   const nat1 = !!ctx.nat1;
   const rollHTML = String(ctx.rollHTML ?? "");
@@ -440,7 +441,7 @@ function renderSkillAoEContent(ctx) {
       </div>
 
       <hr/>
-      ${requiresDefense ? `<p><strong>Статус защит:</strong> ${unresolved ? `ожидаются (${unresolved})` : "завершены"}</p>` : `<p><strong>Статус защит:</strong> не требуется (лечение)</p>`}
+      ${requiresDefense ? `<p><strong>Статус защит:</strong> ${unresolved ? `ожидаются (${unresolved})` : "завершены"}</p>` : `<p><strong>Статус защит:</strong> не требуется (${impactWord(ctx.damageMode)})</p>`}
       ${ctx.areaPersistent ? `<p><strong>Постоянная область:</strong> да</p>` : `<p><strong>Постоянная область:</strong> нет</p>`}
 
       <hr/>
@@ -717,10 +718,11 @@ async function gmApplyAoETargetAction({ messageId, targetTokenId, mode }) {
   if (!raw) return;
 
   const isHeal = String(ctx?.damageMode || "damage") === "heal";
+  const isStress = isStressImpactMode(ctx?.damageMode);
   const isCritMode = normalizedMode === "crit";
   const baseValue = Math.abs(raw) * (isCritMode ? 2 : 1);
   let applied = 0;
-  if (isHeal) {
+  if (isHeal || isStress) {
     applied = baseValue;
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   } else {
@@ -738,7 +740,9 @@ async function gmApplyAoETargetAction({ messageId, targetTokenId, mode }) {
     if (normalizedMode === "half") applied = Math.ceil(applied / 2);
   }
 
-  if (isHeal) {
+  if (isStress) {
+    await gmApplyStressImpact({ token, actor, amount: applied, mode: ctx.damageMode, nat20: isCritMode, postChat: false });
+  } else if (isHeal) {
     const sys = getSystem(actor);
     const cur = Number(sys?.Health?.value ?? 0) || 0;
     const max = Number(sys?.Health?.max ?? 0) || 0;

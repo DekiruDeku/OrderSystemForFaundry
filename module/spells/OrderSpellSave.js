@@ -4,6 +4,7 @@
  * spellBus (RESOLVE_SPELL_SAVE, APPLY_SPELL_SAVE_DAMAGE, APPLY_SPELL_SAVE_EFFECTS).
  */
 import { registerGMHandler, sendToGM } from "../core/socket.js";
+import { getBaseImpact, isHealLikeMode, isStressImpactMode, impactWord, impactApplyLabel, impactHasPierce, gmApplyStressImpact } from "../core/impact.js";
 import { applySpellEffects, buildConfiguredEffectsListHtml } from "./OrderSpellEffects.js";
 import { buildCombatRollFlavor, formatSigned } from "../mechanics/OrderRollFlavor.js";
 import { evaluateDamageFormula } from "../mechanics/OrderDamageFormula.js";
@@ -172,7 +173,7 @@ export async function startSpellSaveWorkflow({
       <p class="order-roll-flavor">${castFlavor}</p>
       <div class="inline-roll">${rollHTML}</div>
 
-      ${ctx.baseDamage ? `<p><strong>Базовое ${String(ctx.damageMode || "damage") === "heal" ? "лечение" : "урон"}:</strong> ${Math.abs(ctx.baseDamage)}</p>` : ""}
+      ${ctx.baseDamage ? `<p><strong>Базовое ${impactWord(ctx.damageMode)}:</strong> ${Math.abs(ctx.baseDamage)}</p>` : ""}
       ${effectsPreviewHtml}
 
       <hr/>
@@ -376,10 +377,10 @@ async function gmResolveSpellSave({ messageId, saveTotal, saveNat1 = false, save
         <div class="order-spell-save-apply-card">
           <p><strong>Применить урон/лечение:</strong> ${ctx.spellName}</p>
           <p><strong>Цель:</strong> ${targetToken?.name ?? targetActor.name}</p>
-          <p><strong>База (${String(ctx.damageMode || "damage") === "heal" ? "лечение" : "урон"}):</strong> ${Math.abs(baseDamage)}</p>
+          <p><strong>База (${impactWord(ctx.damageMode)}):</strong> ${Math.abs(baseDamage)}</p>
           ${critNote}
-          <button class="order-spell-save-apply" data-mode="armor">${String(ctx.damageMode || "damage") === "heal" ? "Применить лечение" : "Урон с учётом брони"}</button>
-          ${String(ctx.damageMode || "damage") === "heal" ? "" : `<button class="order-spell-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
+          <button class="order-spell-save-apply" data-mode="armor">${impactApplyLabel(ctx.damageMode)}</button>
+          ${!impactHasPierce(ctx.damageMode) ? "" : `<button class="order-spell-save-apply" data-mode="pierce">Урон сквозь броню</button>`}
         </div>
       `,
       style: CONST.CHAT_MESSAGE_STYLES.OTHER,
@@ -442,6 +443,11 @@ async function gmApplySpellSaveDamage({ sourceMessageId, targetTokenId, baseDama
   const raw = Number(baseDamage ?? 0) || 0;
 
   const critMult = nat20 ? 2 : 1;
+
+  if (isStressImpactMode(damageMode)) {
+    await gmApplyStressImpact({ token, actor, amount: Math.abs(raw) * critMult, mode: damageMode, nat20 });
+    return;
+  }
 
   // convention: positive = damage, negative = healing
   const isHeal = String(damageMode || "damage") === "heal";
@@ -539,8 +545,8 @@ function shouldPostHpChatLog(actor) {
 
 function getBaseImpactFromSystem(sys) {
   const amount = Math.max(0, Number(sys?.Damage ?? 0) || 0);
-  const mode = String(sys?.DamageMode || "damage").toLowerCase() === "heal" ? "heal" : "damage";
-  return { amount, mode, signed: mode === "heal" ? -amount : amount };
+  const { mode, signed } = getBaseImpact(sys);
+  return { amount, mode, signed };
 }
 
 function getItemSystem(item) {
