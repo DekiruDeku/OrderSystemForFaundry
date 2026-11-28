@@ -61,10 +61,13 @@
       </div>
       <div class="osx-p1-scrim" aria-hidden="true"></div>
 
-      <div class="osx-rank os-meta-panel os-meta-panel-rank"
+      <div class="osx-rank os-meta-panel os-meta-panel-rank" data-emblem="{{osx.rankEmblem.id}}" style="--num-x: {{osx.rankEmblem.x}}%; --num-y: {{osx.rankEmblem.y}}%;"
            data-hint="Ранг~сила бойца как боевой единицы{{#if owner}}|Стрелка~мастер повышения ранга{{/if}}"
-           data-hint-edit="Ранг~введите значение{{#if owner}}|Стрелка~мастер повышения ранга{{/if}}">
-        <svg class="osx-rank-shape" viewBox="0 0 100 92" aria-hidden="true"><path d="M3 4h94L50 89z"/><path class="osx-rank-inner" d="M15 11h70L50 76z"/></svg>
+           data-hint-edit="Ранг~введите значение|Знак~сменить знак отряда{{#if owner}}|Стрелка~мастер повышения ранга{{/if}}">
+        <span class="osx-rank-emblem" data-hint-key="Знак">{{{osx.rankEmblem.svg}}}</span>
+        {{#if osCanEdit}}
+        <button type="button" class="osx-rank-swap" aria-label="Сменить знак отряда: сейчас {{osx.rankEmblem.label}}" aria-haspopup="dialog" aria-expanded="false" data-hint-key="Знак"><i class="fas fa-shield-halved" aria-hidden="true"></i></button>
+        {{/if}}
         <label class="os-meta-label os-rank-label" for="{{osx.uid}}-rank" data-tooltip="{{rankLimiterTooltip data.Rank}}" data-tooltip-direction="UP">Ранг</label>
         <input class="os-meta-input osx-rank-input" id="{{osx.uid}}-rank" name="data.Rank" type="text" value="{{data.Rank}}" data-dtype="Number"
                {{#unless osCanEdit}}readonly{{/unless}} data-hint-key="Ранг" data-tooltip="{{rankLimiterTooltip data.Rank}}" data-tooltip-direction="UP" />

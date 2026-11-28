@@ -29,7 +29,7 @@ export function getDefensiveReactionSkills(actor) {
  */
 export async function rollDefensiveSkillDefense({ actor, token, skillItem, scene = null, toMessage = true } = {}) {
   const externalDefenseMod = getExternalRollModifierFromEffects(actor, "defense");
-  const res = await startSkillUse({ actor, skillItem, externalRollMod: externalDefenseMod });
+  const res = await startSkillUse({ actor, skillItem, externalRollMod: externalDefenseMod, actionContext: "defense" });
   if (!res) return null;
 
   const roll = res.roll;

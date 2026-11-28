@@ -20,6 +20,7 @@ import { OrderPlayerSheetGuideApp } from "../apps/OrderPlayerSheetGuideApp.js";
 import { getCharacteristicKeyFromPath, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
 import { getEffectChanges, isOrderCustomChange } from "../core/effects.js";
 import { isLevelable, lvFlags } from "../leveling/rules.js";
+import { preparePayment } from "../core/action-economy.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const ActorSheet = foundry.appv1?.sheets?.ActorSheet ?? globalThis.ActorSheet;
@@ -1487,6 +1488,7 @@ export default class OrderPlayerSheet extends ActorSheet {
         stealthAttack
       });
     }
+    await options.payment?.commit?.();
   }
 
   _getAttackEffectsBonus() {
@@ -1649,6 +1651,7 @@ export default class OrderPlayerSheet extends ActorSheet {
 
   async _showImprovisedAttackDialog() {
     const profiles = this._getImprovisedAttackProfiles();
+    const pay = preparePayment(this.actor, { kind: "improvised", name: "Импровизированная атака" });
     const profileOptions = profiles.map((p, idx) => `<option value="${idx}">${p.label}</option>`).join("");
 
     const renderCharacteristicOptions = (profileIdx) => {
@@ -1706,6 +1709,7 @@ export default class OrderPlayerSheet extends ActorSheet {
             Применять активные эффекты
           </label>
         </div>
+        ${pay.html}
       </form>
     `;
 
@@ -1728,7 +1732,8 @@ export default class OrderPlayerSheet extends ActorSheet {
               targetNoDefense: html.find("#improvTargetNoDefense").is(":checked"),
               applyModifiers: html.find("#improvApplyMods").is(":checked"),
               customModifier: Number(html.find("#improvModifier").val() || 0),
-              rollMode: "normal"
+              rollMode: "normal",
+              payment: pay.ticket(html)
             };
             this._rollImprovisedAttack(payload);
           }
@@ -1748,7 +1753,8 @@ export default class OrderPlayerSheet extends ActorSheet {
               targetNoDefense: html.find("#improvTargetNoDefense").is(":checked"),
               applyModifiers: html.find("#improvApplyMods").is(":checked"),
               customModifier: Number(html.find("#improvModifier").val() || 0),
-              rollMode: "adv"
+              rollMode: "adv",
+              payment: pay.ticket(html)
             });
           }
         },
@@ -1767,7 +1773,8 @@ export default class OrderPlayerSheet extends ActorSheet {
               targetNoDefense: html.find("#improvTargetNoDefense").is(":checked"),
               applyModifiers: html.find("#improvApplyMods").is(":checked"),
               customModifier: Number(html.find("#improvModifier").val() || 0),
-              rollMode: "dis"
+              rollMode: "dis",
+              payment: pay.ticket(html)
             });
           }
         }
@@ -1801,7 +1808,8 @@ export default class OrderPlayerSheet extends ActorSheet {
     targetNoDefense,
     applyModifiers,
     customModifier,
-    rollMode
+    rollMode,
+    payment = null
   }) {
     const profileData = profile || this._getImprovisedAttackProfiles()[0];
     const actorSystem = this.actor.system || {};
@@ -1896,6 +1904,7 @@ export default class OrderPlayerSheet extends ActorSheet {
       });
 
       ui.notifications.info(`Прочность импровизированного оружия: ${currentDurability} -> ${remainingDurability}.`);
+      await payment?.commit?.();
       return;
     }
 
@@ -1926,10 +1935,12 @@ export default class OrderPlayerSheet extends ActorSheet {
         </div>
       `
     });
+    await payment?.commit?.();
   }
 
   _showAttackRollDialog(weapon, characteristics = []) {
     const chars = Array.isArray(characteristics) ? characteristics : [];
+    const pay = preparePayment(this.actor, { kind: "melee", weapon, item: weapon });
     const hasChars = chars.length > 0;
 
     if (!hasChars) {
@@ -1979,6 +1990,7 @@ export default class OrderPlayerSheet extends ActorSheet {
         </label>
       </div>
       ${aoeBlock}
+      ${pay.html}
 
       <p>Выберите вариант броска:</p>
     </form>
@@ -1996,7 +2008,7 @@ export default class OrderPlayerSheet extends ActorSheet {
             const applyMods = html.find("#applyMods").is(":checked");
             const stealthAttack = html.find("#stealthAttack").is(":checked");
             const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "normal", { stealthAttack, aoeAttack });
+            this._rollAttack(weapon, characteristic, applyMods, customMod, "normal", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
 
           }
         },
@@ -2008,7 +2020,7 @@ export default class OrderPlayerSheet extends ActorSheet {
             const applyMods = html.find("#applyMods").is(":checked");
             const stealthAttack = html.find("#stealthAttack").is(":checked");
             const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "adv", { stealthAttack, aoeAttack });
+            this._rollAttack(weapon, characteristic, applyMods, customMod, "adv", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
           }
         },
         dis: {
@@ -2019,7 +2031,7 @@ export default class OrderPlayerSheet extends ActorSheet {
             const applyMods = html.find("#applyMods").is(":checked");
             const stealthAttack = html.find("#stealthAttack").is(":checked");
             const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "dis", { stealthAttack, aoeAttack });
+            this._rollAttack(weapon, characteristic, applyMods, customMod, "dis", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
           }
         },
       },

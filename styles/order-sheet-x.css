@@ -198,18 +198,29 @@
 .app.window-app.osx .osx-portrait-img:hover { filter: drop-shadow(0 0 30px rgba(var(--red-rgb), 0.45)) brightness(1.05); }
 .app.window-app.osx .osx-portrait-img.is-glitch { animation: osx-glitch 320ms steps(2) 1; }
 .app.window-app.osx .osx-p1-scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; pointer-events: none; background: linear-gradient(to top, rgba(5, 5, 7, 0.97) 20%, rgba(5, 5, 7, 0.72) 46%, transparent); }
-.app.window-app.osx .osx-rank { position: absolute; top: 16px; left: 18px; width: 96px; height: 88px; transform: rotate(-5deg); z-index: 3; }
+/* знак ранга: эмблема отряда (module/sheets/osx-rank-emblems.js) и число поверх неё.
+   Внутренняя линия знака — обводка, обрезанная по фигуре, и обводка цветом заливки поверх: отступ одинаковый у любой формы.
+   Число крупное и наклонное, выходит за край знака; центр числа задаёт сам знак (--num-x/--num-y). */
+.app.window-app.osx .osx-rank { --num-x: 80%; --num-y: 80%; position: absolute; top: 16px; left: 18px; width: 96px; height: 88px; transform: rotate(-5deg); z-index: 3; }
+.app.window-app.osx .osx-rank-emblem { position: absolute; inset: 0; display: block; outline-offset: 4px; }
 .app.window-app.osx .osx-rank-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.app.window-app.osx .osx-rank-shape path:first-child { fill: var(--red); filter: drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.45)); }
-.app.window-app.osx .osx-rank-shape .osx-rank-inner { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; }
-.app.window-app.osx .os-rank-label { position: absolute; top: 9px; left: 0; right: 0; text-align: center; font: 600 11px/1 var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; color: #fff; }
-.app.window-app.osx .osx-rank-input { position: absolute; left: 50%; top: 21px; width: 52px; transform: translateX(-50%); background: transparent; border: 0; padding: 0; text-align: center; font: 800 34px/1 var(--f-num); color: #fff; text-shadow: 0 2px 0 rgba(var(--red-ink-rgb), 0.6); font-variant-numeric: tabular-nums; }
-.app.window-app.osx .osx-rank-input[readonly] { pointer-events: none; }
+.app.window-app.osx .osx-rank-fill { fill: var(--red); filter: drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.45)); }
+.app.window-app.osx .osx-rank-line { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: var(--rk-line, 10); stroke-miterlimit: 12; }
+.app.window-app.osx .osx-rank-cover { fill: none; stroke: var(--red); stroke-width: var(--rk-cover, 7.6); stroke-miterlimit: 12; }
+.app.window-app.osx .osx-rank-hole { fill: var(--ink-900); }
+.app.window-app.osx .osx-rank-ink-line { fill: none; stroke: var(--red-ink); stroke-width: 3; stroke-linecap: square; }
+.app.window-app.osx .os-rank-label { position: absolute; top: -8px; left: -10px; z-index: 2; padding: 3px 6px 3px 7px; background: var(--ink-900); font: 600 10px/1 var(--f-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper); pointer-events: auto; }
+/* селектор сильнее общего .osx input:not(...)×3, иначе кегль и рамка сбрасываются */
+.app.window-app.osx .osx-rank.os-meta-panel-rank input.osx-rank-input.os-meta-input { position: absolute; left: var(--num-x); top: var(--num-y); z-index: 1; width: 88px; height: 66px; margin: 0; padding: 0; transform: translate(-50%, -50%) rotate(-9deg) skewX(-8deg); background: transparent; border: 0; border-radius: 0; box-shadow: none; text-align: center; font: 900 condensed 62px/66px var(--f-num); letter-spacing: -0.02em; color: #fff; text-shadow: 0 0 1px var(--ink-900), 3px 4px 0 var(--ink-900); font-variant-numeric: tabular-nums; }
 .app.window-app.osx .osx-rank-up { position: absolute; right: -14px; top: 4px; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; background: var(--paper); color: var(--red-deep); border: 0; cursor: pointer; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: transform var(--dur-s) var(--ease-enter), background-color var(--dur-s) ease; }
 .app.window-app.osx .osx-rank-up .ic { width: 14px; height: 14px; stroke-width: 2.6; }
 .app.window-app.osx .osx-rank-up:hover { transform: translateY(-2px) scale(1.08); background: #fff; }
 .app.window-app.osx .osx-rank-up:active { transform: scale(0.9); transition-duration: var(--dur-xs); }
 .app.window-app.osx .osx-rank.is-stamped { animation: osx-stamp 520ms var(--ease-snap); }
+.app.window-app.osx .osx-rank-swap { position: absolute; left: -13px; bottom: 6px; z-index: 2; width: 26px; height: 26px; padding: 0; display: none; place-items: center; background: var(--paper); color: var(--ink-900); border: 0; cursor: pointer; clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); transition: transform var(--dur-s) var(--ease-enter), background-color var(--dur-s) ease, color var(--dur-s) ease; }
+.app.window-app.osx .osx-rank-swap i { font-size: 11px; }
+.app.window-app.osx .osx-rank-swap:hover, .app.window-app.osx .osx-rank-swap[aria-expanded="true"] { transform: translateY(-2px) scale(1.08); background: #fff; color: var(--red-deep); }
+.app.window-app.osx .osx-rank-swap:active { transform: scale(0.9); transition-duration: var(--dur-xs); }
 .app.window-app.osx .osx-portrait-tools { position: absolute; top: 16px; left: calc(66.258% - 50px); display: flex; flex-direction: column; gap: 6px; z-index: 3; }
 .app.window-app.osx .osx-tool { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; background: rgba(5, 5, 7, 0.72); border: 1px solid var(--line-2); color: var(--paper-dim); cursor: pointer; transition: color var(--dur-s) ease, background-color var(--dur-s) ease, border-color var(--dur-s) ease; }
 .app.window-app.osx .osx-tool:hover { color: #fff; border-color: var(--red); background: rgba(var(--red-rgb), 0.25); }
@@ -508,7 +519,10 @@ body.is-dragging-inv .app.window-app.osx .inventory-slot.empty { border-color: r
 .app.window-app.osx .osx-guide-card footer span { font: 600 11.5px/1 var(--f-num); color: var(--mute); }
 .app.window-app.osx.is-edit .osx-name, .app.window-app.osx.is-edit .osx-in:not([readonly]), .app.window-app.osx.is-edit .osx-entry textarea:not([readonly]) { background: rgba(255, 240, 244, 0.04); outline: 1px dashed rgba(var(--red-text-rgb), 0.55); outline-offset: 2px; }
 .app.window-app.osx.is-edit .osx-ring-value { pointer-events: auto; border-bottom: 1px dashed var(--red-text); }
-.app.window-app.osx.is-edit .osx-rank-input { pointer-events: auto; border-bottom: 2px dashed #fff; }
+.app.window-app.osx.is-edit .osx-rank.os-meta-panel-rank input.osx-rank-input.os-meta-input { pointer-events: auto; text-decoration: underline dashed rgba(255, 255, 255, 0.85); text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.app.window-app.osx.is-edit .osx-rank-emblem { cursor: pointer; }
+.app.window-app.osx.is-edit .osx-rank-emblem:hover .osx-rank-fill { filter: drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.45)) brightness(1.12); }
+.app.window-app.osx.is-edit .osx-rank-swap { display: grid; animation: osx-pop-in 180ms var(--ease-snap); }
 .app.window-app.osx.is-edit .osx-x { display: inline-grid; animation: osx-pop-in 180ms var(--ease-snap); }
 .app.window-app.osx .osx-in:focus, .app.window-app.osx .osx-name:focus, .app.window-app.osx .osx-entry textarea:focus, .app.window-app.osx .os-resource-values input:focus, .app.window-app.osx .inventory-gacs input:focus { outline: 1px solid var(--red-hot); outline-offset: 2px; }
 .app.window-app.osx button:focus-visible, .app.window-app.osx a:focus-visible, .app.window-app.osx [tabindex]:focus-visible { outline: 2px solid var(--red-hot); outline-offset: 2px; }
@@ -1097,6 +1111,39 @@ body.order-no-animations .app.window-app.osx .ability-leveling-open.has-pending 
 @keyframes osx-al-band { to { transform: skewY(7deg) translateX(0); } }
 @keyframes osx-al-icon { 0% { opacity: 0; transform: scale(1.8) rotate(-10deg); } 60% { opacity: 1; } 100% { opacity: 1; transform: none; } }
 @keyframes osx-al-jitter { 0% { translate: -3px 1px; } 50% { translate: 3px -1px; } 100% { translate: 0 0; } }
+
+/* =========================================================================
+   ВЫБОР ЗНАКА ОТРЯДА (режим правки): живёт на уровне окна, встаёт под знаком ранга
+   ========================================================================= */
+.app.window-app.osx > .osx-emblems {
+  position: absolute; z-index: 45;
+  width: 276px; padding: 10px 12px 12px;
+  background: var(--ink-800);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.6);
+  color: var(--paper-dim);
+  transform-origin: 18px 0;
+  animation: osx-pop-in 200ms var(--ease-enter);
+}
+.app.window-app.osx > .osx-emblems[hidden] { display: none; }
+.app.window-app.osx > .osx-emblems::before { content: ""; position: absolute; left: 0; top: 0; width: 34px; height: 2px; background: var(--red); }
+.app.window-app.osx .osx-emblems-title { margin: 2px 0 10px; font: 600 12px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); }
+.app.window-app.osx .osx-emblems-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.app.window-app.osx .osx-emblems-grid button {
+  display: grid; justify-items: center; align-content: start; gap: 7px;
+  min-height: 84px; margin: 0; padding: 10px 4px 8px;
+  background: rgba(255, 240, 244, 0.04);
+  border: 1px solid transparent; border-radius: 0;
+  color: var(--paper-dim);
+  font: 600 11px/1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-s) ease, border-color var(--dur-s) ease, color var(--dur-s) ease;
+}
+.app.window-app.osx .osx-emblems-grid button:hover, .app.window-app.osx .osx-emblems-grid button:focus-visible { background: rgba(var(--red-rgb), 0.16); color: #fff; }
+.app.window-app.osx .osx-emblems-grid button[aria-checked="true"] { border-color: var(--red); color: #fff; background: rgba(var(--red-rgb), 0.1); }
+.app.window-app.osx .osx-emblems-grid button:active .osx-rank-mini { transform: scale(0.92); transition-duration: var(--dur-xs); }
+.app.window-app.osx .osx-rank-mini { width: 50px; height: 46px; overflow: visible; transition: transform var(--dur-s) var(--ease-enter); }
+.app.window-app.osx .osx-emblems-grid button:hover .osx-rank-mini { transform: translateY(-2px) rotate(-5deg); }
 
 /* =========================================================================
    ПАНЕЛЬ «ВИД»: звук, громкость, анимации, цветовая схема (живёт на уровне окна)

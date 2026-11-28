@@ -14,6 +14,7 @@
  */
 import OrderPlayerSheet from "./OrderPlayerSheet.js";
 import OrderSfx from "../ui/OrderSfx.js";
+import { RANK_EMBLEMS, RANK_EMBLEM_FLAG, getRankEmblem, rankEmblemSvg } from "./osx-rank-emblems.js";
 
 const STAT_KEYS = [
   "Strength", "Dexterity", "Stamina", "Accuracy", "Will", "Knowledge", "Charisma",
@@ -306,8 +307,11 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       + (data.equipmentArmors || []).filter((a) => a.system?.isEquiped).length;
 
     const hp = res[0], st = res[2];
+    const uid = String(this.id || this.actor.id).replace(/[^\w-]/g, "");
+    const emblem = this._osxEmblem();
     data.osx = {
-      uid: String(this.id || this.actor.id).replace(/[^\w-]/g, ""),
+      uid,
+      rankEmblem: { id: emblem.id, label: emblem.label, x: emblem.num[0], y: emblem.num[1], svg: rankEmblemSvg(emblem.id, uid) },
       statsL: stats.slice(0, 7),
       statsR: stats.slice(7),
       speed, res, effects,
@@ -335,6 +339,11 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
 
   _osxSavedCrop() {
     return normCrop(this.actor?.getFlag?.("Order", "portraitCrop"));
+  }
+
+  /** Знак отряда под рангом (флаг актёра), по умолчанию «Дельта» */
+  _osxEmblem() {
+    return getRankEmblem(this.actor?.getFlag?.("Order", RANK_EMBLEM_FLAG));
   }
 
   /* ================================================================== ШАПКА ОКНА */
@@ -463,6 +472,112 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     return pop;
   }
 
+  /* --- выбор знака отряда (режим правки) --- */
+  _osxToggleEmblems(force, { silent = false } = {}) {
+    const app = this.element?.[0];
+    if (!app) return;
+    let pop = app.querySelector(":scope > .osx-emblems");
+    const open = (force ?? (!pop || pop.hidden)) && this._osCanEditActor();
+    if (!pop && !open) return;
+    if (!pop) pop = this._osxBuildEmblems(app);
+    if (pop.hidden === !open) return;
+    if (open) {
+      this._osxSyncEmblems(pop);
+      this._osxPlaceEmblems(pop);
+    } else {
+      this._osxPreviewEmblem(null);
+    }
+    pop.hidden = !open;
+    this.form?.querySelector(".osx-rank-swap")?.setAttribute("aria-expanded", String(open));
+    if (!silent) sfx(open ? "open" : "close");
+    if (open) pop.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+  }
+
+  _osxBuildEmblems(app) {
+    const pop = document.createElement("div");
+    pop.className = "osx-emblems";
+    pop.hidden = true;
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Знак отряда");
+    const uid = `${String(this.id || this.actor.id).replace(/[^\w-]/g, "")}-pick`;
+    pop.innerHTML = `<div class="osx-emblems-title" id="${uid}-t">Знак отряда</div>
+      <div class="osx-emblems-grid" role="radiogroup" aria-labelledby="${uid}-t">
+        ${RANK_EMBLEMS.map((e) => `<button type="button" role="radio" data-emblem="${e.id}" aria-checked="false">${rankEmblemSvg(e.id, uid, "osx-rank-mini")}<span>${esc(e.label)}</span></button>`).join("")}
+      </div>`;
+    app.appendChild(pop);
+
+    const grid = pop.querySelector(".osx-emblems-grid");
+    grid.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-emblem]");
+      if (b) this._osxPickEmblem(b.dataset.emblem);
+    });
+    // предпросмотр: знак на листе меняется, пока курсор или фокус на варианте
+    grid.addEventListener("pointerover", (ev) => {
+      const b = ev.target.closest("button[data-emblem]");
+      if (b) this._osxPreviewEmblem(b.dataset.emblem);
+    });
+    grid.addEventListener("pointerleave", () => {
+      const f = grid.querySelector("button:focus-visible");
+      this._osxPreviewEmblem(f ? f.dataset.emblem : null);
+    });
+    grid.addEventListener("focusin", (ev) => {
+      const b = ev.target.closest("button[data-emblem]");
+      if (b && b.matches(":focus-visible")) this._osxPreviewEmblem(b.dataset.emblem);
+    });
+    // стрелки ходят по сетке 3×3
+    grid.addEventListener("keydown", (ev) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 3, ArrowUp: -3 }[ev.key];
+      if (!step) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const btns = [...grid.querySelectorAll("button[data-emblem]")];
+      const i = btns.indexOf(document.activeElement);
+      const next = btns[(Math.max(i, 0) + step + btns.length) % btns.length];
+      next?.focus();
+    });
+    return pop;
+  }
+
+  _osxSyncEmblems(pop) {
+    const cur = this._osxEmblem().id;
+    pop.querySelectorAll("button[data-emblem]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.emblem === cur)));
+  }
+
+  /** Окно встаёт под знаком ранга; координаты в системе окна (оно может быть масштабировано) */
+  _osxPlaceEmblems(pop) {
+    const app = this.element?.[0];
+    const rank = this.form?.querySelector(".osx-rank");
+    if (!app || !rank) return;
+    const a = app.getBoundingClientRect();
+    const r = rank.getBoundingClientRect();
+    const k = app.offsetWidth ? a.width / app.offsetWidth : 1;
+    pop.style.left = `${Math.max(8, Math.round((r.left - a.left) / k) - 6)}px`;
+    pop.style.top = `${Math.round((r.bottom - a.top) / k) + 18}px`;
+  }
+
+  /** Показать знак id на листе без сохранения; null — вернуть сохранённый */
+  _osxPreviewEmblem(id) {
+    const rank = this.form?.querySelector(".osx-rank");
+    const holder = rank?.querySelector(".osx-rank-emblem");
+    if (!rank || !holder) return;
+    const e = id ? getRankEmblem(id) : this._osxEmblem();
+    if (rank.dataset.emblem === e.id) return;
+    rank.dataset.emblem = e.id;
+    rank.style.setProperty("--num-x", `${e.num[0]}%`);
+    rank.style.setProperty("--num-y", `${e.num[1]}%`);
+    holder.innerHTML = rankEmblemSvg(e.id, `${String(this.id || this.actor.id).replace(/[^\w-]/g, "")}-pv`);
+  }
+
+  async _osxPickEmblem(id) {
+    if (!this._osCanEditActor()) return sfx("errorLow");
+    const next = getRankEmblem(id).id;
+    const same = next === this._osxEmblem().id;
+    this._osxToggleEmblems(false, { silent: !same });
+    if (same) return;
+    // штамп и звук сыграет разница рендеров (_osxDiff)
+    await this.actor.setFlag("Order", RANK_EMBLEM_FLAG, next);
+  }
+
   _osxSyncView() {
     const pop = this.element?.[0]?.querySelector(":scope > .osx-view");
     if (!pop) return;
@@ -541,6 +656,11 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     this._osxCounters?.clear(); // счётчики прошлой формы: их поля уже удалены
     this._osxBindApp(app);
     app.classList.toggle("is-edit", this._osCanEditActor());
+    const emblemsPop = app.querySelector(":scope > .osx-emblems:not([hidden])");
+    if (emblemsPop) {
+      if (this._osCanEditActor()) { this._osxSyncEmblems(emblemsPop); requestAnimationFrame(() => this._osxPlaceEmblems(emblemsPop)); }
+      else this._osxToggleEmblems(false, { silent: true });
+    }
     this._osxApplyScheme();
     this._osxSyncHeader();
     this._osxSyncView();
@@ -585,12 +705,17 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
       if (!this.rendered || this.element?.[0] !== app) return;
       const guide = app.querySelector(":scope > .osx-guide:not([hidden])");
       const view = app.querySelector(":scope > .osx-view:not([hidden])");
+      const emblems = app.querySelector(":scope > .osx-emblems:not([hidden])");
       if (e.key === "Escape") {
-        if (!guide && !view && !this._osxCropDraft) return;
+        if (!guide && !view && !emblems && !this._osxCropDraft) return;
         e.preventDefault();
         e.stopPropagation();
         if (guide) this._osxGuideClose();
         else if (this._osxCropDraft) this._osxEndCrop(false);
+        else if (emblems) {
+          this._osxToggleEmblems(false);
+          this.form?.querySelector(".osx-rank-swap")?.focus({ preventScroll: true });
+        }
         else this._osxToggleView(false);
         return;
       }
@@ -604,6 +729,8 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     const onDown = (e) => {
       const view = app.querySelector(":scope > .osx-view:not([hidden])");
       if (view && !e.target.closest?.(".osx-view, .osx-view-toggle")) this._osxToggleView(false);
+      const emblems = app.querySelector(":scope > .osx-emblems:not([hidden])");
+      if (emblems && !e.target.closest?.(".osx-emblems, .osx-rank-swap, .osx-rank-emblem")) this._osxToggleEmblems(false);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown, true);
@@ -730,6 +857,16 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
         t.click();
       }
     });
+
+    // Знак отряда: кнопка-ромб или клик по самому знаку в режиме правки
+    const swap = form.querySelector(".osx-rank-swap");
+    swap?.addEventListener("click", (e) => { e.preventDefault(); this._osxToggleEmblems(); });
+    form.querySelector(".osx-rank-emblem")?.addEventListener("click", (e) => {
+      if (!this._osCanEditActor()) return;
+      e.preventDefault();
+      this._osxToggleEmblems();
+    });
+    if (swap && this.element?.[0]?.querySelector(":scope > .osx-emblems:not([hidden])")) swap.setAttribute("aria-expanded", "true");
 
     // Здоровье: клик по названию — обычное ⇄ астральное
     form.querySelector(".osx-astral-toggle")?.addEventListener("click", (e) => {
@@ -1143,7 +1280,7 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     for (const k of STAT_KEYS) stats[k] = { value: num(s[k]?.value), filled: num(s[k]?.filledSegments) };
     const effects = new Map();
     for (const e of this.actor.effects ?? []) effects.set(e.id, num(e.flags?.Order?.stateKey));
-    return { res, stats, effects, rank: num(s.Rank), gacs: num(s.gacs), img: this.actor.img, edit: !!this._osEditMode, astral: !!s.AstralHealth?.active };
+    return { res, stats, effects, rank: num(s.Rank), emblem: this._osxEmblem().id, gacs: num(s.gacs), img: this.actor.img, edit: !!this._osEditMode, astral: !!s.AstralHealth?.active };
   }
 
   _osxDiff(prev, now, form) {
@@ -1168,6 +1305,9 @@ export default class OrderPlayerSheetX extends OrderPlayerSheet {
     } else if (now.rank < prev.rank) {
       this._osxStampRank();
       sfx("stamp");
+    } else if (now.emblem !== prev.emblem) {
+      this._osxStampRank();
+      sfx("stampLow");
     }
 
     // характеристики: один звук на весь рендер, всплывашки на каждую строку

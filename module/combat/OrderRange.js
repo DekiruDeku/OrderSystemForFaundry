@@ -12,6 +12,7 @@ import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "./Or
 import { getActorArmorDefenseBonus } from "./OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, critFailAoECell, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { preparePayment } from "../core/action-economy.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -877,6 +878,7 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
   const hasLargeCaliber = weaponHasTag(weapon, "крупный калибр");
   const bulletPenaltyPerExtra = hasLargeCaliber ? 3 : 1;
   const autoFireTagBonus = getWeaponAutoFireBonus(weapon);
+  const pay = preparePayment(attackerActor, { kind: "ranged", weapon, item: weapon });
 
   const options = characteristics
     .map(char => `<option value="${char}">${getWeaponAttackEntryLabel(char)}</option>`)
@@ -935,6 +937,7 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
           а урон умножается на количество пуль.${hasLargeCaliber ? " (тег: Крупный калибр)" : ""}${autoFireTagBonus ? ` Тег "автомат": если выпущено 2+ пули, +${autoFireTagBonus} к броску атаки.` : ""}
         </div>
       </div>
+      ${pay.html}
 
       <p>Выберите вариант броска:</p>
     </form>
@@ -953,6 +956,12 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
 
     // на всякий случай сразу же синхронизируем UI (если пользователь ввёл криво)
     if ($bullets?.length) $bullets.val(bullets);
+
+    // Меткое действие по рулбуку — только 1 патрон из одноручного оружия: не мешаем, но напоминаем
+    const payTicket = pay.ticket(html);
+    if (payTicket.plan?.spend?.precise && bullets > 1) {
+      ui.notifications?.warn?.("Меткое действие — только 1 патрон. Очередь решает ГМ.");
+    }
 
 
     // ещё раз проверим боезапас на момент клика (на всякий случай)
@@ -1065,6 +1074,7 @@ export async function startRangedAttack({ attackerActor, weapon } = {}) {
         isCrit
       });
     }
+    await payTicket.commit();
   };
 
   const dlg = new Dialog({

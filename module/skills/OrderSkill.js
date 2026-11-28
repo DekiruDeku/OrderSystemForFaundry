@@ -14,6 +14,7 @@ import { buildSkillDeliveryPipeline } from "../mechanics/OrderDeliveryPipeline.j
 import { findTemplates } from "../combat/OrderTemplateUtils.js";
 import { buildConfiguredEffectsListHtml } from "../spells/OrderSpellEffects.js";
 import { isNaturalTwenty, isNaturalOne } from "../core/dice.js";
+import { preparePayment, autoPay } from "../core/action-economy.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -713,8 +714,10 @@ async function useSkillStageTwo({ actor, skillItem, step, pipeline, mode = "norm
  * - save-check / aoe-template / mass-save-check => dedicated save/aoe workflows
  * - utility => chat message only
  */
-export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = {}) {
+export async function startSkillUse({ actor, skillItem, externalRollMod = 0, actionContext = "turn" } = {}) {
   if (!actor || !skillItem) return null;
+  // Действие хода: защитные реакции ничего не тратят, вне боя выбора нет (см. core/action-economy.js)
+  const payUse = { kind: "skill", item: skillItem, context: actionContext };
 
   const s = getSystem(skillItem);
   const deliveryPipeline = buildSkillDeliveryPipeline(s);
@@ -730,6 +733,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
 
   if (primaryDelivery === "utility") {
     await markUsedOnce();
+    await autoPay(actor, payUse);
     const effectsPreviewHtml = buildConfiguredEffectsListHtml(skillItem, { title: "Эффекты навыка" });
 
     const content = `
@@ -798,6 +802,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
 
     if (!started) return null;
     await markUsedOnce();
+    await autoPay(actor, payUse);
     if (defensiveResult) return defensiveResult;
 
     return {
@@ -814,6 +819,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
   }
 
   const stageTwoStep = getSkillStageTwoStep(deliveryPipeline);
+  const pay = preparePayment(actor, payUse);
   const optionStyle = "display:flex; align-items:center; gap:6px; margin-top:8px;";
   const hintStyle = "font-size:11px; opacity:0.75; margin:2px 0 0 22px;";
   const content = `
@@ -830,6 +836,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
         <input type="checkbox" id="skillStageTwo" /> Сразу ко 2-му этапу: <strong>${getSkillDeliveryStepLabel(stageTwoStep)}</strong>
       </label>
       <p class="order-cast-hint" style="${hintStyle}">Без первого этапа и без отката. Цели берутся из области этого навыка, которая уже стоит на сцене (если её нет — поставите новую).</p>` : ""}
+      ${pay.html}
     </form>
   `;
 
@@ -841,9 +848,12 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
       const manualMod = Number(html.find("#skillManualMod").val() ?? 0) || 0;
       const noCost = !!html.find("#skillNoCost").prop("checked");
       const stageTwo = !!stageTwoStep && !!html.find("#skillStageTwo").prop("checked");
+      const payTicket = pay.ticket(html);
 
       if (stageTwo) {
-        resolve(await useSkillStageTwo({ actor, skillItem, step: stageTwoStep, pipeline: deliveryPipeline, mode, manualMod, externalRollMod }));
+        const res = await useSkillStageTwo({ actor, skillItem, step: stageTwoStep, pipeline: deliveryPipeline, mode, manualMod, externalRollMod });
+        if (res) await payTicket.commit();
+        resolve(res);
         return;
       }
       const selectedFormula = await chooseSkillRollFormula({ skillItem });
@@ -897,6 +907,7 @@ export async function startSkillUse({ actor, skillItem, externalRollMod = 0 } = 
       }
 
       if (!noCost) await markUsedOnce();
+      await payTicket.commit();
 
       if (defensiveResult) {
         resolve(defensiveResult);

@@ -79,7 +79,7 @@ export function getDefensiveReactionSpells(actor) {
 export async function castDefensiveSpellDefense({ actor, token, spellItem, silent = false }) {
     // 1) каст как обычно
     const externalDefenseMod = getExternalRollModifierFromEffects(actor, "defense");
-    const cast = await castSpellInteractive({ actor, spellItem, silent, externalRollMod: externalDefenseMod });
+    const cast = await castSpellInteractive({ actor, spellItem, silent, externalRollMod: externalDefenseMod, actionContext: "defense" });
     if (!cast) return null; // отмена
 
     const castFailed = !!cast.castFailed;

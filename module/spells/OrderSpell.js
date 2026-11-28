@@ -11,6 +11,7 @@ import { applySpellEffects } from "./OrderSpellEffects.js";
 import { isNaturalTwenty, isNaturalOne, critFailTagHtml } from "../core/dice.js";
 import { manaOverflowStage } from "../mechanics/OrderMagicFatigue.js";
 import { findTemplates } from "../combat/OrderTemplateUtils.js";
+import { preparePayment } from "../core/action-economy.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -554,7 +555,7 @@ function getManaFatigue(actor) {
     return sys?.ManaFatigue ?? null;
 }
 
-export async function castSpellInteractive({ actor, spellItem, silent = false, externalRollMod = 0 } = {}) {
+export async function castSpellInteractive({ actor, spellItem, silent = false, externalRollMod = 0, actionContext = "turn" } = {}) {
     if (!actor || !spellItem) return null;
     D("castSpellInteractive START", {
         user: game.user?.name,
@@ -568,6 +569,8 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
     const s = getSystem(spellItem);
     const usageCost = Number(s.UsageCost ?? 0) || 0;
     const stageTwoStep = getSpellStageTwoStep(buildSpellDeliveryPipeline(s));
+    // Действие хода: защитные заклинания ничего не тратят, вне боя выбора нет (см. core/action-economy.js)
+    const pay = preparePayment(actor, { kind: "spell", item: spellItem, context: actionContext });
 
     const optionStyle = "display:flex; align-items:center; gap:6px; margin-top:8px;";
     const hintStyle = "font-size:11px; opacity:0.75; margin:2px 0 0 22px;";
@@ -589,6 +592,7 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
         <input type="checkbox" id="spellStageTwo" /> Сразу ко 2-му этапу: <strong>${escapeHtml(getSpellDeliveryStepLabel(stageTwoStep))}</strong>
       </label>
       <p class="order-cast-hint" style="${hintStyle}">Без каста и без МУ. Цели берутся из области этого заклинания, которая уже стоит на сцене (если её нет — поставите новую).</p>` : ""}
+      ${pay.html}
     </form>
   `;
 
@@ -608,9 +612,12 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
             const manualMod = Number(html.find("#spellManualMod").val() ?? 0) || 0;
             const noCost = !!html.find("#spellNoCost").prop("checked");
             const stageTwo = !!stageTwoStep && !!html.find("#spellStageTwo").prop("checked");
+            const payTicket = pay.ticket(html);
 
             if (stageTwo) {
-                return castSpellStageTwo({ actor, spellItem, step: stageTwoStep, mode, manualMod, externalRollMod });
+                const res = await castSpellStageTwo({ actor, spellItem, step: stageTwoStep, mode, manualMod, externalRollMod });
+                if (res) await payTicket.commit();
+                return res;
             }
 
             if (!noCost) {
@@ -633,6 +640,8 @@ export async function castSpellInteractive({ actor, spellItem, silent = false, e
 
             // МУ списываем всегда, кроме «Без траты МУ»
             await applyManaFatigueCost({ actor, usageCost: spentCost });
+            // действие хода тратится и при провале каста: попытка уже сделана
+            await payTicket.commit();
 
             // порог
             const threshold = Number(s.UsageThreshold);

@@ -5,6 +5,7 @@
  */
 import { startSpellCast } from "../spells/OrderSpell.js";
 import { startSkillUse } from "../skills/OrderSkill.js";
+import { preparePayment } from "../core/action-economy.js";
 import { startRangedAttack } from "../combat/OrderRange.js";
 import { createMeleeAttackMessage } from "../combat/OrderMelee.js";
 import { startConsumableUse } from "../items/OrderConsumable.js";
@@ -174,6 +175,7 @@ async function _extractDescription(item) {
 
 function _showMeleeAttackRollDialog({ actor, weapon }) {
   const chars = getWeaponAttackEntries(weapon);
+  const pay = preparePayment(actor, { kind: "melee", weapon, item: weapon });
 
   const hasChars = chars.length > 0;
   const options = chars
@@ -210,6 +212,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
           Скрытная атака (Stealth с помехой vs Knowledge цели)
         </label>
       </div>
+      ${pay.html}
 
       <p>Выберите вариант броска:</p>
     </form>
@@ -226,7 +229,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
           const customMod = html.find("#modifier").val();
           const applyMods = html.find("#applyMods").is(":checked");
           const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "normal", stealthAttack });
+          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "normal", stealthAttack, payment: pay.ticket(html) });
         }
       },
       adv: {
@@ -236,7 +239,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
           const customMod = html.find("#modifier").val();
           const applyMods = html.find("#applyMods").is(":checked");
           const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "adv", stealthAttack });
+          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "adv", stealthAttack, payment: pay.ticket(html) });
         }
       },
       dis: {
@@ -246,7 +249,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
           const customMod = html.find("#modifier").val();
           const applyMods = html.find("#applyMods").is(":checked");
           const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "dis", stealthAttack });
+          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "dis", stealthAttack, payment: pay.ticket(html) });
         }
       }
     },
@@ -266,7 +269,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
   dialog.render(true);
 }
 
-async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false }) {
+async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false, payment = null }) {
   const attackSelection = resolveWeaponAttackSelection({
     actor,
     weapon,
@@ -325,6 +328,7 @@ async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = tru
     damage: weaponDamage,
     stealthAttack
   });
+  await payment?.commit?.();
 }
 
 function _getExternalRollModifier(actor, kind) {
