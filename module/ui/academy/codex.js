@@ -204,7 +204,9 @@ function classCodexHTML(data, canEdit) {
     <div>${sec("Описание", `<textarea name="data.description" class="os-textarea osi-desc osk-fit osk-article" placeholder="${canEdit ? "Описание класса" : "—"}">${esc(s.description ?? "")}</textarea>`, { i: 0 })}</div>
     <div>
       ${sec("Навыки", `${dropAreaHTML("skills-drop", "Перетащи навык сюда", canEdit)}
-        <div class="skills-list os-list osi-list">${listHTML({ items: s.Skills, rowCls: "skill-row", linkCls: "skill-link", idAttr: "data-skill-id", delCls: "delete-skill-button", array: "Skills", empty: "Нет навыков", icon: "i-tech", canEdit })}</div>`,
+        <div class="skills-list os-list osi-list">${listHTML({ items: s.Skills, rowCls: "skill-row", linkCls: "skill-link", idAttr: "data-skill-id", delCls: "delete-skill-button", array: "Skills", empty: "Нет навыков", icon: "i-tech", canEdit })}</div>
+        <div class="os-field osi-pick-count"><label>Сколько навыков выбирает игрок</label><input name="data.skillPickCount" type="number" min="1" step="1" value="${esc(Math.max(1, Number(s.skillPickCount) || 1))}" data-type="Number" /></div>
+        <p class="os-help osi-help">Версии одного навыка, например «Огонь на подавление» и «Огонь на подавление (Приговор)», выбираются вместе как один навык. Перетащи сюда все версии.</p>`,
         { i: 1, count: s.Skills?.length || 0 })}
       ${sec("Перки", `${dropAreaHTML("perks-drop", "Перетащи перк сюда", canEdit)}
         <div class="perks-list os-list osi-list">${listHTML({ items: s.basePerks, rowCls: "perk-row", linkCls: "perk-link", idAttr: "data-perk-id", delCls: "delete-perk-button", array: "basePerks", empty: "Нет перков", icon: "i-chevron", canEdit })}</div>

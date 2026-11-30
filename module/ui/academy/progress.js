@@ -51,15 +51,20 @@ export function ensurePackIndex(collection) {
   const pack = game.packs?.get(collection);
   if (!pack) return Promise.resolve(null);
   const job = (async () => {
-    const idx = await pack.getIndex({ fields: ["folder", "img", "type", "system.Circle", "system.Level", "system.isPerk"] });
+    const idx = await pack.getIndex({ fields: ["folder", "img", "type", "system.Circle", "system.Level", "system.isPerk", "flags.Order.versions"] });
     const folders = new Map();
     for (const f of pack.folders ?? []) folders.set(f.id, { id: f.id, name: String(f.name ?? ""), parent: f.folder?.id ?? f.folder ?? null });
-    const entries = [...idx].map((e) => ({
-      uuid: e.uuid || `Compendium.${collection}.Item.${e._id}`,
-      id: e._id, name: String(e.name ?? ""), img: e.img || "", type: e.type || "",
-      folder: e.folder?.id ?? e.folder ?? null,
-      circle: e.system?.Circle, level: e.system?.Level, isPerk: !!e.system?.isPerk
-    }));
+    const entries = [...idx].map((e) => {
+      const v = R.versionFlags(e);
+      return {
+        uuid: e.uuid || `Compendium.${collection}.Item.${e._id}`,
+        id: e._id, name: String(e.name ?? ""), img: e.img || "", type: e.type || "",
+        folder: e.folder?.id ?? e.folder ?? null,
+        circle: e.system?.Circle, level: e.system?.Level, isPerk: !!e.system?.isPerk,
+        // семья версий: в лестнице одна запись (основа), остальные версии приходят вместе с ней
+        vgroup: v.group, vprimary: v.primary, vlabel: v.label
+      };
+    });
     const out = { collection, label: pack.metadata?.label || pack.title || collection, folders, entries, tree: null };
     READY.set(collection, out);
     return out;
@@ -112,7 +117,17 @@ export function circleTree(ix) {
     if (!g.circles.has(circle)) g.circles.set(circle, []);
     g.circles.get(circle).push({ ...e, circle, school: top, branch });
   }
-  for (const g of tree.values()) for (const list of g.circles.values()) list.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+  // версии одной способности — одна ступень: основа с подписями всех версий
+  const famFlags = (e) => ({ group: e.vgroup, primary: e.vprimary });
+  for (const g of tree.values()) {
+    for (const [c, list] of g.circles) {
+      const heads = R.familyHeads(list, famFlags).map((e) => (e.vgroup
+        ? { ...e, versions: R.familyLabels(list, e, famFlags, (x) => x.vlabel || x.name) }
+        : e));
+      heads.sort((a, b) => a.name.localeCompare(b.name, "ru"));
+      g.circles.set(c, heads);
+    }
+  }
   ix.tree = tree;
   return tree;
 }
@@ -202,10 +217,13 @@ export function plainText(html, n = 420) {
 
 const srcOf = (item) => item?._stats?.compendiumSource || item?.flags?.core?.sourceId || item?.flags?.Order?.sourceUuid || "";
 
-/** Что персонаж уже знает: для заклинаний все, кроме вариантов Эволюции; для навыков ещё без расовых */
+/**
+ * Что персонаж уже знает, кроме вариантов Эволюции. Для заклинаний — без способностей класса (молитвы Священника
+ * лежат типом Spell, но прокачиваются очком классового навыка), для навыков — без расовых, зато с этими молитвами.
+ */
 export function knownItems(actor, kind) {
-  const type = kind === "spell" ? "Spell" : "Skill";
-  return [...(actor?.items ?? [])].filter((i) => i.type === type && !R.isVariant(i) && !(kind === "skill" && R.isRacial(i)));
+  const fits = kind === "spell" ? R.isMagicSpell : R.isClassAbility;
+  return [...(actor?.items ?? [])].filter((i) => fits(i) && !R.isVariant(i));
 }
 
 /**
@@ -300,7 +318,8 @@ function nodeOf({ e, item, c, open, pick, school = "", multi = false, perk = fal
     uuid: e.uuid, name: item?.name || e.name, img: item?.img || e.img, circle: c, school: multi ? school : "", branch: e.branch || "",
     itemId: item?.id || "", state, pressed, level, max: perk ? 0 : max, perk,
     oo: filledOO, ooTotal: total, nextEvo: !!item && !perk && R.isEvolutionLevel(level + 1),
-    racial: !!item && R.isRacial(item)
+    racial: !!item && R.isRacial(item),
+    versions: Array.isArray(e.versions) ? e.versions : []
   };
 }
 

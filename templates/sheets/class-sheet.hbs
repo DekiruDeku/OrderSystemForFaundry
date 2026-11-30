@@ -35,6 +35,10 @@
             <div class="os-empty">Нет навыков</div>
           {{/unless}}
         </div>
+        <div class="os-field" style="margin-top:8px;">
+          <label>Сколько навыков выбирает игрок</label>
+          <input name="data.skillPickCount" type="number" min="1" step="1" value="{{#if data.skillPickCount}}{{data.skillPickCount}}{{else}}1{{/if}}" data-type="Number" />
+        </div>
       </section>
 
       <section class="os-panel os-panel--pad">

@@ -23,7 +23,8 @@ const clone = (v) => foundry.utils.deepClone(v);
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const isAbility = (item) => item?.type === "Spell" || item?.type === "Skill";
 const actorOf = (item) => (item?.parent?.documentName === "Actor" ? item.parent : null);
-const sourceOf = (doc) => doc?._stats?.compendiumSource ?? doc?.flags?.core?.sourceId ?? null;
+/* мастер создания пишет источник во flags.Order.sourceUuid, перетаскивание — в _stats.compendiumSource */
+const sourceOf = (doc) => doc?._stats?.compendiumSource || doc?.flags?.core?.sourceId || doc?.flags?.Order?.sourceUuid || null;
 
 /* =========================================================================
    Семья версий

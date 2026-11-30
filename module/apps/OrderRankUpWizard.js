@@ -1,7 +1,7 @@
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const FormApplication = foundry.appv1?.api?.FormApplication ?? globalThis.FormApplication;
-import { isLevelable, isVariant, isEvolutionLevel, lvFlags } from "../leveling/rules.js";
+import { isLevelable, isVariant, isEvolutionLevel, lvFlags, isClassAbility, isClassSpell, isMagicSpell, isRacial } from "../leveling/rules.js";
 
 /*
  * Rank-Up Wizard for Order system (Foundry VTT v11).
@@ -137,7 +137,8 @@ export class OrderRankUpWizard extends FormApplication {
     // «Нельзя тренировать» — способность не предлагается к повышению
     const notVariant = (it) => !(levelingWindow && isVariant(it)) && !it?.system?.noTraining;
 
-    const spells = (this.actor.items?.filter(i => i.type === "Spell" && notVariant(i)) ?? []).map(sp => {
+    // молитвы Священника лежат типом Spell, но это способности класса: их повышают очком классового навыка
+    const spells = (this.actor.items?.filter(i => isMagicSpell(i) && notVariant(i)) ?? []).map(sp => {
       const circle = num(sp.system?.Circle ?? 0, 0);
       const level = num(sp.system?.Level ?? 0, 0);
       const max = this._getMaxLevelForCircle(circle);
@@ -156,8 +157,8 @@ export class OrderRankUpWizard extends FormApplication {
       };
     });
 
-    const skills = (this.actor.items?.filter(i => i.type === "Skill") ?? [])
-      .filter(sk => !sk.system?.isRacial && notVariant(sk))
+    const skills = (this.actor.items?.filter(i => isClassAbility(i)) ?? [])
+      .filter(sk => notVariant(sk))
       .map(sk => {
         const circle = num(sk.system?.Circle ?? 0, 0);
         const level = num(sk.system?.Level ?? 0, 0);
@@ -296,8 +297,9 @@ export class OrderRankUpWizard extends FormApplication {
 
       const doc = await fromUuid(data.uuid);
       if (!doc) return;
-      if (doc.type !== expectedType) {
-        ui.notifications.warn(`Нужно перетащить Item типа ${expectedType}.`);
+      const typeError = this._progressionTypeError(doc, expectedType, "перетащить");
+      if (typeError) {
+        ui.notifications.warn(typeError);
         return;
       }
 
@@ -436,8 +438,10 @@ export class OrderRankUpWizard extends FormApplication {
 
     if (this.state.spellUpgradeId) {
       const item = this.actor.items?.get(this.state.spellUpgradeId);
-      if (!item || item.type !== "Spell") {
-        ui.notifications.warn("Не удалось найти выбранное заклинание.");
+      if (!item || !isMagicSpell(item)) {
+        ui.notifications.warn(item && isClassSpell(item)
+          ? `«${item.name}» — способность класса: её повышают очком классового навыка.`
+          : "Не удалось найти выбранное заклинание.");
         return;
       }
       const ok = await this._levelUpEmbeddedItemKeepingProgress(item);
@@ -469,12 +473,12 @@ export class OrderRankUpWizard extends FormApplication {
 
     if (this.state.skillUpgradeId) {
       const item = this.actor.items?.get(this.state.skillUpgradeId);
-      if (!item || item.type !== "Skill") {
-        ui.notifications.warn("Не удалось найти выбранный навык/перк.");
+      if (item && isRacial(item)) {
+        ui.notifications.warn("Расовые навыки нельзя повышать за очко классового навыка.");
         return;
       }
-      if (item.system?.isRacial) {
-        ui.notifications.warn("Расовые навыки нельзя повышать за очко классового навыка.");
+      if (!item || !isClassAbility(item)) {
+        ui.notifications.warn("Не удалось найти выбранный навык/перк.");
         return;
       }
       const ok = await this._levelUpEmbeddedItemKeepingProgress(item);
@@ -485,6 +489,22 @@ export class OrderRankUpWizard extends FormApplication {
     }
   }
 
+  /**
+   * Подходит ли предмет для очка прокачки. expectedType "Skill" — очко классового навыка (навык, перк
+   * или молитва Священника), "Spell" — очко маг. прокачки (заклинание, но не способность класса).
+   */
+  _progressionTypeError(doc, expectedType, verb = "выбрать") {
+    if (expectedType === "Skill") {
+      if (isRacial(doc)) return "Расовые навыки нельзя брать за очко классового навыка.";
+      return isClassAbility(doc) ? "" : `Нужно ${verb} навык, перк или способность класса.`;
+    }
+    if (expectedType === "Spell") {
+      if (isClassSpell(doc)) return `«${doc.name}» — способность класса: её берут за очко классового навыка.`;
+      return doc.type === "Spell" ? "" : `Нужно ${verb} заклинание.`;
+    }
+    return doc.type === expectedType ? "" : `Нужно ${verb} Item типа ${expectedType}.`;
+  }
+
   async _createEmbeddedItemFromUuid(uuid, expectedType) {
     try {
       const doc = await fromUuid(uuid);
@@ -492,13 +512,16 @@ export class OrderRankUpWizard extends FormApplication {
         ui.notifications.warn("Не удалось найти Item по UUID.");
         return null;
       }
-      if (doc.type !== expectedType) {
-        ui.notifications.warn(`Нужно выбрать Item типа ${expectedType}.`);
+      const typeError = this._progressionTypeError(doc, expectedType, "выбрать");
+      if (typeError) {
+        ui.notifications.warn(typeError);
         return null;
       }
 
       const data = doc.toObject();
       delete data._id;
+      // источник нужен, чтобы лестница кругов узнала предмет и после переименования
+      if (doc.pack) data._stats = { ...(data._stats || {}), compendiumSource: doc.uuid };
 
       const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
       if (!created) {

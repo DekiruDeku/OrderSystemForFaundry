@@ -416,6 +416,7 @@
         "itemDescription"
       ],
       "Skills": [],
+      "skillPickCount": 1,
       "bonusHp": 0,
       "basePerks": [],
       "startBonusHp": 0,

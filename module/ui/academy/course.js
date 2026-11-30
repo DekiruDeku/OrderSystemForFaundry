@@ -90,8 +90,8 @@ function folderChips(vm, scope) {
       if (!opts.length) return "";
       const sel = String(l.selectedValue ?? "");
       const chips = opts.map((op) => `<button type="button" class="osa-chip${String(op.value) === sel ? " is-on" : ""}" aria-pressed="${String(op.value) === sel}"
-          data-osa-shop="folder" data-scope="${scope}" data-offer="${esc(vm.id)}" data-level="${esc(l.level ?? li)}" data-value="${esc(op.value)}">${esc(op.label)}</button>`).join("");
-      const all = li > 0 ? `<button type="button" class="osa-chip${sel ? "" : " is-on"}" aria-pressed="${!sel}" data-osa-shop="folder" data-scope="${scope}" data-offer="${esc(vm.id)}" data-level="${esc(l.level ?? li)}" data-value="">Вся папка</button>` : "";
+          data-osa-shop="folder" data-scope="${scope}" data-offer="${esc(vm.id)}" data-level="${esc(l.level ?? li)}" data-parent="${esc(l.parentPath ?? "")}" data-value="${esc(op.value)}">${esc(op.label)}</button>`).join("");
+      const all = l.parentHasDocs ? `<button type="button" class="osa-chip${sel ? "" : " is-on"}" aria-pressed="${!sel}" data-osa-shop="folder" data-scope="${scope}" data-offer="${esc(vm.id)}" data-level="${esc(l.level ?? li)}" data-parent="${esc(l.parentPath ?? "")}" data-value="">Вся папка</button>` : "";
       return `<div class="osa-subs" role="group" aria-label="Папка, уровень ${li + 1}">${all}${chips}</div>`;
     }).join("")}`;
 }
@@ -531,7 +531,10 @@ export function bindShop(app, form, env) {
         const value = String(el.dataset.value || "");
         writeOffer(app, scope, id, (cur) => {
           const basePath = Array.isArray(cur.folderPath) && cur.folderPath.length ? cur.folderPath : (vm.raw?.folderPath || []);
-          const path = basePath.map(String).filter(Boolean).slice(0, level);
+          // родительский путь уровня надёжнее сохранённого: учитывает автоспуск в единственную подпапку
+          const path = el.dataset.parent !== undefined
+            ? String(el.dataset.parent).split("/").filter(Boolean)
+            : basePath.map(String).filter(Boolean).slice(0, level);
           if (value) path.push(value);
           cur.folderPath = path;
           if (scope === "kit") cur.pick = "";

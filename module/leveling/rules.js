@@ -127,6 +127,45 @@ export const isLevelable = (item) => (item?.type === "Spell" || item?.type === "
 /* Что тренируется: всё прокачиваемое, кроме расовых навыков и вариантов Эволюции */
 export const isTrainable = (item) => isLevelable(item) && !isRacial(item) && !isVariant(item);
 
+/* ---------- способности класса ---------- */
+/* Всё из компендиума классовых навыков прокачивается очком классового навыка, даже если это Spell:
+   молитвы Священника по рулбуку — «Навыки для Священника», а не магия. */
+export const CLASS_SKILL_PACK = "klassovye-navyki";
+const nameKey = (s) => String(s ?? "").replace(/\*\s*$/, "").trim().toLowerCase();
+export const sourceOf = (item) => String(item?._stats?.compendiumSource || item?.flags?.core?.sourceId || item?.flags?.Order?.sourceUuid || "");
+
+function classSkillPack() {
+  const packs = globalThis.game?.packs;
+  if (!packs) return null;
+  return packs.get(`Order.${CLASS_SKILL_PACK}`) || packs.get(`world.${CLASS_SKILL_PACK}`)
+    || [...packs].find((p) => p.metadata?.name === CLASS_SKILL_PACK) || null;
+}
+
+/* Имена заклинаний из компендиума классовых навыков (индекс пака сервер присылает при загрузке мира) */
+let SPELL_NAMES = { size: -1, names: new Set() };
+function classSpellNames() {
+  const index = classSkillPack()?.index;
+  const size = index?.size ?? 0;
+  if (size !== SPELL_NAMES.size) {
+    const names = new Set();
+    for (const e of index ?? []) if (e?.type === "Spell") names.add(nameKey(e.name));
+    SPELL_NAMES = { size, names };
+  }
+  return SPELL_NAMES.names;
+}
+
+/* Заклинание, которое на деле способность класса: взято из компендиума классовых навыков или носит имя оттуда */
+export function isClassSpell(item) {
+  if (item?.type !== "Spell") return false;
+  const mark = `.${CLASS_SKILL_PACK}.`;
+  if (sourceOf(item).includes(mark) || String(item.uuid ?? "").includes(mark)) return true;
+  return classSpellNames().has(nameKey(item.name));
+}
+/* Что берут и повышают очком классового навыка: навыки и перки (кроме расовых) и заклинания-способности класса */
+export const isClassAbility = (item) => (item?.type === "Skill" && !isRacial(item)) || isClassSpell(item);
+/* Что берут и повышают очком маг. прокачки: заклинания, кроме способностей класса */
+export const isMagicSpell = (item) => item?.type === "Spell" && !isClassSpell(item);
+
 export function maxLevel(item) { return MAX_LEVEL[circleOf(item)] ?? 0; }
 
 export function segmentsFor(item, level = num(sysOf(item).Level)) {
@@ -617,6 +656,30 @@ export function versionLabel(item, root = null) {
     if (rest) return rest;
   }
   return "Версия";
+}
+
+/* Список из компендиума (папка круга, индекс): по одной записи на семью версий — основу.
+   Если основы в списке нет, остаётся первая версия семьи. Записи без группы не трогаем.
+   flagsOf(e) → { group, primary }; по умолчанию читает flags.Order.versions документа или записи индекса. */
+export function familyHeads(list, flagsOf = versionFlags) {
+  const arr = Array.isArray(list) ? list : [...(list ?? [])];
+  const head = new Map();
+  for (const e of arr) {
+    const f = flagsOf(e) ?? {};
+    if (!f.group) continue;
+    const cur = head.get(f.group);
+    if (!cur || (f.primary && !(flagsOf(cur) ?? {}).primary)) head.set(f.group, e);
+  }
+  return arr.filter((e) => { const g = (flagsOf(e) ?? {}).group; return !g || head.get(g) === e; });
+}
+
+/* Подписи всех версий семьи в списке, основа первой: ["Базовый", "Усиленный"] */
+export function familyLabels(list, item, flagsOf = versionFlags, labelOf = (e) => versionFlags(e).label) {
+  const g = (flagsOf(item) ?? {}).group;
+  if (!g) return [];
+  return [...(list ?? [])].filter((e) => (flagsOf(e) ?? {}).group === g)
+    .sort((a, b) => Number(!!(flagsOf(b) ?? {}).primary) - Number(!!(flagsOf(a) ?? {}).primary))
+    .map((e) => String(labelOf(e) ?? "").trim()).filter(Boolean);
 }
 
 /* То же улучшение для версии. Улучшение применяется к её собственным полям:
