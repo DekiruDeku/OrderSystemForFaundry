@@ -14,6 +14,9 @@ import {
   pathHTML, segsHTML, hintHTML, placePathCursor, statsTableHTML, readStats, diffStats,
   boardHTML, tileClick, setField, mini, dropHTML, upgradeListHTML, upgradeClick, bindRoving, stepFx, bindDropSounds, bindOpen
 } from "./kit.js";
+import { courseHTML, arsenalHTML, shopDossierHTML, bindShop, arsenalMerged } from "./course.js";
+import { ladderBlockHTML, bindLadder, preloadLadders } from "./ladder.js";
+import { missingFor, gateHTML, flashGate, liveState, bindGate as bindGateLive } from "./gate.js";
 
 export const TEMPLATE = "systems/Order/templates/academy/shell.hbs";
 
@@ -33,13 +36,16 @@ const HINTS = {
   [S.MAG_AFFINITY]: [["ЛКМ", "кинуть d12"], ["Пробел", "досмотреть бросок сразу"]],
   [S.RACE]: [["ЛКМ", "выбрать расу"], ["← →", "по карточкам"], ["Перетащить", "расу из компендиума в ячейку"]],
   [S.CLASS]: [["ЛКМ", "выбрать класс"], ["← →", "по карточкам"], ["Перетащить", "класс в ячейку"]],
-  [S.PERK_POINTS]: [["+ −", "покупки варианта"], ["?", "описание, двойной клик открывает лист"]],
-  [S.BASE_EQUIPMENT]: [["Обмен", "отдать выбор за О.Э."], ["?", "описание предмета"]],
-  [S.SPECIALIZED_EQUIPMENT]: [["+ −", "покупки варианта"], ["?", "описание предмета"]],
-  [S.ACADEMY]: [["ЛКМ", "очко в характеристику"], ["ЛКМ ещё раз", "забрать очко"], ["Перетащить", "заклинание в ячейку"]],
-  [S.RANK_UP]: [["ЛКМ", "очко в характеристику"], ["Перетащить", "заклинание или навык"]],
+  [S.PERK_POINTS]: [["ЛКМ", "взять или вернуть"], ["ПКМ", "вернуть"], ["2×ЛКМ", "лист элемента"]],
+  [S.BASE_EQUIPMENT]: [["Сменить", "сравнить предметы слота"], ["Сдать", "предмет комплекта за О.Э."], ["2×ЛКМ", "лист предмета"]],
+  [S.SPECIALIZED_EQUIPMENT]: [["ЛКМ", "взять или вернуть"], ["ПКМ", "вернуть"], ["2×ЛКМ", "лист предмета"]],
+  [S.ACADEMY]: [["ЛКМ", "очко в характеристику"], ["ЛКМ по кругу", "заклинание для маг. прокачки"], ["Перетащить", "своё заклинание в ячейку"]],
+  [S.RANK_UP]: [["ЛКМ", "очко в характеристику"], ["ЛКМ по кругу", "заклинание или навык"], ["Перетащить", "свой Item в ячейку"]],
   [S.SUMMARY]: [["Готово", "закрыть помощник"]]
 };
+/** Названия шагов: при общем «Арсенале» базовый шаг зовётся просто «Экипировка» */
+const titlesOf = (app) => (arsenalMerged(app) ? { ...TITLES, [S.BASE_EQUIPMENT]: "Экипировка" } : TITLES);
+
 const COLS = [
   { key: "race", label: "Р", title: "Раса" },
   { key: "cls", label: "К", title: "Класс" },
@@ -70,6 +76,29 @@ function osa(app) {
 const RENDERING = () => foundry.appv1?.api?.Application?.RENDER_STATES?.RENDERING ?? globalThis.Application?.RENDER_STATES?.RENDERING ?? 1;
 
 /** Перерисовка после записи состояния: системный render(false) во время рендера отбрасывается, поэтому ждём. */
+/** Клики витрины и лестницы перерисовывают окно: прокрутка сцены и списков не должна прыгать наверх */
+function keepScroll(app, o) {
+  const root = app.element?.[0] ?? app.element;
+  const body = root?.querySelector?.(".os-ccw-body");
+  if (!body) { o.keepScroll = null; return; }
+  const inner = {};
+  root.querySelectorAll("[data-scroll]").forEach((el) => { inner[el.dataset.scroll] = [el.scrollTop, el.scrollLeft]; });
+  const cart = root.querySelector(".osa-cart ol");
+  if (cart) inner.__cart = cart.scrollTop;
+  o.keepScroll = { step: app.step, top: body.scrollTop, inner };
+}
+
+function restoreScroll(form, o, step) {
+  const k = o.keepScroll;
+  o.keepScroll = null;
+  if (!k || k.step !== step) return;
+  const body = form.querySelector(".os-ccw-body");
+  if (body) body.scrollTop = k.top;
+  form.querySelectorAll("[data-scroll]").forEach((el) => { const v = k.inner[el.dataset.scroll]; if (v) { el.scrollTop = v[0]; el.scrollLeft = v[1]; } });
+  const cart = form.querySelector(".osa-cart ol");
+  if (cart && k.inner.__cart != null) cart.scrollTop = k.inner.__cart;
+}
+
 function rerender(app) {
   const o = osa(app);
   if (o.rr) return;
@@ -78,6 +107,7 @@ function rerender(app) {
     if (!app.rendered && app._state !== RENDERING()) { o.rr = false; return; }
     if (app._state === RENDERING() && n < 60) { setTimeout(() => tick(n + 1), 30); return; }
     o.rr = false;
+    keepScroll(app, o);
     try { app._capturePendingScroll?.(); } catch (e) { /* ignore */ }
     app.render(false);
   };
@@ -214,18 +244,19 @@ function buildHTML(app, data, pre) {
   const dir = pre.dir;
   const prevFlow = o.prevFlow;
   const ctx = makeCtx(app, data);
+  const titles = titlesOf(app);
   // класс osw на форме выключает старые правила .os-ccw из Order.css (они сами исключают .osw *)
   return `
     <form class="os-ccw osa-form osw" autocomplete="off">
       <header class="os-ccw-header${dir ? " is-enter" : ""}">
         <div class="osa-stepno" aria-hidden="true"><b>${pad2(Math.max(1, idx + 1))}</b><span>/${pad2(flow.length)}</span></div>
         <div class="osa-headtext">
-          <h2 class="os-ccw-title">${esc(TITLES[step] ?? data.stepTitle)}</h2>
-          <div class="os-ccw-progress">Шаг ${esc(data.stepHuman)} из ${esc(data.stepTotal)} — ${esc(data.stepTitle)}</div>
+          <h2 class="os-ccw-title">${esc(titles[step] ?? data.stepTitle)}</h2>
+          <div class="os-ccw-progress">Шаг ${esc(data.stepHuman)} из ${esc(data.stepTotal)} — ${esc(titles[step] ?? data.stepTitle)}</div>
         </div>
         ${segsHTML(flow, step)}
       </header>
-      ${pathHTML(flow, step, TITLES, prevFlow)}
+      ${pathHTML(flow, step, titles, prevFlow)}
       <div class="osa-stagewrap">
         <section class="os-ccw-body">
           <div class="osa-stage${dir > 0 ? " is-enter-r" : dir < 0 ? " is-enter-l" : ""}" data-stage="${step}">${bodyHTML(ctx)}</div>
@@ -252,9 +283,9 @@ function bodyHTML(c) {
     case S.MAG_AFFINITY: return c.data.isMagAffinity ? affinityHTML(c) : "";
     case S.RACE: return raceHTML(c);
     case S.CLASS: return classHTML(c);
-    case S.PERK_POINTS: return c.data.isPerkPoints ? perkHTML(c) : "";
-    case S.BASE_EQUIPMENT: return c.data.isBaseEquipment ? baseEqHTML(c) : "";
-    case S.SPECIALIZED_EQUIPMENT: return c.data.isSpecializedEquipment ? specEqHTML(c) : "";
+    case S.PERK_POINTS: return c.data.isPerkPoints ? courseHTML(c) : "";
+    case S.BASE_EQUIPMENT: return c.data.isBaseEquipment ? arsenalHTML(c, { withKit: true, withSpec: arsenalMerged(c.app) }) : "";
+    case S.SPECIALIZED_EQUIPMENT: return c.data.isSpecializedEquipment ? arsenalHTML(c, { withKit: false, withSpec: true }) : "";
     case S.ACADEMY: return academyHTML(c);
     case S.RANK_UP: return rankHTML(c);
     case S.SUMMARY: return summaryHTML(c);
@@ -271,7 +302,7 @@ function introHTML(c) {
       <p class="osa-lead">Этот помощник проведёт по базовым шагам создания персонажа: магический потенциал, предрасположенность, раса, класс, при необходимости распределение О.П., базовую и специализированную экипировку бойца, затем очки за Академию и повышение до 1 ранга.</p>
     </div>
     <ol class="osa-sec osa-route">
-      ${route.map((s, i) => `<li style="--i:${i}"><b>${pad2(i + 1)}</b><span>${esc(TITLES[s])}</span></li>`).join("")}
+      ${route.map((s, i) => `<li style="--i:${i}"><b>${pad2(i + 1)}</b><span>${esc(titlesOf(c.app)[s])}</span></li>`).join("")}
       ${hasClassSteps ? "" : '<li class="is-ghost" title="Шаги появятся, если их настроил класс"><b>+</b><span>О.П. и экипировка, если их даёт класс</span></li>'}
     </ol>
     <p class="osa-sec notes osa-note">Важно: магическая прокачка Академии и магическая/классовая прокачка первого ранга теперь выдаются прямо в этом помощнике, без отдельного ручного дописывания текстом.</p>`;
@@ -368,24 +399,69 @@ function cardArt(e, fallback) {
   return src ? `<img src="${esc(src)}" alt="" loading="lazy">` : `<span class="osa-card-ph">${ic(fallback)}</span>`;
 }
 
+/** Перезарядка в данных бывает заглушкой (0, 666): показываем только правдоподобную */
+function cooldownText(v) {
+  const s = String(v ?? "").trim();
+  if (!s) return "";
+  const n = Number(s);
+  if (Number.isFinite(n) && (n <= 0 || n > 20)) return "";
+  return `Перезарядка ${s}`;
+}
+
+const RSKILL_CAP = 6;
+
+/** Навыки выбранной расы: что каждый даёт, а не только названия. До двух навыков раскрыты сразу. */
+function raceSkillsHTML(c, sel, uuid) {
+  const list = Array.isArray(sel?.system?.Skills) ? sel.system.Skills.filter((s) => s?.name) : [];
+  if (!list.length) return "";
+  const pick = !!sel.system.selectOneSkill && list.length > 1;
+  const opened = c.o.rskillOpen?.uuid === uuid ? c.o.rskillOpen.set : null;
+  const items = list.map((s, i) => {
+    const y = s.system || {};
+    const desc = plain(y.Description || y.description, 0, { breaks: true });
+    const cond = plain(y.EffectConditions, 0, { breaks: true });
+    const chips = [String(y.ActionCost ?? "").trim(), cooldownText(y.Cooldown), Number(y.Damage) > 0 ? `Урон ${Number(y.Damage)}` : ""].filter(Boolean);
+    const open = opened ? opened.has(i) : list.length <= 2;
+    const art = img(s);
+    return `<details class="osa-rskill" data-rskill="${i}"${open ? " open" : ""}>
+      <summary>
+        <span class="osa-rskill-ic">${art ? `<img src="${esc(art)}" alt="" loading="lazy">` : ic("i-race")}</span>
+        <span class="osa-rskill-name">${esc(s.name)}</span>
+        ${chips.length ? `<span class="osa-rskill-chips">${chips.map((t) => `<span>${esc(t)}</span>`).join("")}</span>` : ""}
+        <span class="osa-rskill-caret" aria-hidden="true">${ic("i-chevron")}</span>
+      </summary>
+      <div class="osa-rskill-body">
+        ${desc ? `<p>${esc(desc)}</p>` : '<p class="is-empty">Описание не заполнено.</p>'}
+        ${cond ? `<p class="osa-rskill-cond"><b>Условие:</b> ${esc(cond)}</p>` : ""}
+      </div>
+    </details>`;
+  }).join("");
+  const note = pick ? "Один на выбор — выберете после «Далее»" : list.length > 1 ? "Персонаж получит все" : "Персонаж получит его";
+  // длинный список (Инсектоид, Зверолюд) не выталкивает галерею: сначала RSKILL_CAP навыков и кнопка «показать все»
+  const long = list.length > RSKILL_CAP;
+  const capped = long && c.o.rskillAll !== uuid;
+  return `<section class="osa-rskills${list.length > 4 ? " is-many" : ""}${capped ? " is-capped" : ""}" aria-label="Навыки расы">
+    <header class="osa-rskills-head"><span>Навыки расы <b>${list.length}</b></span><em>${note}</em></header>
+    <div class="osa-rskill-list" id="osa-rskills-${esc(c.app.appId)}">${items}</div>
+    ${long ? `<button type="button" class="osa-more osa-rskill-all" data-rskill-all aria-controls="osa-rskills-${esc(c.app.appId)}" aria-expanded="${!capped}"><span>${capped ? `Показать все навыки · ${list.length}` : "Свернуть список"}</span>${ic("i-chevron")}</button>` : ""}
+  </section>`;
+}
+
 function raceHTML(c) {
   const { app, data } = c;
   const uuid = data.raceUuid;
   const sel = entry(uuid);
   const name = data.selectedRaceName || sel?.name || "";
   const advs = sel ? advTexts(app, sel.system) : [];
-  const skills = Array.isArray(sel?.system?.Skills) ? sel.system.Skills.map((s) => s?.name).filter(Boolean) : [];
   const hero = uuid ? `
     <div class="osa-pick-hero">
       <div class="osa-photo${img(sel) ? " has-art" : ""}">${img(sel) ? `<img src="${esc(img(sel))}" alt="">` : '<svg class="osa-photo-empty" viewBox="0 0 100 100" aria-hidden="true"><use href="#osa-sil-cadet"/></svg>'}</div>
       <div class="osa-pick-info">
         <div class="osa-pick-row"><strong class="osa-pick-name">Выбрана раса: ${esc(name)}</strong><span class="osa-pick-tag">${ic("i-check")}Раса</span></div>
         ${advs.length ? `<div class="os-pill-list">${advs.map((t) => `<span class="os-pill"><span class="os-pill-text">${esc(t)}</span></span>`).join("")}</div>` : ""}
-        <dl class="osa-facts">
-          ${sel?.system?.lifeExpectancy ? `<div><dt>Жизнь</dt><dd>${esc(sel.system.lifeExpectancy)}</dd></div>` : ""}
-          <div><dt>Навыки расы</dt><dd>${skills.length ? esc(skills.join(", ")) : "—"}${sel?.system?.selectOneSkill && skills.length > 1 ? " · один на выбор" : ""}</dd></div>
-        </dl>
+        ${sel?.system?.lifeExpectancy ? `<dl class="osa-facts"><div><dt>Жизнь</dt><dd>${esc(sel.system.lifeExpectancy)}</dd></div></dl>` : ""}
       </div>
+      ${raceSkillsHTML(c, sel, uuid)}
     </div>` : "";
   return `
     <p class="osa-sec osa-lead">Добавьте <strong>расу</strong>. Раса будет добавлена в персонажа и применит бонусы/штрафы.</p>
@@ -618,13 +694,41 @@ function magicBlockHTML(c, { prefix, drop, title, available }) {
   const actions = name
     ? mini(`clear-${prefix}-spell`, "Очистить", "i-x") + mini(`skip-${prefix}-magic`, "Пропустить маг. прокачку", "i-skip")
     : skipped ? mini(`clear-${prefix}-spell`, "Сбросить", "i-reload") : mini(`skip-${prefix}-magic`, "Пропустить маг. прокачку", "i-skip");
+  const drop1 = dropHTML({ drop, name, skipped, label: "Маг. прокачка", skippedText: "Маг. прокачка будет пропущена", newLabel: "Новое заклинание", emptyTitle: "Или перетащите сюда своё заклинание", actions, icon: "i-rune", openUuid: c.st[`${prefix}SpellNewUuid`] });
+  const ladder = ladderBlockHTML(c.app, { keys: LADDER_KEYS[`${prefix}Spell`], affinity: c.st.magAffinity, skipped });
+  if (ladder) {
+    return `<div class="osa-sec osa-block is-ladder">
+      <h3 class="osa-h3"><span>${title}</span></h3>
+      ${ladder}
+      <div class="os-ccw-dropwrap osa-split is-compact">${drop1}</div></div>`;
+  }
   return `<div class="osa-sec osa-block">
     <h3 class="osa-h3"><span>${title}</span></h3>
     <div class="os-ccw-dropwrap osa-split">
-      ${dropHTML({ drop, name, skipped, label: "Маг. прокачка", skippedText: "Маг. прокачка будет пропущена", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions, icon: "i-rune", openUuid: c.st[`${prefix}SpellNewUuid`] })}
+      ${drop1}
       <div class="osa-or"><span>или повысить уровень существующего</span>
         ${upgradeListHTML({ name: `${prefix}SpellUpgradeId`, items: d.spells, value: d[`${prefix}SpellUpgradeId`], kind: "Заклинание" })}</div>
     </div></div>`;
+}
+
+/** Блок классового навыка ранга; закрывающий </div> и примечание добавляет rankHTML */
+function skillBlockHTML(c, skillActions) {
+  const d = c.data;
+  const drop1 = dropHTML({ drop: "rank-skill", name: d.rankSkillNewName, skipped: d.rankSkillSkipped, label: "Классовый навык", skippedText: "Классовый навык будет пропущен", newLabel: "Новый навык/перк", emptyTitle: "Или перетащите сюда свой навык или перк", actions: skillActions, icon: "i-tech", openUuid: c.st.rankSkillNewUuid });
+  const ladder = ladderBlockHTML(c.app, { keys: LADDER_KEYS.rankSkill, skipped: d.rankSkillSkipped });
+  if (ladder) {
+    return `<div class="osa-sec osa-block is-ladder">
+      <h3 class="osa-h3"><span>Классовый навык</span></h3>
+      ${ladder}
+      <div class="os-ccw-dropwrap osa-split is-compact">${drop1}</div>`;
+  }
+  return `<div class="osa-sec osa-block">
+      <h3 class="osa-h3"><span>Классовый навык</span></h3>
+      <div class="os-ccw-dropwrap osa-split">
+        ${drop1}
+        <div class="osa-or"><span>или повысить уровень существующего</span>
+          ${upgradeListHTML({ name: "rankSkillUpgradeId", items: d.skills, value: d.rankSkillUpgradeId, kind: "Способность / перк", group: "circle-perk" })}</div>
+      </div>`;
 }
 
 function academyHTML(c) {
@@ -652,13 +756,7 @@ function rankHTML(c) {
     <div class="osa-sec osa-block">${boardHTML({ title: "Очки ранга", limiter: lim, chars: c.chars, idp: "osa-ccw", slots: SLOTS_RANK.map((n) => ({ name: n, value: d[n] || "" })) })}
       <p class="notes">Нельзя вкладывать больше 1 очка в одну характеристику за этот шаг. Лимитер нового ранга: <strong>+${lim}</strong>.</p></div>
     ${magicBlockHTML(c, { prefix: "rank", drop: "rank-spell", title: "Маг. прокачка ранга", available: d.rankMagicAvailable })}
-    <div class="osa-sec osa-block">
-      <h3 class="osa-h3"><span>Классовый навык</span></h3>
-      <div class="os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "rank-skill", name: d.rankSkillNewName, skipped: d.rankSkillSkipped, label: "Классовый навык", skippedText: "Классовый навык будет пропущен", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: skillActions, icon: "i-tech", openUuid: c.st.rankSkillNewUuid })}
-        <div class="osa-or"><span>или повысить уровень существующего</span>
-          ${upgradeListHTML({ name: "rankSkillUpgradeId", items: d.skills, value: d.rankSkillUpgradeId, kind: "Способность / перк", group: "circle-perk" })}</div>
-      </div>
+    ${skillBlockHTML(c, skillActions)}
       <p class="notes">Расовые навыки сюда не попадают и не могут быть повышены за очко классового навыка.</p>
     </div>
     <p class="osa-sec notes osa-note">Нельзя вкладывать больше 1 очка в одну характеристику за этот шаг. Для магии и классового навыка логика такая же, как в обычном окне повышения ранга: можно взять новый Item или повысить уровень существующего. О.О сохраняются, кроме достижения максимального уровня.</p>`;
@@ -728,7 +826,7 @@ function dossierHTML(c) {
         <span>${rank ? "Боец" : "Курсант"} · ранг <em class="osa-rankval">${rank}</em></span>
       </div>
     </div>
-    <dl class="osa-dos-tags">
+    ${shopKind(c) ? shopDossierHTML(c, shopKind(c)) : `<dl class="osa-dos-tags">
       ${tag("Потенциал", st.magPotentialTier ? `${esc(st.magPotentialTier)}${st.magPotentialBonus ? ` <b>+${esc(st.magPotentialBonus)}</b>` : ""}` : "—")}
       ${tag("Стихия", c.noMagic ? "нет" : aff ? `<i class="osa-el" style="--wc:${aff.color}">${ic(`el-${aff.el}`)}</i>${esc(aff.short)}` : st.magAffinity ? esc(st.magAffinity) : "—")}
       ${tag("Раса", raceName ? esc(raceName) : "—", racePending ? ' class="is-pending"' : "")}
@@ -739,19 +837,53 @@ function dossierHTML(c) {
     </div>
     ${showBudgets ? `<div class="osa-dos-budgets">
       <span class="${pp.budget && pp.spent >= pp.budget ? "is-full" : ""}" title="Очки перков: потрачено из бюджета">О.П. <b>${Number(pp.spent) || 0}</b><small>/${Number(pp.budget) || 0}</small></span>
-      <span class="${eq.budget && eq.spent >= eq.budget ? "is-full" : ""}" title="Очки экипировки: потрачено из бюджета">О.Э. <b>${Number(eq.spent) || 0}</b><small>/${Number(eq.budget) || 0}</small></span></div>` : ""}
+      <span class="${eq.budget && eq.spent >= eq.budget ? "is-full" : ""}" title="Очки экипировки: потрачено из бюджета">О.Э. <b>${Number(eq.spent) || 0}</b><small>/${Number(eq.budget) || 0}</small></span></div>` : ""}`}
   </aside>`;
+}
+
+/** Витрина на шаге: «op» курс, «kit» только комплект, «spec» только О.Э., «both» общий арсенал */
+function shopKind(c) {
+  const d = c.data;
+  if (c.step === S.PERK_POINTS && d.isPerkPoints) return "op";
+  if (c.step === S.BASE_EQUIPMENT && d.isBaseEquipment) return arsenalMerged(c.app) ? "both" : "kit";
+  if (c.step === S.SPECIALIZED_EQUIPMENT && d.isSpecializedEquipment) return "spec";
+  return "";
+}
+
+/* ---------- «Далее» под замком (module/ui/academy/gate.js) ---------- */
+
+/** Состояние мастера с учётом ещё не записанных полей формы — так же, как его читает _onNext */
+function gateMissing(app, { data = osa(app).lastData || {}, st = app.state || {} } = {}) {
+  try {
+    return missingFor(app, { step: app.step, data, st, keys: LADDER_KEYS, merged: arsenalMerged(app) });
+  } catch (err) {
+    console.warn("[Академия] проверка «Далее»", err);
+    return [];
+  }
+}
+
+/** После рендера и при вводе в поля: замок на месте, снятие замка — короткий отклик */
+function bindGate(app, form) {
+  const o = osa(app);
+  bindGateLive(form, {
+    memo: o, step: app.step, last: app.step >= S.SUMMARY,
+    check: () => gateMissing(app, { st: liveState(app) }),
+    onReady: (silent) => { o.fx.replay(form.querySelector(".osa-nextgate"), "is-ready"); if (!silent) sfx("pointAdd", 1); }
+  });
 }
 
 function footerHTML(c) {
   const d = c.data;
   const last = c.step >= S.SUMMARY;
+  const hasRequired = (d.perkAllocation?.courses || []).some((v) => v.required);
+  const note = c.footNote && c.footNote.text ? `<span class="osa-foot-note${c.footNote.warn ? " is-warn" : ""}">${c.footNote.warn ? ic("i-alert") : ""}${esc(c.footNote.text)}</span>` : "";
   return `<footer class="os-ccw-footer">
     <button type="button" class="osa-btn is-ghost" data-action="cancel">${ic("i-close")}Закрыть</button>
     <div class="os-ccw-spacer"></div>
-    ${d.isPerkPoints ? `<button type="button" class="osa-btn" data-action="skip-perk-points">${ic("i-skip")}Пропустить</button>` : ""}
+    ${note}
+    ${d.isPerkPoints && !hasRequired ? `<button type="button" class="osa-btn" data-action="skip-perk-points">${ic("i-skip")}Пропустить</button>` : ""}
     ${d.canBack ? `<button type="button" class="osa-btn" data-action="back">${ic("i-arrow-l")}Назад</button>` : ""}
-    <button type="button" class="osa-btn os-ccw-primary" data-action="next">${esc(d.nextLabel)}${ic(last ? "i-check" : "i-arrow-r")}</button>
+    ${gateHTML({ appId: c.app.appId, label: d.nextLabel, last, missing: gateMissing(c.app, { data: d, st: c.st }) })}
   </footer>`;
 }
 
@@ -778,10 +910,13 @@ function afterRender(app, html) {
 
   bindForm(app, form);
   form.querySelectorAll(".osa-stage > .osa-sec").forEach((s, i) => s.style.setProperty("--i", i));
-  if (dir) { const body = form.querySelector(".os-ccw-body"); if (body) body.scrollTop = 0; }
+  if (dir) { const body = form.querySelector(".os-ccw-body"); if (body) body.scrollTop = 0; o.keepScroll = null; }
+  else restoreScroll(form, o, step);
 
   fx.setGiant(GIANT[step] ?? "");
-  requestAnimationFrame(() => placePathCursor(fx, form, !!dir || !!o.prevFlow));
+  // курсор дорожки едет только при смене шага или длины дорожки, а не на каждый клик внутри шага
+  const flowMoved = !!o.prevFlow && o.prevFlow.length !== flow.length;
+  requestAnimationFrame(() => placePathCursor(fx, form, !!dir || flowMoved));
   if (dir) stepFx(fx, form, dir);
   if (o.prevFlow && o.prevFlow.length !== flow.length) sfx("pathInsert");
   o.prevFlow = flow;
@@ -851,10 +986,53 @@ function bindForm(app, form) {
   bindDropSounds(form);
   bindOpen(form, app.actor);
   bindDescToggle(app, form);
+  bindRaceSkills(app, form);
+  bindGate(app, form);
+  if (o.lastData && [S.PERK_POINTS, S.BASE_EQUIPMENT, S.SPECIALIZED_EQUIPMENT].includes(app.step)) {
+    bindShop(app, form, { o, fx, data: o.lastData, rerender, deny });
+  }
+  if (app.step === S.ACADEMY) bindLadder(app, form, { o, fx, rerender, deny, keys: LADDER_KEYS.academySpell });
+  if (app.step === S.RANK_UP) {
+    bindLadder(app, form, { o, fx, rerender, deny, keys: LADDER_KEYS.rankSpell });
+    bindLadder(app, form, { o, fx, rerender, deny, keys: LADDER_KEYS.rankSkill });
+  }
 }
+
+/* ключи состояния для лестниц: новый Item из компендиума или повышение своего */
+const LADDER_KEYS = {
+  academySpell: { id: "academy-spell", kind: "spell", newUuid: "academySpellNewUuid", newName: "academySpellNewName", upgrade: "academySpellUpgradeId", skipped: "academyMagicSkipped" },
+  rankSpell: { id: "rank-spell", kind: "spell", newUuid: "rankSpellNewUuid", newName: "rankSpellNewName", upgrade: "rankSpellUpgradeId", skipped: "rankMagicSkipped" },
+  rankSkill: { id: "rank-skill", kind: "skill", newUuid: "rankSkillNewUuid", newName: "rankSkillNewName", upgrade: "rankSkillUpgradeId", skipped: "rankSkillSkipped" }
+};
 
 /* Описание класса: три строки, кнопка «Развернуть» появляется, только если текст в них не влез.
    Раскрытие запоминается до смены класса и переживает перерисовки мастера. */
+/** Раскрытые навыки расы переживают перерисовку; звук только на клик, не на появление открытых <details> */
+function bindRaceSkills(app, form) {
+  const o = osa(app);
+  const uuid = app.state?.raceUuid || "";
+  const boxes = [...form.querySelectorAll(".osa-rskill")];
+  if (!boxes.length) return;
+  const all = form.querySelector("[data-rskill-all]");
+  all?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    const sec = all.closest(".osa-rskills");
+    const open = sec.classList.contains("is-capped");
+    sec.classList.toggle("is-capped", !open);
+    all.setAttribute("aria-expanded", String(open));
+    all.querySelector("span").textContent = open ? "Свернуть список" : `Показать все навыки · ${boxes.length}`;
+    o.rskillAll = open ? uuid : null;
+    sfx(open ? "popupLow" : "moveLow");
+  });
+  boxes.forEach((d) => d.querySelector("summary")?.addEventListener("click", () => {
+    const willOpen = !d.open;
+    sfx(willOpen ? "popupLow" : "moveLow");
+    requestAnimationFrame(() => {
+      o.rskillOpen = { uuid, set: new Set(boxes.filter((b) => b.open).map((b) => Number(b.dataset.rskill))) };
+    });
+  }));
+}
+
 function bindDescToggle(app, form) {
   const o = osa(app);
   const box = form.querySelector(".osa-desc");
@@ -1071,6 +1249,34 @@ function deny(app, { text = "", trauma = 0.3, target = '[data-action="next"]', s
   o.fx.replay(el.querySelector(target), "is-deny");
 }
 
+/** «Далее» общего «Арсенала»: сначала проверка О.Э., потом комплект и покупки; при ошибке покупок комплект откатывается */
+async function arsenalNext(app, event) {
+  event?.preventDefault?.();
+  const spec = await app._getSpecializedEquipmentAllocationData();
+  if (spec.spent > spec.budget) {
+    ui.notifications.warn("Вы выбрали больше вариантов, чем позволяет запас О.Э.");
+    return;
+  }
+  const base = await app._applyBaseEquipmentSelections();
+  if (base === false) return;
+  const baseIds = Array.isArray(base) ? base.map((i) => i.id).filter(Boolean) : [];
+  const bought = await app._applySpecializedEquipmentSelections();
+  if (bought === false) {
+    if (baseIds.length) await app.actor.deleteEmbeddedDocuments("Item", baseIds);
+    return;
+  }
+  const boughtIds = Array.isArray(bought) ? bought.map((i) => i.id).filter(Boolean) : [];
+  app.state.allocatedBaseEquipmentNames = Array.isArray(base) ? base.map((i) => i.name).filter(Boolean) : [];
+  app.state.allocatedSpecializedEquipmentNames = Array.isArray(bought) ? bought.map((i) => i.name).filter(Boolean) : [];
+  const all = [...baseIds, ...boughtIds];
+  app._registerUndo(S.BASE_EQUIPMENT, async () => {
+    const alive = all.filter((id) => app.actor.items.get(id));
+    if (alive.length) await app.actor.deleteEmbeddedDocuments("Item", alive);
+  });
+  app.step = app._getNextFlowStep(S.BASE_EQUIPMENT);
+  return app.render(false);
+}
+
 /* ================================================================== патч класса */
 
 export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
@@ -1091,6 +1297,26 @@ export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
     }
   });
 
+  // «Арсенал»: при базовой и спец. экипировке оба шага идут одним экраном и применяются одним «Далее»
+  const flowDesc = Object.getOwnPropertyDescriptor(P, "stepFlow");
+  if (flowDesc?.get) {
+    Object.defineProperty(P, "stepFlow", {
+      configurable: true,
+      get() {
+        const flow = flowDesc.get.call(this);
+        return arsenalMerged(this) ? flow.filter((s) => s !== S.SPECIALIZED_EQUIPMENT) : flow;
+      }
+    });
+  }
+  const clearLater = P._clearLaterStateForStep;
+  P._clearLaterStateForStep = function (step) {
+    // возврат на «Арсенал» не должен стирать покупки за О.Э.: они на том же экране
+    const keep = step === S.BASE_EQUIPMENT && arsenalMerged(this) ? this.state.specializedEquipmentSelections : null;
+    const r = clearLater.call(this, step);
+    if (keep) this.state.specializedEquipmentSelections = keep;
+    return r;
+  };
+
   // Если разметка не построилась, окно открывается системным шаблоном: механика мастера доступна всегда
   const systemTemplate = desc.get.call(Cls).template;
   Object.defineProperty(P, "template", {
@@ -1105,7 +1331,9 @@ export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
     this._osaFallback = false;
     try {
       await ensureCatalog(this);
+      if (this.step === S.ACADEMY || this.step === S.RANK_UP) await preloadLadders(this);
       osa(this).pre = pre;
+      osa(this).lastData = data;
       data.osaHTML = buildHTML(this, data, pre);
     } catch (err) {
       console.error("[Академия] разметка мастера", err);
@@ -1146,10 +1374,22 @@ export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
     if (String(before ?? "") === String(after ?? "")) return r;
     if (name === "raceUuid" || name === "classUuid") {
       sfx(after ? "cardPick" : "ripLow");
+      // карточка, по которой кликнули, остаётся на месте, даже если блок выбранной расы или класса вырос
+      const sel = `[data-osa-pick][data-uuid="${CSS.escape(after || "")}"]`;
+      const old = after ? this.element?.[0]?.querySelector(sel) : null;
+      const anchor = old && (old.matches(":hover") || document.activeElement === old) ? old.getBoundingClientRect().top : null;
       if (after) o.post.push((f) => {
         o.fx.replay(f.querySelector(".osa-pick-hero"), "is-in");
         o.fx.flash("is-accent");
-        f.querySelector(`[data-osa-pick][data-uuid="${CSS.escape(after)}"]`)?.focus({ preventScroll: true });
+        const card = f.querySelector(sel);
+        const body = f.querySelector(".os-ccw-body");
+        if (card && body && anchor != null) {
+          const hold = () => { body.scrollTop += card.getBoundingClientRect().top - anchor; };
+          hold();
+          // системный _restorePendingScroll возвращает старую прокрутку в rAF — поправляем следом в том же кадре
+          requestAnimationFrame(hold);
+        }
+        card?.focus({ preventScroll: true });
       });
     }
     if (/^(academy|rank)\d$/.test(name) && !after) sfx("pointRemove");
@@ -1163,11 +1403,19 @@ export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
   P._onNext = async function (event) {
     const o = osa(this);
     if (o.rolling) { event?.preventDefault?.(); return; }
+    // замок: пока обязательное не сделано, шаг не применяется — подсказка над кнопкой говорит, чего не хватает
+    if (gateMissing(this, { st: liveState(this) }).length) {
+      event?.preventDefault?.();
+      deny(this, { trauma: 0.18 });
+      flashGate(this.element?.[0]);
+      return;
+    }
     const from = this.step;
     const snap = { kind: "next", step: from, col: from, values: actorValues(this.actor), done: false };
     o.nextSnap = snap;
     if (from === S.SUMMARY) sfx("choose");
     try {
+      if (from === S.BASE_EQUIPMENT && arsenalMerged(this)) return await arsenalNext(this, event);
       return await onNext.call(this, event);
     } finally {
       if (this.rendered && this.step === from && from !== S.SUMMARY && !this._osaClosing) deny(this);
@@ -1296,6 +1544,7 @@ export function patchCreationWizard(Cls = OrderCharacterCreationWizard) {
       o.fx.leave();
     }
     humStop(this.id || "order-character-creation-wizard");
+    o.railRO?.disconnect?.();
     o.fx.teardown();
     try { return await close.call(this, options); }
     finally {

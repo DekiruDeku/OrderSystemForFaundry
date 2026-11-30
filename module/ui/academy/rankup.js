@@ -13,18 +13,25 @@ import {
   pathHTML, segsHTML, hintHTML, placePathCursor, statsTableHTML, readStats, diffStats,
   boardHTML, tileClick, mini, dropHTML, upgradeListHTML, upgradeClick, stepFx, bindDropSounds, bindOpen
 } from "./kit.js";
+import { ladderBlockHTML, bindLadder, preloadLadders, laddersReady } from "./ladder.js";
+import { rankUpMissing, gateHTML, flashGate, liveState, bindGate } from "./gate.js";
 
 const TEMPLATE = "systems/Order/templates/academy/shell.hbs";
 const FLOW = [0, 1, 2, 3];
 const TITLES = { 0: "Характеристики", 1: "Маг. прокачка", 2: "Классовый навык", 3: "Итог" };
 const HINTS = {
   0: [["ЛКМ", "очко в характеристику"], ["ЛКМ ещё раз", "забрать очко"]],
-  1: [["Перетащить", "заклинание в ячейку"], ["ЛКМ", "повысить существующее"]],
-  2: [["Перетащить", "навык или перк в ячейку"], ["ЛКМ", "повысить существующий"]],
+  1: [["ЛКМ по кругу", "изучить или повысить"], ["ЛКМ ещё раз", "снять выбор"], ["Перетащить", "своё заклинание в ячейку"]],
+  2: [["ЛКМ по кругу", "изучить или повысить"], ["ЛКМ ещё раз", "снять выбор"], ["Перетащить", "свой навык в ячейку"]],
   3: [["Готово", "закрыть окно"]]
 };
 const SLOTS = ["stat1", "stat2"];
 const RERENDER_FIELDS = new Set(["stat1", "stat2", "spellUpgradeId", "skillUpgradeId"]);
+/* лестница кругов пишет те же ключи, что перетаскивание и список повышения */
+const LADDER_KEYS = {
+  1: { id: "spell", kind: "spell", newUuid: "spellNewUuid", newName: "spellNewName", upgrade: "spellUpgradeId" },
+  2: { id: "skill", kind: "skill", newUuid: "skillNewUuid", newName: "skillNewName", upgrade: "skillUpgradeId" }
+};
 
 function osr(app) {
   if (!app._osa) app._osa = { fx: new OsaFx(app), step: null, prevFlow: null, post: [], applied: {}, introDone: false, calls: 0 };
@@ -41,9 +48,16 @@ function rerender(app) {
     if (!app.rendered && app._state !== RENDERING()) { o.rr = false; return; }
     if (app._state === RENDERING() && n < 60) { setTimeout(() => tick(n + 1), 30); return; }
     o.rr = false;
+    const body = (app.element?.[0] ?? app.element)?.querySelector?.(".os-ccw-body");
+    o.keepScroll = body ? { step: app.step, top: body.scrollTop } : null;
     app.render(false);
   };
   setTimeout(tick, 0);
+}
+
+/** Что не сделано на шаге (замок «Далее»); при сбое проверки кнопка не блокируется, системная проверка останется */
+function gateMissing(app, st = app.state || {}) {
+  try { return rankUpMissing(app, st); } catch (err) { console.warn("[Академия] мастер ранга: проверка «Далее»", err); return []; }
 }
 
 const limiter = (app, rank) => {
@@ -82,7 +96,7 @@ function buildHTML(app, data, pre) {
         <button type="button" class="osa-btn is-ghost" data-action="cancel">${ic("i-close")}Закрыть</button>
         <div class="os-ccw-spacer"></div>
         ${data.canSkip ? `<button type="button" class="osa-btn" data-action="skip">${ic("i-skip")}Пропустить</button>` : ""}
-        <button type="button" class="osa-btn os-ccw-primary" data-action="next">${esc(data.nextLabel)}${ic(step >= 3 ? "i-check" : "i-arrow-r")}</button>
+        ${gateHTML({ appId: app.appId, label: data.nextLabel, last: step >= 3, missing: gateMissing(app) })}
       </footer>
       ${hintHTML(HINTS[step], `ОПБСАН · РАНГ ${newRank}`)}
     </form>`;
@@ -103,22 +117,16 @@ function bodyHTML(c) {
   if (step === 1) {
     return `
       <p class="osa-sec osa-lead"><strong>Маг. прокачка</strong>: выберите одно — изучить <strong>новое</strong> заклинание или <strong>повысить уровень</strong> существующего.</p>
-      <div class="osa-sec osa-block os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "spell", name: data.spellNewName, label: "Маг. прокачка", newLabel: "Новое заклинание", emptyTitle: "Перетащите Item заклинания сюда", actions: data.spellNewName ? mini("clear-spell", "Очистить", "i-x") : "", icon: "i-rune", openUuid: st.spellNewUuid })}
-        <div class="osa-or"><span>или повысить уровень существующего</span>
-          ${upgradeListHTML({ name: "spellUpgradeId", items: data.spells, value: data.spellUpgradeId, kind: "Заклинание", withNext: true })}</div>
-      </div>
+      ${pointBlockHTML(c, 1, dropHTML({ drop: "spell", name: data.spellNewName, label: "Маг. прокачка", newLabel: "Новое заклинание", emptyTitle: "Или перетащите сюда своё заклинание", actions: data.spellNewName ? mini("clear-spell", "Очистить", "i-x") : "", icon: "i-rune", openUuid: st.spellNewUuid }),
+        () => upgradeListHTML({ name: "spellUpgradeId", items: data.spells, value: data.spellUpgradeId, kind: "Заклинание", withNext: true }))}
       <p class="osa-sec notes">О.О у заклинаний сохраняются при повышении уровня. Исключение: при достижении <strong>максимального уровня</strong> прогресс становится 0.</p>
       ${data.levelingWindow ? '<p class="osa-sec notes osa-note">После повышения откроется окно <strong>«Прокачка»</strong>: новый уровень и выбор улучшения. На уровнях 3, 5, 7, 9, 11 — <strong>Эволюция</strong>: два улучшения или улучшение и новая версия заклинания.</p>' : ""}`;
   }
   if (step === 2) {
     return `
       <p class="osa-sec osa-lead"><strong>Классовый навык</strong>: выберите одно — получить <strong>новую</strong> способность/перк или <strong>повысить уровень</strong> существующего (кроме расовых).</p>
-      <div class="osa-sec osa-block os-ccw-dropwrap osa-split">
-        ${dropHTML({ drop: "skill", name: data.skillNewName, label: "Классовый навык", newLabel: "Новый навык/перк", emptyTitle: "Перетащите Item навыка/перка сюда", actions: data.skillNewName ? mini("clear-skill", "Очистить", "i-x") : "", icon: "i-tech", openUuid: st.skillNewUuid })}
-        <div class="osa-or"><span>или повысить уровень существующего</span>
-          ${upgradeListHTML({ name: "skillUpgradeId", items: data.skills, value: data.skillUpgradeId, kind: "Способность / перк", withNext: true, group: "circle-perk" })}</div>
-      </div>
+      ${pointBlockHTML(c, 2, dropHTML({ drop: "skill", name: data.skillNewName, label: "Классовый навык", newLabel: "Новый навык/перк", emptyTitle: "Или перетащите сюда свой навык или перк", actions: data.skillNewName ? mini("clear-skill", "Очистить", "i-x") : "", icon: "i-tech", openUuid: st.skillNewUuid }),
+        () => upgradeListHTML({ name: "skillUpgradeId", items: data.skills, value: data.skillUpgradeId, kind: "Способность / перк", withNext: true, group: "circle-perk" }))}
       <p class="osa-sec notes">О.О у навыков/перков сохраняются при повышении уровня. Исключение: при достижении <strong>максимального уровня</strong> прогресс становится 0.</p>
       ${data.levelingWindow ? '<p class="osa-sec notes osa-note">После повышения навыка откроется окно <strong>«Прокачка»</strong> с выбором улучшения (у перков — прежняя сводка). На уровнях 3, 5, 7, 9, 11 — <strong>Эволюция</strong>.</p>' : ""}`;
   }
@@ -135,6 +143,15 @@ function bodyHTML(c) {
     ${data.levelingWindow
       ? '<p class="osa-sec notes osa-note">Закройте окно. Улучшения за новые уровни выбираются в окне <strong>«Прокачка»</strong>: оно открывается само. Если выбор отложен, он ждёт там же — кнопка «Прокачка» рядом с «Фильтры» на вкладке способностей.</p>'
       : '<p class="osa-sec notes osa-note">Закройте окно. Сводки по повышению уровня навыков/заклинаний показываются отдельным окном автоматически.</p>'}`;
+}
+
+/** Лестница кругов + компактная ячейка для своего Item; без компендиума — прежний список повышения */
+function pointBlockHTML(c, step, drop, fallbackList) {
+  const ladder = ladderBlockHTML(c.app, { keys: LADDER_KEYS[step] });
+  if (ladder) return `<div class="osa-sec osa-block is-ladder">${ladder}<div class="os-ccw-dropwrap osa-split is-compact">${drop}</div></div>`;
+  if (!laddersReady(c.app)) return `<div class="osa-sec osa-block"><p class="notes">${ic("i-reload")}Загружаю круги из компендиума…</p></div>`;
+  return `<div class="osa-sec osa-block os-ccw-dropwrap osa-split">${drop}
+      <div class="osa-or"><span>или повысить уровень существующего</span>${fallbackList()}</div></div>`;
 }
 
 function dossierHTML(c) {
@@ -190,7 +207,8 @@ function afterRender(app, html) {
   el.classList.toggle("is-summary", step === 3);
 
   form.querySelectorAll(".osa-stage > .osa-sec").forEach((s, i) => s.style.setProperty("--i", i));
-  if (dir) { const body = form.querySelector(".os-ccw-body"); if (body) body.scrollTop = 0; }
+  if (dir) { const body = form.querySelector(".os-ccw-body"); if (body) body.scrollTop = 0; o.keepScroll = null; }
+  else if (o.keepScroll && o.keepScroll.step === app.step) { const body = form.querySelector(".os-ccw-body"); if (body) body.scrollTop = o.keepScroll.top; o.keepScroll = null; }
 
   // слушатели поверх системных
   form.querySelectorAll("[data-osa-tile]").forEach((tile) => tile.addEventListener("click", (ev) => {
@@ -205,9 +223,15 @@ function afterRender(app, html) {
   form.querySelectorAll('select[name="stat1"], select[name="stat2"]').forEach((s) => s.addEventListener("change", () => sfx(s.value ? "pointAdd" : "pointRemove", s.name === "stat2" ? 1 : 0)));
   bindDropSounds(form);
   bindOpen(form, app.actor);
+  if (LADDER_KEYS[step]) bindLadder(app, form, { o, fx, rerender, deny: () => deny(app), keys: LADDER_KEYS[step] });
+  bindGate(form, {
+    memo: o, step, last: step >= 3,
+    check: () => gateMissing(app, liveState(app)),
+    onReady: (silent) => { fx.replay(form.querySelector(".osa-nextgate"), "is-ready"); if (!silent) sfx("pointAdd", 1); }
+  });
 
   fx.setGiant(step === 3 ? `Ранг ${Number(app.actor?.system?.Rank) || newRank}` : `Ранг ${newRank}`);
-  requestAnimationFrame(() => placePathCursor(fx, form, !!dir || !!o.prevFlow));
+  requestAnimationFrame(() => placePathCursor(fx, form, !!dir));
   if (dir) stepFx(fx, form, dir);
   o.prevFlow = FLOW;
   o.step = step;
@@ -305,6 +329,11 @@ export function patchRankUpWizard(Cls = OrderRankUpWizard) {
     }
     const data = getData.call(this, options);
     o.pre = pre;
+    // круги из компендиума грузятся асинхронно: после загрузки окно перерисуется
+    if (!laddersReady(this) && !o.ladLoading) {
+      o.ladLoading = true;
+      preloadLadders(this).then(() => { o.ladLoading = false; if (this.step === 1 || this.step === 2) rerender(this); });
+    }
     this._osaFallback = false;
     try {
       data.osaHTML = buildHTML(this, data, pre);
@@ -341,6 +370,12 @@ export function patchRankUpWizard(Cls = OrderRankUpWizard) {
   P._onNext = async function (event) {
     const o = osr(this);
     const from = this.step;
+    if (from < 3 && gateMissing(this, liveState(this)).length) {
+      event?.preventDefault?.();
+      deny(this, '[data-action="next"]', 0.18);
+      flashGate(this.element?.[0]);
+      return;
+    }
     if (from === 0) o.snap = { step: 0, values: actorValues(this.actor) };
     if (from >= 3) sfx("choose");
     try {

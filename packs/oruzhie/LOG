@@ -1,3 +1,7 @@
-2026/08/03-14:13:56.319 ee4 Recovering log #646
-2026/08/03-14:13:56.434 ee4 Delete type=0 #646
-2026/08/03-14:13:56.435 ee4 Delete type=3 #644
+2026/11/30-06:58:48.866 5f74 Recovering log #901
+2026/11/30-06:58:48.872 5f74 Delete type=0 #901
+2026/11/30-06:58:48.872 5f74 Delete type=3 #900
+2026/11/30-07:05:31.466 453c Level-0 table #905: started
+2026/11/30-07:05:31.467 453c Level-0 table #905: 0 bytes OK
+2026/11/30-07:05:31.470 453c Delete type=0 #903
+2026/11/30-07:05:31.483 453c Manual compaction at level-0 from '!folders!4zRevFfmCtTBM0In' @ 72057594037927935 : 1 .. '!items!zHEhUdpdwfep5DjP' @ 0 : 0; will stop at (end)

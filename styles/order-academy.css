@@ -395,6 +395,53 @@ body > .os-ccw-floating-tooltip {
 .app.window-app.osi.osa .osa-btn[data-action="back"]:hover .ic { transform: translateX(-3px); }
 .app.window-app.osi .osa-btn.is-deny { animation: osa-deny 380ms var(--ease-out); }
 
+/* ---------- «Далее» под замком: пока обязательное не сделано, подсказка над кнопкой перечисляет, чего не хватает ---------- */
+.app.window-app.osi.osa .osa-nextgate { position: relative; z-index: 6; display: inline-flex; }
+.app.window-app.osi.osa .osa-nextgate-n {
+  display: inline-grid; place-items: center; min-width: 19px; height: 19px; padding: 0 5px; margin-left: -2px;
+  font: 800 11px/1 var(--f-num); letter-spacing: 0; font-variant-numeric: tabular-nums;
+  color: var(--ink-900); background: var(--gold); border-radius: 10px;
+}
+.app.window-app.osi.osa .osa-nextgate-n:empty { display: none; }
+.app.window-app.osi.osa .osa-nextgate.is-locked .os-ccw-primary { color: var(--paper-dim); background: rgba(var(--line-rgb), 0.1); box-shadow: inset 0 0 0 1px var(--line-2); cursor: not-allowed; }
+.app.window-app.osi.osa .osa-nextgate.is-locked .os-ccw-primary:hover { color: var(--paper); background: rgba(var(--line-rgb), 0.15); }
+.app.window-app.osi.osa .osa-nextgate.is-locked .os-ccw-primary:hover .ic,
+.app.window-app.osi.osa .osa-nextgate.is-locked .os-ccw-primary:active { transform: none; }
+.app.window-app.osi.osa .osa-nextgate.is-locked .os-ccw-primary:focus-visible { box-shadow: inset 0 0 0 2px var(--paper); }
+.app.window-app.osi.osa .osa-nextgate-tip {
+  position: absolute; right: 0; bottom: calc(100% + 12px);
+  display: grid; gap: 7px; width: max-content; max-width: min(340px, 70vw);
+  padding: 10px 14px 12px 12px;
+  font: 400 13px/1.35 var(--f-body); text-align: start; white-space: normal;
+  background: var(--ink-900);
+  box-shadow: inset 0 0 0 1px rgba(var(--osa-gold-rgb), 0.55), 0 12px 28px rgba(0, 0, 0, 0.45);
+  opacity: 0; visibility: hidden; transform: translateY(4px);
+  transition: opacity 140ms ease-out, transform 180ms var(--ease-enter), visibility 0s linear 180ms;
+  pointer-events: none;
+}
+.app.window-app.osi.osa .osa-nextgate-tip:empty { display: none; }
+.app.window-app.osi.osa .osa-nextgate-tip::after {
+  content: ""; position: absolute; right: 30px; bottom: -5px; width: 9px; height: 9px;
+  background: var(--ink-900); box-shadow: inset -1px -1px 0 rgba(var(--osa-gold-rgb), 0.55); transform: rotate(45deg);
+}
+.app.window-app.osi.osa .osa-nextgate.is-locked:hover .osa-nextgate-tip,
+.app.window-app.osi.osa .osa-nextgate.is-locked:focus-within .osa-nextgate-tip,
+.app.window-app.osi.osa .osa-nextgate.is-locked.is-open .osa-nextgate-tip { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.app.window-app.osi.osa .osa-nextgate-tip strong { font: 600 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--gold); }
+.app.window-app.osi.osa .osa-nextgate-tip ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi.osa .osa-nextgate-tip li { position: relative; padding-left: 14px; color: var(--paper); text-wrap: pretty; }
+.app.window-app.osi.osa .osa-nextgate-tip li::before { content: ""; position: absolute; left: 1px; top: 0.5em; width: 5px; height: 5px; background: var(--gold); transform: rotate(45deg); }
+.app.window-app.osi.osa .osa-nextgate-more { font-size: 12px; color: var(--mute); }
+/* замок снят: кнопка коротко вспыхивает и снова становится красной */
+.app.window-app.osi.osa .osa-nextgate.is-ready .os-ccw-primary { animation: osa-nextgate-ready 520ms var(--ease-out); }
+@keyframes osa-nextgate-ready { 0% { transform: none; filter: none; } 35% { transform: scale(1.06); filter: brightness(1.4); } 100% { transform: none; filter: none; } }
+body.order-no-animations .app.window-app.osi.osa .osa-nextgate.is-ready .os-ccw-primary { animation: none; }
+body.order-no-animations .app.window-app.osi.osa .osa-nextgate-tip { transform: none; transition: opacity 120ms ease-out, visibility 0s linear 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osi.osa .osa-nextgate.is-ready .os-ccw-primary { animation: none; }
+  .app.window-app.osi.osa .osa-nextgate-tip { transform: none; transition: opacity 120ms ease-out, visibility 0s linear 120ms; }
+}
+
 /* мини-кнопки ячеек и бросков */
 .app.window-app.osi.osa .os-ccw-mini {
   display: inline-flex; align-items: center; gap: 7px;
@@ -663,6 +710,52 @@ body > .os-ccw-floating-tooltip {
 .app.window-app.osi .osa-facts > div { display: grid; gap: 4px; min-width: 0; }
 .app.window-app.osi .osa-facts dt { font: 500 10.5px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
 .app.window-app.osi .osa-facts dd { margin: 0; font-size: 13px; line-height: 1.35; color: var(--paper); }
+
+/* ---------- навыки расы: что каждый даёт (раскрывающиеся строки на всю ширину карточки) ---------- */
+.app.window-app.osi .osa-rskills { grid-column: 1 / -1; display: grid; gap: 8px; min-width: 0; padding-top: 12px; border-top: 1px solid var(--line-2); }
+.app.window-app.osi .osa-rskills-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; }
+.app.window-app.osi .osa-rskills-head span { font: 500 11px/1 var(--f-display); letter-spacing: 0.16em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-rskills-head b { margin-left: 3px; font-weight: 700; color: var(--paper); }
+.app.window-app.osi .osa-rskills-head em { font-style: normal; font-size: 12px; line-height: 1.3; color: var(--paper-dim); }
+.app.window-app.osi .osa-rskill-list { display: grid; gap: 4px; min-width: 0; }
+@container (min-width: 700px) { .app.window-app.osi .osa-rskills.is-many .osa-rskill-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+.app.window-app.osi .osa-rskill { min-width: 0; background: rgba(var(--line-rgb), 0.04); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease; }
+.app.window-app.osi .osa-rskill[open] { background: rgba(var(--accent-rgb), 0.08); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.5); }
+.app.window-app.osi .osa-rskill > summary {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+  padding: 7px 10px 7px 8px; list-style: none; cursor: pointer;
+}
+.app.window-app.osi .osa-rskill > summary::-webkit-details-marker { display: none; }
+.app.window-app.osi .osa-rskill > summary:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--paper); }
+@media (hover: hover) and (pointer: fine) {
+  .app.window-app.osi .osa-rskill > summary:hover { background: rgba(var(--line-rgb), 0.05); }
+  .app.window-app.osi .osa-rskill > summary:hover .osa-rskill-name { color: var(--white); }
+}
+.app.window-app.osi .osa-rskill-ic { grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; overflow: hidden; background: var(--ink-700); }
+.app.window-app.osi .osa-rskill-ic img { width: 100%; height: 100%; object-fit: cover; border: 0; }
+.app.window-app.osi .osa-rskill-ic .ic { width: 16px; height: 16px; color: var(--mute); }
+.app.window-app.osi .osa-rskill-name { min-width: 0; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; transition: color var(--dur-s) ease; }
+.app.window-app.osi .osa-rskill-chips { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; gap: 4px; }
+.app.window-app.osi .osa-rskill-chips span { padding: 2px 6px; font-size: 11px; line-height: 1.3; color: var(--paper-dim); background: rgba(var(--line-rgb), 0.09); }
+.app.window-app.osi .osa-rskill-caret { grid-column: 3; grid-row: 1 / span 2; display: grid; color: var(--mute); }
+.app.window-app.osi .osa-rskill-caret .ic { width: 12px; height: 12px; stroke-width: 2.4; transform: rotate(90deg); transition: transform var(--dur-s) var(--ease-enter); }
+.app.window-app.osi .osa-rskill[open] .osa-rskill-caret .ic { transform: rotate(-90deg); }
+.app.window-app.osi .osa-rskill-body { display: grid; gap: 6px; padding: 0 12px 11px 48px; }
+.app.window-app.osi .osa-rskill[open] .osa-rskill-body { animation: osa-rskill-in 220ms var(--ease-enter); }
+.app.window-app.osi .osa-rskill-body p { margin: 0; max-width: 68ch; font-size: 13px; line-height: 1.5; color: var(--paper-dim); white-space: pre-line; overflow-wrap: break-word; text-wrap: pretty; }
+.app.window-app.osi .osa-rskill-body p.is-empty { color: var(--mute); font-style: italic; }
+.app.window-app.osi .osa-rskill-body .osa-rskill-cond { font-size: 12px; }
+.app.window-app.osi .osa-rskill-cond b { font-weight: 600; color: var(--paper); }
+/* длинный список: видны первые 6 (RSKILL_CAP в creation.js), остальные — по кнопке «Показать все» */
+.app.window-app.osi .osa-rskills.is-capped .osa-rskill:nth-child(n + 7) { display: none; }
+.app.window-app.osi.osa .osa-rskill-all { justify-self: start; }
+@keyframes osa-rskill-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+body.order-no-animations .app.window-app.osi .osa-rskill[open] .osa-rskill-body { animation: none; }
+body.order-no-animations .app.window-app.osi .osa-rskill-caret .ic { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osi .osa-rskill[open] .osa-rskill-body { animation: none; }
+  .app.window-app.osi .osa-rskill-caret .ic { transition: none; }
+}
 .app.window-app.osi .osa-opens { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 12.5px; color: var(--paper-dim); }
 .app.window-app.osi .osa-opens .ic { width: 14px; height: 14px; color: var(--accent); }
 .app.window-app.osi .osa-opens b { color: var(--white); font-weight: 700; }
@@ -1340,3 +1433,561 @@ body.order-no-animations .app.window-app.osi .osk-card.is-new { animation: none;
 .app.window-app.osi .osk-card.is-new { animation: none; }
 }
 body.order-no-animations .app.window-app.osi.osa .osa-more .ic { transition: none; }
+
+
+/* =========================================================================
+   ПРОКАЧКА И ВЫБОРЫ: витрина О.П., «Арсенал», лестница кругов, проверка класса
+   Разметка: module/ui/academy/course.js, ladder.js, codex.js. Выбранное — цвет игрока (--accent),
+   О.Э. и эволюция — золото, «бесплатно» и «готово» — мята.
+   ========================================================================= */
+.app.window-app.osi {
+  --osa-hi: color-mix(in srgb, var(--accent) 64%, #fff);
+  --osa-gold-rgb: 240, 195, 90;
+  --osa-cut: polygon(0 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+
+/* ---------- кошелёк: потрачено / бюджет, пипсы, остаток ---------- */
+.app.window-app.osi .osa-wallet {
+  position: relative;
+  display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; align-items: center; gap: 6px 14px;
+  padding: 11px 16px 12px;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: var(--osa-cut);
+  transition: box-shadow var(--dur-m) ease, background-color var(--dur-m) ease;
+}
+.app.window-app.osi .osa-wallet-name { font: 600 14px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-wallet-num { display: flex; align-items: baseline; gap: 4px; }
+.app.window-app.osi .osa-wallet-num b { font: 800 30px/0.9 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-wallet-num small { font: 700 14px/1 var(--f-num); color: var(--mute); }
+.app.window-app.osi .osa-wallet-pips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.app.window-app.osi .osa-wallet-pips i {
+  width: 18px; height: 10px;
+  background: rgba(var(--line-rgb), 0.12);
+  transform: skewX(-20deg);
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi .osa-wallet-pips i.is-on { background: var(--accent); box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45); }
+.app.window-app.osi .osa-wallet-pips i.is-over { background: var(--blood); }
+.app.window-app.osi .osa-wallet-pips i.is-gold { box-shadow: inset 0 -3px 0 var(--gold); }
+.app.window-app.osi .osa-wallet[data-unit="oe"] .osa-wallet-pips i.is-on { background: var(--gold); box-shadow: 0 0 10px rgba(var(--osa-gold-rgb), 0.45); }
+.app.window-app.osi .osa-wallet-pips i.is-pop { animation: osa-pip-pop 320ms var(--ease-snap); }
+.app.window-app.osi .osa-wallet-left { display: grid; justify-items: end; gap: 3px; text-align: end; }
+.app.window-app.osi .osa-wallet-left span { font: 600 11px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-wallet-left b { font: 800 22px/0.9 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-wallet-src { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--mute); }
+.app.window-app.osi .osa-wallet-src b { margin-left: 3px; font: 700 12.5px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper); }
+.app.window-app.osi .osa-wallet-src .is-gold b { color: var(--gold); }
+.app.window-app.osi .osa-wallet.is-full { box-shadow: inset 0 0 0 1px var(--mint); }
+.app.window-app.osi .osa-wallet.is-full .osa-wallet-left b { color: var(--mint); }
+.app.window-app.osi .osa-wallet.is-over { background: rgba(var(--blood-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--blood); }
+.app.window-app.osi .osa-wallet.is-over .osa-wallet-num b,
+.app.window-app.osi .osa-wallet.is-over .osa-wallet-left b { color: var(--blood); }
+.app.window-app.osi .osa-wallet.is-deny { animation: osa-deny 380ms var(--ease-out), osa-deny-ring 700ms ease-out; }
+
+/* ---------- метки и чипы ---------- */
+.app.window-app.osi .osa-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px 6px;
+  font: 600 11px/1.15 var(--f-display); letter-spacing: 0.07em; text-transform: uppercase; white-space: nowrap;
+  color: var(--paper-dim); background: rgba(var(--line-rgb), 0.08);
+}
+.app.window-app.osi .osa-tag .ic { width: 11px; height: 11px; stroke-width: 2.4; }
+.app.window-app.osi .osa-tag.is-mint { color: var(--mint); background: rgba(var(--mint-rgb), 0.12); }
+.app.window-app.osi .osa-tag.is-gold { color: var(--gold); background: rgba(var(--osa-gold-rgb), 0.14); }
+.app.window-app.osi .osa-tag.is-red { color: var(--red-text); background: rgba(var(--red-rgb), 0.14); }
+.app.window-app.osi .osa-tag.is-acc { color: var(--accent-ink); background: var(--accent); }
+
+.app.window-app.osi .osa-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 0 11px;
+  font: 600 11.5px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--paper-dim); background: rgba(var(--line-rgb), 0.05);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: color var(--dur-s) ease, background-color var(--dur-s) ease, box-shadow var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi .osa-chip .ic { width: 13px; height: 13px; }
+.app.window-app.osi .osa-chip:hover { color: var(--white); box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osa-chip:active { transform: scale(0.96); }
+.app.window-app.osi .osa-chip.is-on { color: var(--white); background: rgba(var(--accent-rgb), 0.22); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-subs { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.app.window-app.osi.osa .osa-btn.is-primary { color: var(--accent-ink); background: var(--accent); box-shadow: none; }
+.app.window-app.osi.osa .osa-btn.is-primary:hover { color: var(--accent-ink); background: var(--osa-hi); }
+
+/* ---------- витрина: рельс вариантов + полка ---------- */
+.app.window-app.osi .osa-shop { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: start; gap: 16px; }
+.app.window-app.osi .osa-shop.is-single { grid-template-columns: minmax(0, 1fr); }
+/* Рельс всегда вертикальный: длинный список прокручивается сам (data-scroll хранит позицию между перерисовками) */
+.app.window-app.osi .osa-rail { position: sticky; top: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; max-height: calc(100vh - 190px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(var(--line-rgb), 0.3) transparent; }
+.app.window-app.osi .osa-rail > * { flex-shrink: 0; }
+.app.window-app.osi .osa-rail-group { margin: 10px 0 3px; font: 600 11px/1.25 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-rail-group:first-child { margin-top: 0; }
+.app.window-app.osi .osa-railbtn {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px;
+  width: 100%; min-height: 46px; padding: 7px 9px 8px 13px;
+  text-align: start;
+  background: rgba(var(--line-rgb), 0.035);
+  transition: background-color var(--dur-s) ease;
+}
+.app.window-app.osi .osa-railbtn::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: transparent; transition: background-color var(--dur-s) ease; }
+.app.window-app.osi .osa-railbtn:hover { background: rgba(var(--line-rgb), 0.08); }
+.app.window-app.osi .osa-railbtn[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.18); }
+.app.window-app.osi .osa-railbtn[aria-selected="true"]::before { background: var(--accent); }
+.app.window-app.osi .osa-railbtn[aria-selected="true"] .osa-price small { color: var(--paper); }
+.app.window-app.osi .osa-railbtn-name { grid-column: 1 / -1; min-width: 0; font: 600 12.5px/1.15 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
+.app.window-app.osi .osa-railbtn-sub { grid-column: 1; grid-row: 2; align-self: center; font-size: 12px; line-height: 1.25; color: var(--mute); }
+.app.window-app.osi .osa-railbtn-sub b { color: var(--osa-hi); font-weight: 700; }
+.app.window-app.osi .osa-railbtn-sub .ic { width: 12px; height: 12px; stroke-width: 3; vertical-align: -1px; }
+.app.window-app.osi .osa-railbtn.is-done .osa-railbtn-sub b { color: var(--mint); }
+.app.window-app.osi .osa-railbtn.is-warn .osa-railbtn-sub { color: var(--gold); }
+.app.window-app.osi .osa-railbtn.is-empty .osa-railbtn-name { color: var(--mute); }
+.app.window-app.osi .osa-price {
+  grid-column: 2; grid-row: 2; align-self: end;
+  display: inline-flex; align-items: baseline; gap: 3px;
+  padding: 4px 7px 3px;
+  font: 800 15px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white);
+  background: rgba(var(--accent-rgb), 0.28);
+  clip-path: polygon(4px 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+}
+.app.window-app.osi .osa-price small { font: 600 11px/1 var(--f-display); letter-spacing: 0.06em; color: var(--paper-dim); }
+.app.window-app.osi .osa-price.is-free { padding: 5px 8px; font: 600 11px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); background: rgba(var(--mint-rgb), 0.14); }
+.app.window-app.osi .osa-price.is-oe { color: var(--gold); background: rgba(var(--osa-gold-rgb), 0.2); }
+/* Узкая колонка: рельс уже, карточки мельче, но список остаётся вертикальным — без горизонтальной прокрутки */
+@container (max-width: 600px) {
+  .app.window-app.osi .osa-shop { grid-template-columns: 168px minmax(0, 1fr); gap: 12px; }
+  .app.window-app.osi .osa-railbtn { grid-template-columns: minmax(0, 1fr); min-height: 42px; padding: 6px 8px 7px 11px; }
+  .app.window-app.osi .osa-railbtn-name { font-size: 12px; letter-spacing: 0.02em; }
+  .app.window-app.osi .osa-railbtn-sub { grid-column: 1; }
+  .app.window-app.osi .osa-price { grid-column: 1; grid-row: 3; justify-self: start; }
+  .app.window-app.osi .osa-wares { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+}
+@container (max-width: 400px) {
+  .app.window-app.osi .osa-shop { grid-template-columns: minmax(0, 1fr); }
+  .app.window-app.osi .osa-rail { position: static; max-height: 240px; }
+}
+
+.app.window-app.osi .osa-shelf { min-width: 0; display: grid; gap: 12px; align-content: start; }
+.app.window-app.osi .osa-shelf.is-in { animation: osa-shelf-in 280ms var(--ease-enter); }
+.app.window-app.osi .osa-shelf-head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px 14px;
+  padding-bottom: 10px; border-bottom: 1px solid var(--line-2);
+}
+.app.window-app.osi .osa-shelf-head h3 { grid-column: 1; margin: 0; font: 600 19px/1.1 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase; color: var(--white); text-wrap: balance; }
+.app.window-app.osi .osa-shelf-price { grid-column: 2; grid-row: 1 / span 2; display: grid; justify-items: end; gap: 3px; text-align: end; }
+.app.window-app.osi .osa-shelf-price b { font: 800 26px/0.9 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-shelf-price span { font: 600 11px/1.15 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-shelf-price.is-free b { font: 600 15px/1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mint); }
+.app.window-app.osi .osa-shelf-price.is-oe b { color: var(--gold); }
+.app.window-app.osi .osa-shelf-rule { grid-column: 1; margin: 0; max-width: 62ch; font-size: 13px; line-height: 1.45; color: var(--paper-dim); text-wrap: pretty; }
+.app.window-app.osi .osa-shelf-rule b { color: var(--white); font-variant-numeric: tabular-nums; }
+.app.window-app.osi .osa-shelf-path { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 12px; color: var(--mute); }
+.app.window-app.osi .osa-shelf-path .ic { width: 13px; height: 13px; }
+.app.window-app.osi .osa-shelf-head .osa-subs { grid-column: 1 / -1; }
+
+/* плитка элемента на полке */
+.app.window-app.osi .osa-wares { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; align-content: start; }
+.app.window-app.osi .osa-ware {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; gap: 3px 10px;
+  min-height: 58px; padding: 9px 10px 10px 13px;
+  text-align: start;
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.05), rgba(var(--line-rgb), 0.015));
+  box-shadow: inset 0 0 0 1px var(--line);
+  clip-path: var(--osa-cut);
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease, opacity var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi .osa-ware:hover { background-color: rgba(var(--line-rgb), 0.05); box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osa-ware:active { transform: scale(0.97); }
+.app.window-app.osi .osa-ware-kind { grid-column: 1; font: 500 11px/1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-ware-name { grid-column: 1; font: 600 15px/1.15 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--paper); text-wrap: balance; overflow-wrap: anywhere; }
+.app.window-app.osi .osa-ware-mark {
+  grid-column: 2; grid-row: 1 / span 2; align-self: start;
+  width: 20px; height: 20px; display: grid; place-items: center;
+  box-shadow: inset 0 0 0 1.5px var(--line-3);
+  transform: rotate(45deg) scale(0.8);
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease, transform 240ms var(--ease-snap);
+}
+.app.window-app.osi .osa-ware-mark .ic { width: 12px; height: 12px; transform: rotate(-45deg); stroke-width: 3; color: transparent; }
+.app.window-app.osi .osa-ware-meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.app.window-app.osi .osa-ware[aria-pressed="true"] { background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.3), rgba(var(--accent-rgb), 0.1)); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-ware[aria-pressed="true"] .osa-ware-name { color: var(--white); }
+.app.window-app.osi .osa-ware[aria-pressed="true"] .osa-ware-mark { background: var(--accent); box-shadow: none; transform: rotate(45deg) scale(1); }
+.app.window-app.osi .osa-ware[aria-pressed="true"] .osa-ware-mark .ic { color: var(--accent-ink); }
+.app.window-app.osi .osa-ware.is-owned { cursor: default; opacity: 0.5; background: none; box-shadow: none; outline: 1px dashed var(--line-3); outline-offset: -1px; }
+.app.window-app.osi .osa-ware.is-owned:active { transform: none; }
+.app.window-app.osi .osa-ware.is-poor:not([aria-pressed="true"]) { background: rgba(var(--line-rgb), 0.015); }
+.app.window-app.osi .osa-ware.is-poor:not([aria-pressed="true"]) .osa-ware-name { color: var(--paper-dim); }
+.app.window-app.osi .osa-ware.is-deny { animation: osa-deny 380ms var(--ease-out), osa-deny-ring 700ms ease-out; }
+
+.app.window-app.osi .osa-empty {
+  display: grid; justify-items: start; gap: 6px;
+  padding: 16px 16px 18px;
+  font-size: 13px; line-height: 1.45; color: var(--paper-dim);
+  outline: 1px dashed var(--line-3); outline-offset: -1px;
+}
+.app.window-app.osi .osa-empty strong { font: 600 15px/1.1 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--paper); }
+
+/* набор «вся папка» */
+.app.window-app.osi .osa-bundle {
+  display: grid; gap: 12px;
+  padding: 14px 14px 14px 16px;
+  background: rgba(var(--line-rgb), 0.03);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: var(--osa-cut);
+  transition: background-color var(--dur-m) ease, box-shadow var(--dur-m) ease;
+}
+.app.window-app.osi .osa-bundle.is-taken { background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.22), rgba(var(--accent-rgb), 0.06)); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-bundle.is-in { animation: osa-bundle-in 380ms var(--ease-out); }
+.app.window-app.osi .osa-bundle-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 5px 14px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi .osa-bundle-list.is-kit { grid-template-columns: minmax(0, 1fr); }
+.app.window-app.osi .osa-bundle-list li {
+  display: flex; align-items: center; gap: 8px; padding: 2px 0;
+  font: 500 13px/1.25 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase;
+  color: var(--paper-dim); cursor: default;
+  transition: color var(--dur-s) ease;
+}
+.app.window-app.osi .osa-bundle-list li::before { content: ""; width: 6px; height: 6px; flex: none; transform: rotate(45deg); background: var(--line-3); }
+.app.window-app.osi .osa-bundle-list li:hover { color: var(--white); }
+.app.window-app.osi .osa-bundle-list li:focus-visible { color: var(--white); outline: 2px solid var(--paper); outline-offset: 2px; }
+.app.window-app.osi .osa-bundle.is-taken .osa-bundle-list li { color: var(--white); }
+.app.window-app.osi .osa-bundle.is-taken .osa-bundle-list li::before { background: var(--osa-hi); }
+.app.window-app.osi .osa-bundle-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+
+/* ---------- досье витрины: инспектор и корзина ---------- */
+.app.window-app.osi .osa-insp {
+  flex: none;
+  display: grid; align-content: start; gap: 7px;
+  min-height: 160px; max-height: min(330px, 50%); overflow-y: auto;
+  padding: 12px 12px 13px;
+  background: rgba(var(--shade-rgb), 0.55);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: var(--osa-cut);
+  scrollbar-width: thin;
+}
+.app.window-app.osi .osa-insp.is-idle { align-content: center; justify-items: start; gap: 8px; font-size: 12.5px; line-height: 1.45; color: var(--mute); background: none; box-shadow: none; outline: 1px dashed var(--line-2); outline-offset: -1px; }
+.app.window-app.osi .osa-insp.is-idle .ic { width: 22px; height: 22px; color: var(--line-3); }
+.app.window-app.osi .osa-insp-kind { font: 500 11px/1.25 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-insp h3 { margin: 0; font: 600 18px/1.1 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--white); text-wrap: balance; overflow-wrap: anywhere; }
+.app.window-app.osi .osa-insp p { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--paper-dim); text-wrap: pretty; }
+.app.window-app.osi .osa-insp-state { display: flex; flex-wrap: wrap; gap: 5px; }
+.app.window-app.osi .osa-istats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; margin: 2px 0; background: var(--line); }
+.app.window-app.osi .osa-istats div { display: grid; gap: 3px; padding: 6px 8px; background: var(--ink-900); }
+.app.window-app.osi .osa-istats dt { font: 500 11px/1.1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-istats dd { margin: 0; font: 700 13px/1.15 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper); overflow-wrap: anywhere; }
+
+.app.window-app.osi .osa-cart { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.app.window-app.osi .osa-cart h3 { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 600 13px/1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper-dim); }
+.app.window-app.osi .osa-cart h3 b { font: 800 15px/1 var(--f-num); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--white); }
+.app.window-app.osi .osa-cart ol { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: 3px; margin: 0; padding: 0 2px 0 0; list-style: none; scrollbar-width: thin; }
+.app.window-app.osi .osa-cart li { --tick: var(--accent); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1px 8px; padding: 6px 4px 6px 16px; background: rgba(var(--line-rgb), 0.04); }
+.app.window-app.osi .osa-cart li::before { content: ""; position: absolute; left: 5px; top: 12px; width: 5px; height: 5px; background: var(--tick); transform: rotate(45deg); }
+.app.window-app.osi .osa-cart li.is-free { --tick: var(--mint); }
+.app.window-app.osi .osa-cart li:is(.is-oe, .is-swap) { --tick: var(--gold); }
+.app.window-app.osi .osa-cart li.is-new { animation: osa-cart-in 320ms var(--ease-enter); }
+.app.window-app.osi .osa-cart-name { grid-column: 1; min-width: 0; font: 600 12.5px/1.2 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osa-cart-from { grid-column: 1; min-width: 0; font-size: 11.5px; line-height: 1.25; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app.window-app.osi .osa-cart-cost { grid-column: 2; grid-row: 1 / span 2; font: 800 13px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--osa-hi); }
+.app.window-app.osi .osa-cart li.is-free .osa-cart-cost { font: 600 11px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mint); }
+.app.window-app.osi .osa-cart li:is(.is-oe, .is-swap) .osa-cart-cost { color: var(--gold); }
+.app.window-app.osi .osa-cart-x { grid-column: 3; grid-row: 1 / span 2; width: 26px; height: 26px; display: grid; place-items: center; color: var(--mute); transition: color var(--dur-s) ease, background-color var(--dur-s) ease; }
+.app.window-app.osi .osa-cart-x:hover { color: var(--white); background: rgba(var(--line-rgb), 0.08); }
+.app.window-app.osi .osa-cart-x .ic { width: 13px; height: 13px; }
+.app.window-app.osi .osa-cart-empty { padding: 10px 12px; font-size: 12.5px; line-height: 1.45; color: var(--mute); outline: 1px dashed var(--line-2); outline-offset: -1px; }
+
+/* ---------- арсенал: слоты базового комплекта, сравнение, обмен ---------- */
+.app.window-app.osi .osa-kslots { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; align-content: start; }
+.app.window-app.osi .osa-kslot {
+  position: relative;
+  display: grid; align-content: start; gap: 8px;
+  padding: 11px 12px 12px 14px;
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.05), rgba(var(--line-rgb), 0.015));
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: var(--osa-cut);
+  transition: box-shadow var(--dur-m) ease, background-color var(--dur-m) ease;
+}
+/* слот без выбора помечен золотым уголком и рамкой: туда смотреть в первую очередь */
+.app.window-app.osi .osa-kslot { --tick: var(--gold); }
+.app.window-app.osi .osa-kslot::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; pointer-events: none; border-left: 2px solid var(--tick); border-top: 2px solid var(--tick); transition: border-color var(--dur-m) ease; }
+.app.window-app.osi .osa-kslot:not(.is-ready, .is-open, .is-swapped) { box-shadow: inset 0 0 0 1px rgba(var(--osa-gold-rgb), 0.38); }
+.app.window-app.osi .osa-kslot.is-ready { --tick: var(--mint); }
+.app.window-app.osi .osa-kslot.is-open { --tick: var(--accent); grid-column: 1 / -1; box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-kslot-head { display: flex; align-items: center; gap: 8px; }
+.app.window-app.osi .osa-kslot-head h4 { flex: 1; min-width: 0; margin: 0; font: 600 11px/1.15 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-kslot-item { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 3px; padding: 2px 0; text-align: start; }
+.app.window-app.osi .osa-kslot-item b { font: 600 17px/1.1 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--white); overflow-wrap: anywhere; transition: color var(--dur-s) ease; }
+.app.window-app.osi .osa-kslot-item:not(:disabled):hover b { color: var(--osa-hi); }
+.app.window-app.osi.osa .osa-kslot-item:disabled { cursor: default; opacity: 1; color: inherit; }
+.app.window-app.osi .osa-kslot-stats { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 500 11px/1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-kslot-stats b { margin-left: 4px; font: 700 13px/1 var(--f-num); font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--paper); }
+.app.window-app.osi .osa-kslot-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.app.window-app.osi .osa-kslot.is-swapped { background: rgba(var(--osa-gold-rgb), 0.05); box-shadow: none; outline: 1px dashed rgba(var(--osa-gold-rgb), 0.6); outline-offset: -1px; }
+.app.window-app.osi .osa-kslot.is-swapped { --tick: var(--gold); }
+.app.window-app.osi .osa-kslot.is-swapped .osa-kslot-item b { color: var(--gold); }
+.app.window-app.osi .osa-kslot.is-in { animation: osa-shelf-in 260ms var(--ease-enter); }
+.app.window-app.osi .osa-kslot.is-flip { animation: osa-flip 420ms var(--ease-out); }
+.app.window-app.osi .osa-kslot.is-deny { animation: osa-deny 380ms var(--ease-out), osa-deny-ring 700ms ease-out; }
+
+.app.window-app.osi .osa-swapcoin {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 0 11px;
+  font: 600 11.5px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--gold); background: rgba(var(--osa-gold-rgb), 0.08);
+  box-shadow: inset 0 0 0 1px rgba(var(--osa-gold-rgb), 0.45);
+  transition: background-color var(--dur-s) ease, color var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi .osa-swapcoin .ic { width: 14px; height: 14px; }
+.app.window-app.osi .osa-swapcoin:hover { background: rgba(var(--osa-gold-rgb), 0.18); }
+.app.window-app.osi .osa-swapcoin:active { transform: scale(0.96); }
+.app.window-app.osi .osa-swapcoin[aria-pressed="true"] { color: var(--gold-ink, #2b2108); background: var(--gold); box-shadow: none; }
+.app.window-app.osi .osa-swapcoin[data-blocked] { opacity: 0.55; }
+
+.app.window-app.osi .osa-compare { display: grid; gap: 3px; }
+.app.window-app.osi .osa-compare-row {
+  display: grid; grid-template-columns: minmax(0, 1.7fr) repeat(var(--cols, 3), minmax(44px, 0.6fr)) 22px; align-items: center; gap: 8px;
+  width: 100%; min-height: 44px; padding: 6px 8px 6px 11px;
+  text-align: start;
+  background: rgba(var(--line-rgb), 0.04);
+  box-shadow: inset 0 0 0 1px transparent;
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi .osa-compare.is-nocols .osa-compare-row { grid-template-columns: minmax(0, 1fr) 22px; }
+.app.window-app.osi .osa-compare-row:hover { background: rgba(var(--line-rgb), 0.08); }
+.app.window-app.osi .osa-compare-row[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.2); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-compare-row.is-head { min-height: 0; padding-block: 2px; cursor: default; background: none; font: 500 11px/1.1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-compare-row .nm { min-width: 0; display: grid; gap: 2px; }
+.app.window-app.osi .osa-compare-row .nm b { font: 600 13.5px/1.1 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--paper); overflow-wrap: anywhere; }
+.app.window-app.osi .osa-compare-row .nm small { font-size: 11.5px; line-height: 1.25; color: var(--mute); }
+.app.window-app.osi .osa-compare-row .v { font: 700 13px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+.app.window-app.osi .osa-compare-row .v.is-best { color: var(--mint); }
+.app.window-app.osi .osa-compare-row .ok { width: 18px; height: 18px; display: grid; place-items: center; box-shadow: inset 0 0 0 1.5px var(--line-3); transform: rotate(45deg) scale(0.8); transition: background-color var(--dur-s) ease, transform 240ms var(--ease-snap); }
+.app.window-app.osi .osa-compare-row .ok .ic { width: 11px; height: 11px; transform: rotate(-45deg); stroke-width: 3; color: transparent; }
+.app.window-app.osi .osa-compare-row[aria-pressed="true"] .ok { background: var(--accent); box-shadow: none; transform: rotate(45deg) scale(1); }
+.app.window-app.osi .osa-compare-row[aria-pressed="true"] .ok .ic { color: var(--accent-ink); }
+
+/* летящий жетон и монета: живут в body поверх окон */
+body > .osa-fly {
+  position: fixed; left: 0; top: 0; z-index: 10000;
+  width: 16px; height: 16px; margin: -8px 0 0 -8px;
+  pointer-events: none;
+  background: var(--accent, #3fb7ff);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 63, 183, 255), 0.35), 0 0 22px rgba(var(--accent-rgb, 63, 183, 255), 0.9);
+  will-change: transform, opacity;
+}
+body > .osa-fly.is-coin {
+  width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff3c8, #f0c35a 45%, #a8781c);
+  box-shadow: 0 0 18px rgba(240, 195, 90, 0.7);
+}
+
+/* подсказка в подвале мастера: что ещё нужно сделать на шаге */
+.app.window-app.osi.osa .osa-foot-note {
+  flex: 0 1 auto; min-width: 0;
+  display: inline-flex; align-items: center; gap: 6px; margin-right: 6px;
+  font-size: 12.5px; color: var(--mute);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app.window-app.osi.osa .osa-foot-note.is-warn { color: var(--gold); }
+.app.window-app.osi.osa .osa-foot-note .ic { width: 14px; height: 14px; flex: none; }
+
+/* ---------- лестница кругов (маг. прокачка, классовый навык) ---------- */
+.app.window-app.osi .osa-block.is-ladder { gap: 14px; }
+.app.window-app.osi .os-ccw-dropwrap.osa-split.is-compact { grid-template-columns: minmax(0, 1fr); }
+.app.window-app.osi .osa-split.is-compact .osa-drop { min-height: 0; padding: 10px 14px; }
+.app.window-app.osi .osa-split.is-compact .osa-drop-main > .ic { width: 22px; height: 22px; }
+
+.app.window-app.osi .osa-ladwrap { display: grid; gap: 10px; transition: opacity var(--dur-m) ease, filter var(--dur-m) ease; }
+.app.window-app.osi .osa-ladwrap.is-skipped { opacity: 0.4; filter: grayscale(0.8); pointer-events: none; }
+.app.window-app.osi .osa-lad-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; padding-bottom: 9px; border-bottom: 1px solid var(--line-2); }
+.app.window-app.osi .osa-lad-head h4 { margin: 0 4px 0 0; font: 600 18px/1.15 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osa-lad-head h4 .ic { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; color: var(--ice-text); }
+.app.window-app.osi .osa-lad-head h4 .ic ~ .ic { margin-left: 12px; }
+.app.window-app.osi .osa-lad-pick {
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 30px; padding: 0 10px;
+  font: 600 12px/1.15 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--mute); box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: color var(--dur-s) ease, background-color var(--dur-s) ease, box-shadow var(--dur-s) ease;
+}
+.app.window-app.osi .osa-lad-pick.is-on { color: var(--white); background: rgba(var(--accent-rgb), 0.2); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-lad-pick .ic { width: 13px; height: 13px; }
+
+.app.window-app.osi .osa-ladder { display: flex; flex-direction: column; }
+.app.window-app.osi .osa-circle { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px; padding: 6px 0; }
+.app.window-app.osi .osa-circle.is-extra { margin-top: 6px; padding-top: 12px; border-top: 1px dashed var(--line-2); }
+.app.window-app.osi .osa-circle-label { display: grid; align-content: start; justify-items: start; gap: 4px; padding-top: 4px; }
+.app.window-app.osi .osa-circle-label b { font: 800 28px/0.85 var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osa-circle-label b .ic { width: 22px; height: 22px; color: var(--mute); }
+.app.window-app.osi .osa-circle-label span { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-circle.is-locked .osa-circle-label b { color: var(--mute); }
+.app.window-app.osi .osa-circle.is-will .osa-circle-label b { color: var(--osa-hi); }
+.app.window-app.osi .osa-rungs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+
+.app.window-app.osi .osa-rung {
+  position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 5px;
+  min-height: 64px; padding: 8px 24px 9px 12px;
+  text-align: start;
+  background: linear-gradient(180deg, rgba(var(--line-rgb), 0.05), rgba(var(--line-rgb), 0.015));
+  box-shadow: inset 0 0 0 1px var(--line-2);
+  clip-path: var(--osa-cut);
+  transition: background-color var(--dur-s) ease, box-shadow var(--dur-s) ease, opacity var(--dur-s) ease, transform var(--dur-xs) var(--ease-press);
+}
+.app.window-app.osi .osa-rung::before { content: ""; position: absolute; left: 0; top: 0; width: 12px; height: 12px; pointer-events: none; border-left: 2px solid var(--tick, transparent); border-top: 2px solid var(--tick, transparent); transition: border-color var(--dur-s) ease; }
+.app.window-app.osi .osa-rung:hover { box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osa-rung:active { transform: scale(0.97); }
+.app.window-app.osi .osa-rung-kind { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+.app.window-app.osi .osa-rung-kind .ic { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; }
+.app.window-app.osi .osa-rung-name { font: 600 13.5px/1.12 var(--f-display); letter-spacing: 0.01em; text-transform: uppercase; color: var(--paper); text-wrap: balance; overflow-wrap: anywhere; }
+.app.window-app.osi .osa-rung-act { display: flex; flex-wrap: wrap; gap: 4px; }
+.app.window-app.osi .osa-rung.is-known { box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osa-rung.is-known { --tick: var(--paper-dim); }
+.app.window-app.osi .osa-rung.is-max { --tick: var(--mint); }
+.app.window-app.osi .osa-rung.is-max { cursor: default; }
+.app.window-app.osi .osa-rung.is-learn { background: rgba(var(--line-rgb), 0.02); box-shadow: none; outline: 1px dashed var(--line-3); outline-offset: -1px; }
+.app.window-app.osi .osa-rung.is-learn .osa-rung-name { color: var(--paper-dim); }
+.app.window-app.osi .osa-rung.is-learn:hover { outline-color: var(--paper-dim); }
+.app.window-app.osi .osa-rung.is-locked { cursor: default; opacity: 0.42; }
+.app.window-app.osi .osa-rung:is(.is-locked, .is-max):active { transform: none; }
+.app.window-app.osi .osa-circle.is-will .osa-rung.is-locked { opacity: 1; }
+.app.window-app.osi .osa-rung[aria-pressed="true"] { background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.32), rgba(var(--accent-rgb), 0.1)); box-shadow: inset 0 0 0 1px var(--accent); outline: 0; }
+.app.window-app.osi .osa-rung[aria-pressed="true"] { --tick: var(--accent); }
+.app.window-app.osi .osa-rung[aria-pressed="true"] .osa-rung-name { color: var(--white); }
+.app.window-app.osi .osa-rung-gem { position: absolute; right: 9px; top: 9px; width: 11px; height: 11px; transform: rotate(45deg); background: var(--osa-hi); box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.9); }
+.app.window-app.osi .osa-rung.is-deny { animation: osa-deny 380ms var(--ease-out), osa-deny-ring 700ms ease-out; }
+
+.app.window-app.osi .osa-lvl { display: flex; align-items: center; gap: 3px; }
+.app.window-app.osi .osa-lvl i { width: 9px; height: 5px; background: rgba(var(--line-rgb), 0.16); transform: skewX(-24deg); }
+.app.window-app.osi .osa-lvl i.is-on { background: var(--paper); }
+.app.window-app.osi .osa-lvl i.is-next { background: var(--osa-hi); box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.9); }
+.app.window-app.osi .osa-lvl i.is-evo { outline: 1px solid var(--gold); outline-offset: 1px; }
+.app.window-app.osi .osa-lvl b { margin-left: 5px; font: 700 11px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+.app.window-app.osi .osa-lvl.is-perk b { margin-left: 0; }
+.app.window-app.osi .osa-oo { height: 2px; background: rgba(var(--line-rgb), 0.1); }
+.app.window-app.osi .osa-oo i { display: block; width: calc(var(--p, 0) * 100%); height: 100%; background: var(--ice); }
+
+/* ворота между кругами: сколько очков круга есть и сколько добавит выбор */
+.app.window-app.osi .osa-gate { display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 4px 0 6px; }
+.app.window-app.osi .osa-gate-lock { width: 28px; height: 28px; display: grid; place-items: center; color: var(--mute); background: var(--ink-800); box-shadow: inset 0 0 0 1px var(--line-3); }
+.app.window-app.osi .osa-gate-lock .ic { width: 14px; height: 14px; }
+.app.window-app.osi .osa-gate.is-open .osa-gate-lock { color: var(--mint); box-shadow: inset 0 0 0 1px var(--mint); }
+.app.window-app.osi .osa-gate.is-will .osa-gate-lock { color: var(--osa-hi); box-shadow: inset 0 0 0 1px var(--accent); }
+.app.window-app.osi .osa-gate-bar { display: grid; gap: 5px; min-width: 0; }
+.app.window-app.osi .osa-gate-bar small { font-size: 12px; line-height: 1.3; color: var(--paper-dim); font-variant-numeric: tabular-nums; }
+.app.window-app.osi .osa-gate-bar small b { font-weight: 700; color: var(--white); }
+.app.window-app.osi .osa-gate-segs { display: flex; gap: 3px; }
+.app.window-app.osi .osa-gate-segs i { flex: 1; max-width: 40px; height: 6px; background: rgba(var(--line-rgb), 0.1); transform: skewX(-24deg); }
+.app.window-app.osi .osa-gate-segs i.is-on { background: var(--paper-dim); }
+.app.window-app.osi .osa-gate-segs i.is-ghost { background: var(--osa-hi); box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.8); }
+.app.window-app.osi .osa-gate.is-open .osa-gate-segs i { background: rgba(var(--mint-rgb), 0.6); }
+.app.window-app.osi .osa-gate-num { font: 700 13px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+
+/* открыть новую школу магии */
+.app.window-app.osi .osa-schools { display: grid; gap: 8px; padding: 10px 12px; outline: 1px dashed var(--line-2); outline-offset: -1px; transition: outline-color var(--dur-s) ease; }
+.app.window-app.osi .osa-schools[open] { outline-color: var(--line-3); }
+.app.window-app.osi .osa-schools summary {
+  display: flex; align-items: center; gap: 8px; min-height: 28px;
+  cursor: pointer; list-style: none;
+  font: 600 12.5px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--paper-dim);
+}
+.app.window-app.osi .osa-schools summary::-webkit-details-marker { display: none; }
+.app.window-app.osi .osa-schools summary:hover { color: var(--white); }
+.app.window-app.osi .osa-schools summary:focus-visible { outline: 2px solid var(--paper); outline-offset: 3px; }
+.app.window-app.osi .osa-schools summary .ic { width: 14px; height: 14px; transition: transform var(--dur-s) var(--ease-out); }
+.app.window-app.osi .osa-schools[open] summary .ic { transform: rotate(90deg); }
+.app.window-app.osi .osa-schools summary em { margin-left: auto; font: 400 12px/1.3 var(--f-body); font-style: normal; letter-spacing: 0; text-transform: none; color: var(--mute); }
+
+/* ---------- кодекс класса: проверка настройки, «игрок увидит», обязательный выбор ---------- */
+.app.window-app.osi .osk-audit {
+  display: grid; gap: 8px;
+  padding: 12px 14px 13px 16px;
+  position: relative; --tick: var(--mint);
+  background: rgba(var(--shade-rgb), 0.45);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app.window-app.osi .osk-audit::before { content: ""; position: absolute; left: 0; top: 0; width: 14px; height: 14px; pointer-events: none; border-left: 2px solid var(--tick); border-top: 2px solid var(--tick); }
+.app.window-app.osi .osk-audit.is-warn { --tick: var(--gold); box-shadow: inset 0 0 0 1px rgba(var(--osa-gold-rgb), 0.4); }
+.app.window-app.osi .osk-audit.is-err { --tick: var(--blood); box-shadow: inset 0 0 0 1px rgba(var(--blood-rgb), 0.5); }
+.app.window-app.osi .osk-audit-head { display: flex; align-items: center; gap: 8px; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper); }
+.app.window-app.osi .osk-audit-head b { font-family: var(--f-num); font-variant-numeric: tabular-nums; color: var(--white); }
+.app.window-app.osi .osk-audit-head .ic { width: 16px; height: 16px; color: var(--mint); }
+.app.window-app.osi .osk-audit.is-warn .osk-audit-head .ic { color: var(--gold); }
+.app.window-app.osi .osk-audit.is-err .osk-audit-head .ic { color: var(--blood); }
+.app.window-app.osi .osk-audit ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.app.window-app.osi .osk-audit li { --dot: var(--ice); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 2px 10px; padding: 7px 6px 7px 20px; background: rgba(var(--line-rgb), 0.035); }
+.app.window-app.osi .osk-audit li::before { content: ""; position: absolute; left: 7px; top: 12px; width: 6px; height: 6px; background: var(--dot); transform: rotate(45deg); }
+.app.window-app.osi .osk-audit li.is-err { --dot: var(--blood); }
+.app.window-app.osi .osk-audit li.is-warn { --dot: var(--gold); }
+.app.window-app.osi .osk-audit li > b { grid-column: 1; font: 600 12.5px/1.2 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osk-audit li > span { grid-column: 1; font-size: 12.5px; line-height: 1.45; color: var(--paper-dim); text-wrap: pretty; }
+.app.window-app.osi .osk-audit .osk-fix { grid-column: 2; grid-row: 1 / span 2; }
+.app.window-app.osi .osk-jump { grid-column: 3; grid-row: 1 / span 2; width: 30px; height: 30px; display: grid; place-items: center; color: var(--mute); transition: color var(--dur-s) ease, background-color var(--dur-s) ease; }
+.app.window-app.osi .osk-jump:hover { color: var(--white); background: rgba(var(--line-rgb), 0.08); }
+.app.window-app.osi .osk-jump .ic { width: 15px; height: 15px; }
+.app.window-app.osi .osk-jump:focus-visible { outline: 2px solid var(--paper); outline-offset: -2px; }
+
+.app.window-app.osi .osk-sees {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 9px 0 7px;
+  font: 500 11px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--mint); box-shadow: inset 0 0 0 1px rgba(var(--mint-rgb), 0.45);
+}
+.app.window-app.osi .osk-sees b { font: 700 12px/1 var(--f-num); font-variant-numeric: tabular-nums; }
+.app.window-app.osi .osk-sees .ic { width: 12px; height: 12px; }
+.app.window-app.osi .osk-sees.is-empty { color: var(--red-text); box-shadow: inset 0 0 0 1px rgba(var(--blood-rgb), 0.5); }
+.app.window-app.osi .osk-card-title { display: block; font: 600 17px/1.1 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase; color: var(--white); }
+.app.window-app.osi .osk-card-title + .osk-card-path { font-size: 13px; color: var(--paper-dim); }
+.app.window-app.osi .osk-flag.is-req { color: var(--white); background: rgba(var(--accent-rgb), 0.22); box-shadow: inset 0 0 0 1px var(--accent); }
+
+/* срезанные углы режут внешнюю рамку фокуса: рисуем её внутри */
+.app.window-app.osi :is(.osa-ware, .osa-rung, .osa-railbtn, .osa-compare-row, .osa-kslot-item, .osa-chip, .osa-swapcoin, .osa-cart-x):focus-visible { outline: 2px solid var(--paper); outline-offset: -4px; }
+
+/* ---------- движение ---------- */
+@keyframes osa-pip-pop { 0% { transform: skewX(-20deg); } 40% { transform: skewX(-20deg) scale(1.45, 1.9); background: var(--white); } 100% { transform: skewX(-20deg); } }
+@keyframes osa-deny-ring { 0% { box-shadow: inset 0 0 0 2px var(--red-text); } 100% { box-shadow: inset 0 0 0 2px transparent; } }
+@keyframes osa-shelf-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes osa-cart-in { from { opacity: 0; transform: translateX(14px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes osa-bundle-in { 0% { transform: scale(1.015); filter: brightness(1.5); } 100% { transform: none; filter: none; } }
+@keyframes osa-charge { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes osa-gem-in { 0% { opacity: 0; transform: rotate(45deg) scale(2.4); } 60% { opacity: 1; transform: rotate(45deg) scale(0.85); } 100% { transform: rotate(45deg); } }
+@keyframes osa-rung-hit { 0% { filter: brightness(1.6); } 100% { filter: none; } }
+@keyframes osa-unlock { 0% { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 0 rgba(var(--accent-rgb), 0.9); } 100% { box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 22px rgba(var(--accent-rgb), 0); } }
+@keyframes osa-rise { from { opacity: 0.42; filter: grayscale(1); } to { opacity: 1; filter: none; } }
+.app.window-app.osi .osa-rung.is-enter { animation: osa-rung-hit 320ms var(--ease-out); }
+.app.window-app.osi .osa-rung.is-enter .osa-lvl i.is-next { animation: osa-charge 320ms var(--ease-out); }
+.app.window-app.osi .osa-rung.is-enter .osa-rung-gem { animation: osa-gem-in 380ms var(--ease-snap); }
+.app.window-app.osi .osa-gate.is-will.is-enter .osa-gate-lock { animation: osa-unlock 700ms var(--ease-out); }
+.app.window-app.osi .osa-circle.is-will.is-enter .osa-rung { animation: osa-rise 520ms var(--ease-out) both; }
+
+/* без анимаций: пространственное движение уходит, цвет и итоговые состояния остаются */
+body.order-no-animations .app.window-app.osi :is(.osa-wallet, .osa-ware, .osa-rung, .osa-kslot).is-deny { animation: osa-deny-ring 700ms ease-out; }
+body.order-no-animations .app.window-app.osi :is(.osa-shelf, .osa-kslot).is-in,
+body.order-no-animations .app.window-app.osi .osa-cart li.is-new { animation: osi-fade 160ms ease; }
+body.order-no-animations .app.window-app.osi .osa-bundle.is-in,
+body.order-no-animations .app.window-app.osi .osa-kslot.is-flip,
+body.order-no-animations .app.window-app.osi .osa-wallet-pips i.is-pop,
+body.order-no-animations .app.window-app.osi .osa-rung.is-enter,
+body.order-no-animations .app.window-app.osi .osa-rung.is-enter :is(.osa-lvl i.is-next, .osa-rung-gem),
+body.order-no-animations .app.window-app.osi .osa-gate.is-will.is-enter .osa-gate-lock,
+body.order-no-animations .app.window-app.osi .osa-circle.is-will.is-enter .osa-rung { animation: none; }
+body.order-no-animations .app.window-app.osi :is(.osa-ware, .osa-rung, .osa-chip, .osa-swapcoin):active { transform: none; }
+body.order-no-animations > .osa-fly { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .app.window-app.osi :is(.osa-wallet, .osa-ware, .osa-rung, .osa-kslot).is-deny { animation: osa-deny-ring 700ms ease-out; }
+  .app.window-app.osi :is(.osa-shelf, .osa-kslot).is-in,
+  .app.window-app.osi .osa-cart li.is-new { animation: osi-fade 160ms ease; }
+  .app.window-app.osi .osa-bundle.is-in,
+  .app.window-app.osi .osa-kslot.is-flip,
+  .app.window-app.osi .osa-wallet-pips i.is-pop,
+  .app.window-app.osi .osa-rung.is-enter,
+  .app.window-app.osi .osa-rung.is-enter :is(.osa-lvl i.is-next, .osa-rung-gem),
+  .app.window-app.osi .osa-gate.is-will.is-enter .osa-gate-lock,
+  .app.window-app.osi .osa-circle.is-will.is-enter .osa-rung { animation: none; }
+  .app.window-app.osi :is(.osa-ware, .osa-rung, .osa-chip, .osa-swapcoin):active { transform: none; }
+  .app.window-app.osi .osa-ware-mark,
+  .app.window-app.osi .osa-compare-row .ok { transition: background-color var(--dur-s) ease; }
+  body > .osa-fly { display: none; }
+}
