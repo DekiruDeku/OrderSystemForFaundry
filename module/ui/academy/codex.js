@@ -11,6 +11,7 @@ import { ensureOsaSprite, ic } from "./sprite.js";
 import { OsaFx, esc, calm, signed, reflow } from "./fx.js";
 import { sfx, toggleSound, syncSoundButtons, OrderSfx } from "./sfx.js";
 import { charLabel, pad2 } from "./kit.js";
+import { ensurePackIndex, packIndexSync, splitName, plural } from "./progress.js";
 
 export const SHELL = "systems/Order/templates/academy/shell.hbs";
 
@@ -20,6 +21,8 @@ const sigilFor = (name) => {
   for (const ch of String(name || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return SIGILS[h % SIGILS.length];
 };
+
+const TYPE_OF = { course: "course", baseeq: "baseEquipment", speceq: "specializedEquipment" };
 
 const KIND = {
   course: { rows: "specializedCourseRows", attr: "data-course-id", unit: "О.П.", title: "Специализированный курс бойца", empty: "Пока нет ни одного выбора специализированного курса.", noun: "элемент",
@@ -172,8 +175,8 @@ function classHTML(sheet, data) {
     </header>`;
   const panes = {
     codex: classCodexHTML(data, canEdit),
-    course: budgetNoteHTML(data, "course") + ctorHTML(data, "course", canEdit),
-    gear: budgetNoteHTML(data, "gear") + ctorHTML(data, "baseeq", canEdit) + ctorHTML(data, "speceq", canEdit),
+    course: budgetNoteHTML(data, "course") + (data.osIsGM ? checksHTML(data, "course", canEdit) : "") + ctorHTML(data, "course", canEdit),
+    gear: budgetNoteHTML(data, "gear") + (data.osIsGM ? checksHTML(data, "gear", canEdit) : "") + ctorHTML(data, "baseeq", canEdit) + ctorHTML(data, "speceq", canEdit),
     bonus: bonusHTML(data, canEdit)
   };
   return shell({ kind: "class", data, tabs, tab: sheet._oskTab, head, panes, hint: hintFor(sheet, canEdit, "навык или перк в ячейку"), code: "ОПБСАН · КЛАСС" });
@@ -237,13 +240,101 @@ function ctorHTML(data, kind, canEdit) {
 
 const packLabel = (data, value) => (data.perkPackOptions || []).find((p) => p.value === value)?.label || value || "";
 
+/** Что лежит прямо в папке варианта (мастер берёт только её, без подпапок). null — индекс ещё не загружен. */
+function folderContents(r) {
+  const ix = packIndexSync(r.packCollection);
+  if (!ix) return null;
+  const path = (r.folderPath || []).map(String).filter(Boolean);
+  const fid = String(r.folderId || path[path.length - 1] || "");
+  if (!fid) return { n: 0, names: [], sub: 0, none: true };
+  const direct = fid === "__root__" ? ix.entries.filter((e) => !e.folder) : ix.entries.filter((e) => e.folder === fid);
+  const sub = fid === "__root__" ? 0 : [...ix.folders.values()].filter((f) => f.parent === fid).length;
+  return { n: direct.length, names: direct.map((e) => e.name), sub, none: false };
+}
+
+function rowLimitText(kind, r) {
+  if (kind === "baseeq") return "";
+  if (r.required) return "обязательный, 1 бесплатно";
+  if (r.grantAllFromFolder) return "набор, 1 раз";
+  const lim = Number(r.limit) || 0;
+  if (lim) return lim === 1 ? "1 раз" : `до ${lim} раз`;
+  return (Number(r.cost) || 0) <= 0 ? "бесплатно, 1 раз" : "без лимита";
+}
+
+/** Ошибки и предупреждения настройки класса. level: err | warn | info; fix: быстрая правка */
+function classChecks(data, which) {
+  const s = data.data ?? {};
+  const out = [];
+  const kinds = which === "course" ? ["course"] : ["baseeq", "speceq"];
+  const basePerkNames = new Set((s.basePerks || []).map((p) => String(p?.name || "").trim().toLowerCase()).filter(Boolean));
+  for (const kind of kinds) {
+    const k = KIND[kind];
+    const budget = kind === "course" ? Number(s.perkPointBudget) || 0 : Number(s.equipmentPointBudget) || 0;
+    (data[k.rows] || []).forEach((r, i) => {
+      const name = r.title || `${k.title.split(" ")[0]} · выбор ${pad2(r.__index ?? i + 1)}`;
+      const at = { kind, id: r.id, name };
+      if (!r.packCollection) { out.push({ ...at, level: "err", text: "не выбран компендиум" }); return; }
+      const hasFolder = !!(r.folderId || (r.folderPath || []).length);
+      if (!hasFolder && !r.allowFolderChoiceInWizard) out.push({ ...at, level: "err", text: "не выбрана папка: игрок увидит пустой вариант", fix: { label: "Папку выбирает игрок", patch: { allowFolderChoiceInWizard: true } } });
+      const fc = hasFolder ? folderContents(r) : null;
+      if (fc && !fc.none && !fc.n) out.push({ ...at, level: "err", text: fc.sub ? `в папке нет элементов, они лежат в ${fc.sub} ${plural(fc.sub, "подпапке", "подпапках", "подпапках")}` : "папка пуста", fix: fc.sub ? { label: "Подпапку выбирает игрок", patch: { allowFolderChoiceInWizard: true } } : null });
+      if (kind !== "baseeq" && !r.required) {
+        const cost = Number(r.cost) || 0;
+        if (budget && cost > budget) out.push({ ...at, level: "err", text: `цена ${cost} больше бюджета класса (${budget})`, fix: { label: `Цена ${budget}`, patch: { cost: budget } } });
+        else if (!budget && cost > 0) out.push({ ...at, level: "warn", text: `цена ${cost}, а бюджет класса 0: купить не получится` });
+        if (cost <= 0 && !Number(r.limit) && !r.grantAllFromFolder) out.push({ ...at, level: "info", text: "бесплатный вариант без лимита: мастер даст взять его 1 раз", fix: { label: "Сделать обязательным", patch: { required: true } } });
+      }
+      if (kind === "course" && fc && basePerkNames.size) {
+        const dup = fc.names.filter((n) => basePerkNames.has(String(n).trim().toLowerCase()));
+        if (dup.length) out.push({ ...at, level: "info", text: `в папке есть базовые перки класса (${dup.slice(0, 3).map((n) => splitName(n).name).join(", ")}${dup.length > 3 ? "…" : ""}): у игрока они отмечены «уже есть»` });
+      }
+    });
+  }
+  if (which === "gear") {
+    const swaps = (data.baseEquipmentRows || []).filter((r) => r.canExchangeForEquipmentPoints);
+    if (swaps.length && !(data.specializedEquipmentRows || []).length) out.push({ kind: "baseeq", id: swaps[0].id, name: "Обмен", level: "warn", text: "базовую экипировку можно сдать за О.Э., но спец. экипировки нет: очки некуда потратить" });
+  }
+  if (which === "course") {
+    const req = (data.specializedCourseRows || []).filter((r) => r.required).length;
+    if (req > 1) out.push({ kind: "course", id: "", name: "Базовый курс", level: "info", text: `обязательных выборов ${req}: игрок сделает каждый` });
+  }
+  return out;
+}
+
+function checksHTML(data, which, canEdit) {
+  const list = classChecks(data, which);
+  const errs = list.filter((c) => c.level === "err").length;
+  const warns = list.filter((c) => c.level === "warn").length;
+  const head = errs ? `${ic("i-alert")}Ошибок настройки: <b>${errs}</b>${warns ? `, предупреждений: <b>${warns}</b>` : ""}`
+    : warns ? `${ic("i-alert")}Предупреждений: <b>${warns}</b>` : `${ic("i-check")}Настройка в порядке: помощник покажет все варианты`;
+  return `<div class="osi-sec osk-audit${errs ? " is-err" : warns ? " is-warn" : " is-ok"}" style="--i:0" aria-live="polite">
+    <div class="osk-audit-head">${head}</div>
+    ${list.length ? `<ul>${list.map((c) => `<li class="is-${c.level}"><b>${esc(c.name)}</b><span>${esc(c.text)}</span>
+      ${canEdit && c.fix ? `<button type="button" class="os-small-btn osk-fix" data-osk-fix="${esc(JSON.stringify(c.fix.patch))}" data-osk-kind="${c.kind}" data-osk-row="${esc(c.id)}">${ic("i-check")}${esc(c.label || c.fix.label)}</button>` : ""}
+      ${c.id ? `<button type="button" class="osk-jump" data-osk-jump="${esc(c.id)}" aria-label="Показать выбор">${ic("i-arrow-r")}</button>` : ""}</li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+function seesHTML(kind, r) {
+  const fc = folderContents(r);
+  if (!r.packCollection) return "";
+  if (r.allowFolderChoiceInWizard && !(r.folderId || (r.folderPath || []).length)) return `<span class="osk-sees">${ic("i-eye")}Игрок выберет папку сам</span>`;
+  if (!fc) return "";
+  if (fc.none) return "";
+  const noun = kind === "course" ? ["элемент", "элемента", "элементов"] : ["предмет", "предмета", "предметов"];
+  return `<span class="osk-sees${fc.n ? "" : " is-empty"}">${ic("i-eye")}Игрок увидит: <b>${fc.n}</b> ${plural(fc.n, ...noun)}${r.grantAllFromFolder && fc.n ? " одним набором" : ""}</span>`;
+}
+
 /* просмотр: карточка выбора с путём и флагами */
 function rowCodexHTML(data, kind, r, i) {
   const k = KIND[kind];
   const pack = packLabel(data, r.packCollection);
   const names = String(r.__folderSummary || "").split(" / ").map((n) => n.trim()).filter(Boolean);
+  const lim = rowLimitText(kind, r);
   const flags = [
+    r.required ? `<span class="osk-flag is-req">${ic("i-lock")}Обязательный</span>` : "",
     r.grantAllFromFolder ? `<span class="osk-flag is-all">${ic("i-folder")}Вся папка</span>` : `<span class="osk-flag">${ic("i-check")}1 ${k.noun} на выбор</span>`,
+    lim && !r.required ? `<span class="osk-flag">${esc(lim)}</span>` : "",
     r.allowFolderChoiceInWizard ? `<span class="osk-flag is-free">${ic("i-folder")}Папку выбирает игрок</span>` : "",
     kind === "baseeq" && r.canExchangeForEquipmentPoints ? `<span class="osk-flag is-swap">${ic("i-swap")}Обмен на ${Number(r.exchangeEquipmentPoints) || 0} О.Э.</span>` : ""
   ].join("");
@@ -253,10 +344,11 @@ function rowCodexHTML(data, kind, r, i) {
   return `<article class="osk-card" ${k.attr}="${esc(r.id)}" style="--i:${i}">
     <span class="osk-card-no" aria-hidden="true">${pad2(r.__index ?? i + 1)}</span>
     <div class="osk-card-main">
+      ${r.title ? `<strong class="osk-card-title">${esc(r.title)}</strong>` : ""}
       <div class="osk-card-path">${pack ? `<span>${esc(pack)}</span>` : ""}${path}</div>
-      <div class="osk-flags">${flags}</div>
+      <div class="osk-flags">${flags}${seesHTML(kind, r)}</div>
     </div>
-    ${k.unit ? `<div class="osk-cost"><b>${Number(r.cost) || 0}</b><span>${k.unit}</span></div>` : ""}
+    ${k.unit ? `<div class="osk-cost">${r.required ? "<b>0</b><span>обяз.</span>" : `<b>${Number(r.cost) || 0}</b><span>${k.unit}</span>`}</div>` : ""}
   </article>`;
 }
 
@@ -280,17 +372,22 @@ function rowEditHTML(data, kind, r, i) {
       <button type="button" class="os-small-btn is-danger os-${kind}-remove" ${idA}>${ic("i-x")}Удалить</button>
     </header>
     <div class="os-form-grid osk-grid">
+      <div class="os-field osk-wide"><label>Название в помощнике</label>
+        <input type="text" class="os-${kind}-title-input" ${idA} value="${esc(r.title ?? "")}" placeholder="${esc(packLabel(data, r.packCollection) || k.title)}" maxlength="80" /></div>
       <div class="os-field"><label>Компендиум</label>
         <select class="os-${kind}-pack-select" ${idA}><option value="">— Выберите компендиум —</option>
           ${(data.perkPackOptions || []).map((p) => `<option value="${esc(p.value)}"${p.value === r.packCollection ? " selected" : ""}>${esc(p.label)}</option>`).join("")}</select></div>
-      ${kind !== "baseeq" ? `<div class="os-field osk-cost-field"><label>Цена выбора (${k.unit})</label><input type="number" class="os-${kind}-cost-input" ${idA} value="${esc(r.cost ?? 0)}" min="0" step="1" /></div>` : ""}
+      ${kind !== "baseeq" ? `<div class="os-field osk-cost-field"><label>Цена выбора (${k.unit})</label><input type="number" class="os-${kind}-cost-input" ${idA} value="${esc(r.cost ?? 0)}" min="0" step="1"${r.required ? " disabled" : ""} /></div>
+      <div class="os-field osk-cost-field"><label>Лимит покупок</label><input type="number" class="os-${kind}-limit-input" ${idA} value="${esc(r.limit ?? 0)}" min="0" step="1"${r.required || r.grantAllFromFolder ? " disabled" : ""} title="0 — без лимита; бесплатный вариант без лимита берётся 1 раз" /></div>` : ""}
       <div class="os-field osk-wide"><label>Папка / подпапка</label>${folder}</div>
       <div class="os-field osk-wide osk-checks">
+        ${kind === "course" ? check("os-course-required", r.required, "Обязательный выбор (базовый курс: 1 элемент бесплатно)") : ""}
         ${check(`os-${kind}-grantall`, r.grantAllFromFolder, "Всё содержимое папки")}
         ${check(`os-${kind}-allow-folder-choice`, r.allowFolderChoiceInWizard, "Разрешить выбор папки в помощнике")}
         ${kind === "baseeq" ? check("os-baseeq-exchange-toggle", r.canExchangeForEquipmentPoints, "Можно обменять на N О.Э.") : ""}
       </div>
       ${kind === "baseeq" ? `<div class="os-field osk-cost-field"><label>N О.Э.</label><input type="number" class="os-baseeq-exchange-points" ${idA} value="${esc(r.exchangeEquipmentPoints ?? 0)}" min="0" step="1"${r.canExchangeForEquipmentPoints ? "" : " disabled"} /></div>` : ""}
+      <div class="os-field osk-wide">${seesHTML(kind, r)}</div>
     </div>
   </article>`;
 }
@@ -405,6 +502,11 @@ function makeCodexSheet(Base, kind) {
     async getData(options = {}) {
       const data = await super.getData(options);
       this._oskFallback = false;
+      data.osIsGM = !!game.user?.isGM;
+      if (kind === "Class") {
+        const packs = new Set([...(data.specializedCourseRows || []), ...(data.baseEquipmentRows || []), ...(data.specializedEquipmentRows || [])].map((r) => r.packCollection).filter(Boolean));
+        try { await Promise.all([...packs].map((c) => ensurePackIndex(c))); } catch (e) { /* проверка необязательна */ }
+      }
       try {
         data.osaHTML = kind === "Class" ? classHTML(this, data) : raceHTML(this, data);
       } catch (err) {
@@ -488,6 +590,23 @@ function makeCodexSheet(Base, kind) {
 
     _oskBind(form, canEdit) {
       const fx = this._oskFx;
+      form.querySelectorAll("[data-osk-fix]").forEach((b) => b.addEventListener("click", async (ev) => {
+        ev.preventDefault();
+        let patch = {};
+        try { patch = JSON.parse(b.dataset.oskFix || "{}"); } catch (e) { return; }
+        const type = TYPE_OF[b.dataset.oskKind];
+        if (!type || !b.dataset.oskRow || typeof this._patchSelection !== "function") return;
+        sfx("pillAdd");
+        await this._patchSelection(type, b.dataset.oskRow, patch, true);
+      }));
+      form.querySelectorAll("[data-osk-jump]").forEach((b) => b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        const card = form.querySelector(`.osk-card[data-course-id="${CSS.escape(b.dataset.oskJump)}"], .osk-card[data-equipment-id="${CSS.escape(b.dataset.oskJump)}"]`);
+        if (!card) return;
+        card.scrollIntoView({ block: "center", behavior: calm() ? "auto" : "smooth" });
+        fx.replay(card, "is-new");
+        sfx("moveLow");
+      }));
       form.querySelectorAll(".osi-tab").forEach((tab) => tab.addEventListener("click", (ev) => { ev.preventDefault(); this._oskSwitch(tab.dataset.tab); }));
       form.querySelector(".osi-tabs")?.addEventListener("keydown", (ev) => {
         const ids = [...form.querySelectorAll(".osi-tab")].map((t) => t.dataset.tab);

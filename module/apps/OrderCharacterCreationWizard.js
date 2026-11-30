@@ -473,9 +473,14 @@ export class OrderCharacterCreationWizard extends FormApplication {
       this.render(false);
     });
 
-    html.find('[data-action="skip-perk-points"]').on("click", (ev) => {
+    html.find('[data-action="skip-perk-points"]').on("click", async (ev) => {
       ev.preventDefault();
-      this.state.specializedCourseSelections = {};
+      // обязательный выбор базового курса пропуск не снимает
+      const classItem = this._getClassItem();
+      const requiredIds = new Set((classItem ? this._getSpecializedCourseEntries(classItem) : []).filter(e => e.required).map(e => e.id));
+      const kept = {};
+      for (const [id, sel] of Object.entries(this.state.specializedCourseSelections || {})) if (requiredIds.has(id)) kept[id] = sel;
+      this.state.specializedCourseSelections = kept;
       this._onNext(ev);
     });
 
@@ -605,8 +610,9 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const next = foundry.utils.duplicate(this.state?.[stateKey] || {});
     const current = next[entryId] || { count: 0, picks: [] };
-    if (entry.grantAll && current.count >= 1) {
-      ui.notifications.warn("Этот вариант можно взять только один раз.");
+    const limit = this._getEntryLimit(entry);
+    if (limit && Number(current.count || 0) >= limit) {
+      ui.notifications.warn(limit === 1 ? "Этот вариант можно взять только один раз." : `Этот вариант можно взять не больше ${limit} раз.`);
       return;
     }
 
@@ -617,6 +623,17 @@ export class OrderCharacterCreationWizard extends FormApplication {
     this.state[stateKey] = next;
     this._capturePendingScroll();
     this.render(false);
+  }
+
+  /**
+   * Сколько раз можно взять вариант: «вся папка» и обязательный выбор берутся один раз,
+   * бесплатный вариант без явного лимита тоже один раз (иначе его можно брать бесконечно). 0 = без ограничения.
+   */
+  _getEntryLimit(entry = {}) {
+    if (entry.grantAllFromFolder || entry.grantAll || entry.required) return 1;
+    const limit = Math.max(0, Math.trunc(Number(entry.limit ?? 0) || 0));
+    if (limit) return limit;
+    return (Number(entry.cost) || 0) <= 0 ? 1 : 0;
   }
 
   _onGenericPurchaseRemove(event, { stateKey } = {}) {
@@ -3069,6 +3086,10 @@ export class OrderCharacterCreationWizard extends FormApplication {
       folderPath,
       grantAllFromFolder: !!entry.grantAllFromFolder,
       allowFolderChoiceInWizard: !!entry.allowFolderChoiceInWizard,
+      // название варианта для игрока, лимит покупок (0 — без лимита) и обязательный бесплатный выбор базового курса
+      title: String(entry.title || "").trim(),
+      limit: Math.max(0, Math.trunc(Number(entry.limit ?? 0) || 0)),
+      required: !!entry.required,
       ...(includeCost ? { cost: Math.max(0, Number(entry.cost ?? 0) || 0) } : {}),
       ...(includeExchange ? {
         canExchangeForEquipmentPoints: !!entry.canExchangeForEquipmentPoints,
@@ -3138,6 +3159,14 @@ export class OrderCharacterCreationWizard extends FormApplication {
   _classHasSpecializedEquipmentAllocation(classLike = null) {
     const system = classLike?.system ?? classLike ?? this._getClassItem()?.system ?? {};
     return this._getSpecializedEquipmentEntries(system).length > 0;
+  }
+
+  /** Название варианта без title: две последние папки («Базовое владение · Холодное»), иначе «Компендиум #n». */
+  _fallbackOfferLabel(raw, folderState, defaultLabel, index, total) {
+    const summary = String(folderState?.summary || raw?.folderName || "");
+    const parts = summary && summary !== "Без папки" ? summary.split(" / ").filter(Boolean) : [];
+    if (parts.length) return parts.slice(-2).join(" · ");
+    return `${this._getPackLabel(raw?.packCollection) || defaultLabel} ${total > 1 ? `#${index + 1}` : ""}`.trim();
   }
 
   _getPackLabel(collection) {
@@ -3400,10 +3429,11 @@ export class OrderCharacterCreationWizard extends FormApplication {
       };
       const courseDocs = await this._loadCoursePerkDocuments(docsCourse);
 
-      const cost = Math.max(0, Number(courseRaw.cost ?? 0) || 0);
-      const selectedCount = courseRaw.grantAllFromFolder
-        ? Math.min(1, Math.max(0, Number(selectedState.count || 0)))
-        : Math.max(0, Number(selectedState.count || 0));
+      const required = !!courseRaw.required;
+      const cost = required ? 0 : Math.max(0, Number(courseRaw.cost ?? 0) || 0);
+      const limit = this._getEntryLimit({ ...courseRaw, cost });
+      const rawCount = Math.max(0, Number(selectedState.count || 0));
+      const selectedCount = limit ? Math.min(limit, rawCount) : rawCount;
 
       const picks = Array.isArray(selectedState.picks)
         ? selectedState.picks.map(v => String(v || ""))
@@ -3417,7 +3447,10 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
       return {
         id: courseRaw.id,
-        label: `${this._getPackLabel(courseRaw.packCollection) || "Специализированный курс"} ${coursesRaw.length > 1 ? `#${index + 1}` : ""}`.trim(),
+        label: courseRaw.title || this._fallbackOfferLabel(courseRaw, effectiveFolderState, "Специализированный курс", index, coursesRaw.length),
+        title: courseRaw.title || "",
+        required,
+        limit,
         packLabel: this._getPackLabel(courseRaw.packCollection),
         folderName: effectiveFolderName,
         folderSummary: effectiveFolderState.summary || courseRaw.folderName || "",
@@ -3516,7 +3549,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
       return {
         id: entryRaw.id,
-        label: `${this._getPackLabel(entryRaw.packCollection) || "Базовая экипировка"} ${entriesRaw.length > 1 ? `#${index + 1}` : ""}`.trim(),
+        label: entryRaw.title || this._fallbackOfferLabel(entryRaw, effectiveFolderState, "Базовая экипировка", index, entriesRaw.length),
+        title: entryRaw.title || "",
         packLabel: this._getPackLabel(entryRaw.packCollection),
         folderName: effectiveFolderName,
         folderSummary: effectiveFolderState.summary || entryRaw.folderName || "",
@@ -3596,10 +3630,11 @@ export class OrderCharacterCreationWizard extends FormApplication {
       };
       const entryDocs = await this._loadCoursePerkDocuments(docsEntry);
 
-      const cost = Math.max(0, Number(entryRaw.cost ?? 0) || 0);
-      const selectedCount = entryRaw.grantAllFromFolder
-        ? Math.min(1, Math.max(0, Number(selectedState.count || 0)))
-        : Math.max(0, Number(selectedState.count || 0));
+      const required = !!entryRaw.required;
+      const cost = required ? 0 : Math.max(0, Number(entryRaw.cost ?? 0) || 0);
+      const limit = this._getEntryLimit({ ...entryRaw, cost });
+      const rawCount = Math.max(0, Number(selectedState.count || 0));
+      const selectedCount = limit ? Math.min(limit, rawCount) : rawCount;
 
       const picks = Array.isArray(selectedState.picks)
         ? selectedState.picks.map(v => String(v || ""))
@@ -3613,7 +3648,10 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
       return {
         id: entryRaw.id,
-        label: `${this._getPackLabel(entryRaw.packCollection) || "Специализированная экипировка"} ${entriesRaw.length > 1 ? `#${index + 1}` : ""}`.trim(),
+        label: entryRaw.title || this._fallbackOfferLabel(entryRaw, effectiveFolderState, "Специализированная экипировка", index, entriesRaw.length),
+        title: entryRaw.title || "",
+        required,
+        limit,
         packLabel: this._getPackLabel(entryRaw.packCollection),
         folderName: effectiveFolderName,
         folderSummary: effectiveFolderState.summary || entryRaw.folderName || "",
@@ -3674,6 +3712,13 @@ export class OrderCharacterCreationWizard extends FormApplication {
       return false;
     }
 
+    for (const course of allocation.courses || []) {
+      if (course.required && !course.selectedCount) {
+        ui.notifications.warn(`Сначала сделайте обязательный выбор: «${course.label}».`);
+        return false;
+      }
+    }
+
     const sources = [];
 
     for (const course of allocation.courses || []) {
@@ -3716,17 +3761,22 @@ export class OrderCharacterCreationWizard extends FormApplication {
       }
     }
 
+    // базовые перки класса копируются без sourceUuid, поэтому сверяем и источник, и «тип:имя»
     const seen = new Set();
-    const actorSeen = new Set(
-      this.actor.items
-        .map(i => i.flags?.Order?.sourceUuid || `${i.type}:${i.name}`)
-    );
+    const actorSeen = new Set();
+    for (const i of this.actor.items) {
+      const src = i.flags?.Order?.sourceUuid || i._stats?.compendiumSource;
+      if (src) actorSeen.add(src);
+      actorSeen.add(`${i.type}:${i.name}`);
+    }
 
     const uniqueSources = [];
     for (const source of sources) {
       const key = source?.flags?.Order?.sourceUuid || `${source?.type || "Skill"}:${source?.name || foundry.utils.randomID()}`;
-      if (seen.has(key) || actorSeen.has(key)) continue;
+      const nameKey = `${source?.type || "Skill"}:${source?.name || ""}`;
+      if (seen.has(key) || seen.has(nameKey) || actorSeen.has(key) || actorSeen.has(nameKey)) continue;
       seen.add(key);
+      seen.add(nameKey);
       uniqueSources.push(source);
     }
 

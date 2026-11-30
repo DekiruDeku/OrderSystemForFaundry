@@ -66,6 +66,9 @@ export default class OrderClassSheet extends OrderItemSheet {
     html.find(".os-course-cost-input").on("change", (event) => this._onSelectionCostChange(event, "course"));
     html.find(".os-course-grantall").on("change", (event) => this._onSelectionGrantAllChange(event, "course"));
     html.find(".os-course-allow-folder-choice").on("change", (event) => this._onSelectionAllowFolderChoiceChange(event, "course"));
+    html.find(".os-course-title-input").on("change", (event) => this._onSelectionFieldChange(event, "course", "title"));
+    html.find(".os-course-limit-input").on("change", (event) => this._onSelectionFieldChange(event, "course", "limit"));
+    html.find(".os-course-required").on("change", (event) => this._onSelectionFieldChange(event, "course", "required"));
 
     html.find(".os-baseeq-add").on("click", (event) => this._onAddSelection(event, "baseEquipment"));
     html.find(".os-baseeq-remove").on("click", (event) => this._onRemoveSelection(event, "baseEquipment"));
@@ -75,6 +78,7 @@ export default class OrderClassSheet extends OrderItemSheet {
     html.find(".os-baseeq-allow-folder-choice").on("change", (event) => this._onSelectionAllowFolderChoiceChange(event, "baseEquipment"));
     html.find(".os-baseeq-exchange-toggle").on("change", (event) => this._onSelectionExchangeToggleChange(event, "baseEquipment"));
     html.find(".os-baseeq-exchange-points").on("change", (event) => this._onSelectionExchangePointsChange(event, "baseEquipment"));
+    html.find(".os-baseeq-title-input").on("change", (event) => this._onSelectionFieldChange(event, "baseEquipment", "title"));
 
     html.find(".os-speceq-add").on("click", (event) => this._onAddSelection(event, "specializedEquipment"));
     html.find(".os-speceq-remove").on("click", (event) => this._onRemoveSelection(event, "specializedEquipment"));
@@ -83,6 +87,8 @@ export default class OrderClassSheet extends OrderItemSheet {
     html.find(".os-speceq-cost-input").on("change", (event) => this._onSelectionCostChange(event, "specializedEquipment"));
     html.find(".os-speceq-grantall").on("change", (event) => this._onSelectionGrantAllChange(event, "specializedEquipment"));
     html.find(".os-speceq-allow-folder-choice").on("change", (event) => this._onSelectionAllowFolderChoiceChange(event, "specializedEquipment"));
+    html.find(".os-speceq-title-input").on("change", (event) => this._onSelectionFieldChange(event, "specializedEquipment", "title"));
+    html.find(".os-speceq-limit-input").on("change", (event) => this._onSelectionFieldChange(event, "specializedEquipment", "limit"));
   }
 
   _emptyLegacyCourse() {
@@ -110,6 +116,10 @@ export default class OrderClassSheet extends OrderItemSheet {
       folderPath,
       grantAllFromFolder: !!entry.grantAllFromFolder,
       allowFolderChoiceInWizard: !!entry.allowFolderChoiceInWizard,
+      // название варианта для игрока, лимит покупок (0 — без лимита) и обязательный бесплатный выбор базового курса
+      title: String(entry.title || "").trim(),
+      limit: Math.max(0, Math.trunc(Number(entry.limit ?? 0) || 0)),
+      required: !!entry.required,
       ...(includeCost ? { cost: Math.max(0, Number(entry.cost ?? 0) || 0) } : {}),
       ...(includeExchange ? {
         canExchangeForEquipmentPoints: !!entry.canExchangeForEquipmentPoints,
@@ -425,6 +435,31 @@ export default class OrderClassSheet extends OrderItemSheet {
 
     await cfg.saver(entries);
     this.render(false);
+  }
+
+  /** Название варианта в помощнике, лимит покупок и обязательность (базовый курс) */
+  async _onSelectionFieldChange(event, type, field) {
+    const cfg = this._selectionConfig(type);
+    const selectionId = String(event.currentTarget?.dataset?.[cfg.datasetKey] || "");
+    if (!selectionId) return;
+    const el = event.currentTarget;
+    let value;
+    if (field === "required") value = !!el?.checked;
+    else if (field === "limit") value = Math.max(0, Math.trunc(Number(el?.value ?? 0) || 0));
+    else value = String(el?.value || "").trim();
+    await this._patchSelection(type, selectionId, { [field]: value }, field === "required");
+  }
+
+  /** Частичная правка варианта (поля и быстрые правки из проверки класса) */
+  async _patchSelection(type, selectionId, patch = {}, rerender = true) {
+    const cfg = this._selectionConfig(type);
+    const entries = cfg.getter(this.item?.system);
+    const idx = entries.findIndex(entry => entry.id === selectionId);
+    if (idx === -1) return false;
+    Object.assign(entries[idx], patch);
+    await cfg.saver(entries);
+    if (rerender) this.render(false);
+    return true;
   }
 
   async _onSelectionCostChange(event, type) {

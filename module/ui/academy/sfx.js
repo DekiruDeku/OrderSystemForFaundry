@@ -206,53 +206,115 @@ export function sfx(name, arg) {
   } catch (e) { /* звук не должен ломать окно */ }
 }
 
-/* ---------- тихий гул терминала: один источник на все окна, плавный вход и выход ---------- */
-const HUM = { nodes: null, owners: new Set() };
+/* ---------- фон «Академии»: тихий «воздух зала» и редкие мягкие ноты ----------
+   Прежний гул держал одну ноту (55 + 82 Гц) без перерыва и быстро утомлял. Теперь постоянного тона нет:
+   под окном едва слышный шум воздуха 80–380 Гц с медленным дрейфом громкости, а раз в 7–14 с
+   всплывает одна мягкая нота низкой ля-минорной пентатоники (вход 0,9 с, затухание 5 с, без щелчка атаки)
+   с коротким эхом. Громкость фона — отдельная клиентская настройка «Громкость фона Академии» (0 — выкл). */
+const HUM = { nodes: null, owners: new Set(), timer: 0, last: -1 };
+const AMB_NOTES = [110, 130.81, 146.83, 164.81, 196, 220]; // A2 C3 D3 E3 G3 A3
+export const AMBIENCE_SETTING = "academyAmbience";
+
+function ambienceLevel() {
+  try {
+    const v = Number(game?.settings?.get?.("Order", AMBIENCE_SETTING));
+    return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5;
+  } catch (e) {
+    return 0.5;
+  }
+}
 
 function humBuild() {
-  if (HUM.nodes || !HUM.owners.size || !enabled()) return;
+  if (HUM.nodes || !HUM.owners.size || !enabled() || ambienceLevel() <= 0) return;
   const ctx = getCtx();
   if (!ctx) return;
   if (ctx.state !== "running") {
-    // контекст ещё просыпается после жеста: запускаем гул, как только он проснётся
+    // контекст ещё просыпается после жеста: запускаем фон, как только он проснётся
     ctx.resume().then(() => humBuild()).catch(() => {});
     return;
   }
   if (S.master) S.master.gain.value = masterGain();
   const now = ctx.currentTime;
   const out = ctx.createGain();
-  out.gain.setValueAtTime(0.0001, now);
-  out.gain.exponentialRampToValueAtTime(1, now + 1.4);
+  out.gain.setValueAtTime(0.001, now);
+  out.gain.exponentialRampToValueAtTime(ambienceLevel(), now + 3);
   out.connect(S.master);
-  const a = ctx.createOscillator(); a.type = "sine"; a.frequency.value = 55;
-  const ag = ctx.createGain(); ag.gain.value = 0.024;
-  const b = ctx.createOscillator(); b.type = "triangle"; b.frequency.value = 82.4;
-  const bf = ctx.createBiquadFilter(); bf.type = "lowpass"; bf.frequency.value = 260;
-  const bg = ctx.createGain(); bg.gain.value = 0.01;
-  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(ctx); n.loop = true;
-  const nf = ctx.createBiquadFilter(); nf.type = "lowpass"; nf.frequency.value = 170; nf.Q.value = 0.6;
-  const ng = ctx.createGain(); ng.gain.value = 0.012;
-  // медленное «дыхание» громкости
-  const lfo = ctx.createOscillator(); lfo.frequency.value = 0.11;
-  const lg = ctx.createGain(); lg.gain.value = 0.008;
-  lfo.connect(lg); lg.connect(ag.gain);
-  a.connect(ag); ag.connect(out);
-  b.connect(bf); bf.connect(bg); bg.connect(out);
-  n.connect(nf); nf.connect(ng); ng.connect(out);
-  [a, b, n, lfo].forEach((x) => x.start(now));
-  HUM.nodes = { out, srcs: [a, b, n, lfo] };
+
+  // воздух зала: шум без высоты тона, полоса 80–380 Гц, громкость медленно «плывёт» двумя несоизмеримыми LFO
+  const n = ctx.createBufferSource(); n.buffer = noiseBuffer(ctx); n.loop = true; n.playbackRate.value = 0.5;
+  const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 80; hp.Q.value = 0.5;
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380; lp.Q.value = 0.4;
+  const ng = ctx.createGain(); ng.gain.value = 0.006;
+  const l1 = ctx.createOscillator(); l1.frequency.value = 0.047;
+  const l1g = ctx.createGain(); l1g.gain.value = 0.002;
+  const l2 = ctx.createOscillator(); l2.frequency.value = 0.079;
+  const l2g = ctx.createGain(); l2g.gain.value = 0.001;
+  l1.connect(l1g); l1g.connect(ng.gain);
+  l2.connect(l2g); l2g.connect(ng.gain);
+  n.connect(hp); hp.connect(lp); lp.connect(ng); ng.connect(out);
+
+  // шина нот с коротким тёмным эхом
+  const bus = ctx.createGain(); bus.gain.value = 1;
+  const dl = ctx.createDelay(1); dl.delayTime.value = 0.43;
+  const dlf = ctx.createBiquadFilter(); dlf.type = "lowpass"; dlf.frequency.value = 650;
+  const fb = ctx.createGain(); fb.gain.value = 0.32;
+  const wet = ctx.createGain(); wet.gain.value = 0.5;
+  bus.connect(out);
+  bus.connect(dl); dl.connect(dlf); dlf.connect(fb); fb.connect(dl); dlf.connect(wet); wet.connect(out);
+
+  [n, l1, l2].forEach((x) => x.start(now));
+  HUM.nodes = { out, bus, srcs: [n, l1, l2] };
+  clearTimeout(HUM.timer);
+  HUM.timer = setTimeout(humNote, 2500 + Math.random() * 2500);
+}
+
+/** Одна мягкая нота фона; следующая — через 7–14 с, никогда не та же самая подряд. */
+function humNote() {
+  HUM.timer = 0;
+  const N = HUM.nodes;
+  const ctx = S.ctx;
+  if (!N || !ctx || ctx.state !== "running") return;
+  if (!enabled() || ambienceLevel() <= 0) { humFade(); return; }
+  let i = Math.floor(Math.random() * AMB_NOTES.length);
+  if (i === HUM.last) i = (i + 1 + Math.floor(Math.random() * (AMB_NOTES.length - 1))) % AMB_NOTES.length;
+  HUM.last = i;
+  const f = AMB_NOTES[i];
+  const now = ctx.currentTime;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0.001, now);
+  g.gain.exponentialRampToValueAtTime(0.03, now + 0.9);
+  g.gain.exponentialRampToValueAtTime(0.001, now + 5.9);
+  const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 900; lp.Q.value = 0.3;
+  const o1 = ctx.createOscillator(); o1.type = "sine"; o1.frequency.value = f;
+  const o2 = ctx.createOscillator(); o2.type = "sine"; o2.frequency.value = f * 2; o2.detune.value = 4;
+  const o2g = ctx.createGain(); o2g.gain.value = 0.35;
+  o1.connect(lp); o2.connect(o2g); o2g.connect(lp); lp.connect(g); g.connect(N.bus);
+  [o1, o2].forEach((x) => { x.start(now); x.stop(now + 6.1); });
+  o1.onended = () => { try { g.disconnect(); } catch (e) { /* ignore */ } };
+  HUM.timer = setTimeout(humNote, 7000 + Math.random() * 7000);
 }
 
 function humFade() {
+  clearTimeout(HUM.timer);
+  HUM.timer = 0;
   if (!HUM.nodes || !S.ctx) return;
   const { out, srcs } = HUM.nodes;
   HUM.nodes = null;
   const now = S.ctx.currentTime;
   out.gain.cancelScheduledValues(now);
-  out.gain.setValueAtTime(Math.max(out.gain.value, 0.0001), now);
-  out.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
-  srcs.forEach((x) => { try { x.stop(now + 0.55); } catch (e) { /* уже остановлен */ } });
-  setTimeout(() => { try { out.disconnect(); } catch (e) { /* ignore */ } }, 700);
+  out.gain.setValueAtTime(Math.max(out.gain.value, 0.001), now);
+  out.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+  srcs.forEach((x) => { try { x.stop(now + 1.25); } catch (e) { /* уже остановлен */ } });
+  setTimeout(() => { try { out.disconnect(); } catch (e) { /* ignore */ } }, 1500);
+}
+
+/** Настройка «Громкость фона Академии» сменилась: подстраиваем громкость, 0 выключает фон. */
+export function ambienceChanged() {
+  try {
+    if (ambienceLevel() <= 0) { humFade(); return; }
+    if (!HUM.nodes) { humBuild(); return; }
+    HUM.nodes.out.gain.setTargetAtTime(ambienceLevel(), S.ctx.currentTime, 0.3);
+  } catch (e) { /* ignore */ }
 }
 
 export function humStart(owner) {

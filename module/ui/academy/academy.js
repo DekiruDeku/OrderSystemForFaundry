@@ -7,7 +7,7 @@
 import { patchCreationWizard } from "./creation.js";
 import { patchRankUpWizard } from "./rankup.js";
 import { registerCodexSheets, SHELL } from "./codex.js";
-import { patchSfxToggle } from "./sfx.js";
+import { patchSfxToggle, ambienceChanged, AMBIENCE_SETTING } from "./sfx.js";
 
 const SETTING = "enableAcademyUi";
 
@@ -20,6 +20,16 @@ Hooks.once("init", () => {
     type: Boolean,
     default: true,
     requiresReload: true
+  });
+  game.settings.register("Order", AMBIENCE_SETTING, {
+    name: "Громкость фона Академии",
+    hint: "Тихий фон мастеров создания персонажа и повышения ранга: воздух зала и редкие мягкие ноты. 0 — без фона; звуки кнопок не меняются.",
+    scope: "client",
+    config: true,
+    type: Number,
+    range: { min: 0, max: 1, step: 0.05 },
+    default: 0.5,
+    onChange: () => ambienceChanged()
   });
   if (!game.settings.get("Order", SETTING)) return;
 

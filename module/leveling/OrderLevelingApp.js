@@ -459,11 +459,11 @@ export default class OrderLevelingApp extends Application {
       const orphans = inCircle.filter((i) => R.isVariant(i) && !roots.some((r) => r.id === R.lvFlags(i).evolutionOf));
       const ordered = roots.flatMap((r) => [r, ...inCircle.filter((v) => R.lvFlags(v).evolutionOf === r.id)]).concat(orphans);
       const invested = R.circleInvested(list, c);
-      const gate = t === "Spell" ? R.CIRCLE_GATE[c] : null;
+      const gate = R.CIRCLE_GATE[c] ?? null;
       let gateHtml;
       if (gate) {
         const open = invested >= gate;
-        gateHtml = `<span class="lvx-circle-gate ${open ? "is-open" : ""}" title="Изучение и каждое повышение уровня на круге = 1 очко (рулбук, с. 129)">
+        gateHtml = `<span class="lvx-circle-gate ${open ? "is-open" : ""}" title="Каждый уровень даёт очки круга по цвету рубежа: белый 1, бирюзовый 2, зелёный 3, жёлтый 4, оранжевый 5, фиолетовый 6 (таблица «Расчёт навыков»)">
           ${open ? `Круг ${c + 1} открыт` : `До круга ${c + 1}`}: <b>${Math.min(invested, gate)}/${gate}</b>
           <span class="lvx-gate-bar"><i style="--p:${Math.min(1, invested / gate).toFixed(3)}"></i></span></span>`;
       } else if (t === "Spell" && c === 0) {
