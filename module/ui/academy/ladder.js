@@ -55,7 +55,8 @@ function tipOf(n, row, prev) {
     const g = prev?.gate;
     return `${row.c} круг закрыт${g ? `: нужно ${g.need} очков ${row.c - 1} круга, сейчас ${g.have}` : ""}.`;
   }
-  return `${name}: изучить, встанет на 1 уровень${row.c >= 1 && R.CIRCLE_GATE[row.c] ? ` и даст очки к порогу ${row.c + 1} круга` : ""}.`;
+  const vers = n.versions?.length > 1 ? ` Версии (придут вместе): ${n.versions.join(", ")}.` : "";
+  return `${name}: изучить, встанет на 1 уровень${row.c >= 1 && R.CIRCLE_GATE[row.c] ? ` и даст очки к порогу ${row.c + 1} круга` : ""}.${vers}`;
 }
 
 function rungHTML(n, row, prev, keysId) {

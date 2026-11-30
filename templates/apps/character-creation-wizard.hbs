@@ -102,7 +102,7 @@
               {{#if course.allowFolderSelection}}
                 <div style="display:flex; flex-direction:column; gap:8px; margin:6px 0 10px;">
                   {{#each course.folderLevels as |levelData|}}
-                    <select data-action="course-folder-pick" data-course-id="{{../id}}" data-level="{{levelData.level}}">
+                    <select data-action="course-folder-pick" data-course-id="{{../id}}" data-level="{{levelData.level}}" data-parent="{{levelData.parentPath}}">
                       {{#select levelData.selectedValue}}
                         <option value="">{{levelData.placeholder}}</option>
                         {{#each levelData.options as |opt|}}
@@ -205,7 +205,7 @@
               {{#if entry.allowFolderSelection}}
                 <div style="display:flex; flex-direction:column; gap:8px; margin:6px 0 10px;">
                   {{#each entry.folderLevels as |levelData|}}
-                    <select data-action="base-equipment-folder-pick" data-entry-id="{{../id}}" data-level="{{levelData.level}}" {{#if ../exchanged}}disabled{{/if}}>
+                    <select data-action="base-equipment-folder-pick" data-entry-id="{{../id}}" data-level="{{levelData.level}}" data-parent="{{levelData.parentPath}}" {{#if ../exchanged}}disabled{{/if}}>
                       {{#select levelData.selectedValue}}
                         <option value="">{{levelData.placeholder}}</option>
                         {{#each levelData.options as |opt|}}
@@ -302,7 +302,7 @@
               {{#if entry.allowFolderSelection}}
                 <div style="display:flex; flex-direction:column; gap:8px; margin:6px 0 10px;">
                   {{#each entry.folderLevels as |levelData|}}
-                    <select data-action="specialized-equipment-folder-pick" data-entry-id="{{../id}}" data-level="{{levelData.level}}">
+                    <select data-action="specialized-equipment-folder-pick" data-entry-id="{{../id}}" data-level="{{levelData.level}}" data-parent="{{levelData.parentPath}}">
                       {{#select levelData.selectedValue}}
                         <option value="">{{levelData.placeholder}}</option>
                         {{#each levelData.options as |opt|}}

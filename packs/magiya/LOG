@@ -1,14 +1,14 @@
-2026/11/30-06:58:48.846 500c Recovering log #917
-2026/11/30-06:58:48.851 500c Delete type=0 #917
-2026/11/30-06:58:48.851 500c Delete type=3 #915
-2026/11/30-07:05:31.479 453c Level-0 table #921: started
-2026/11/30-07:05:31.479 453c Level-0 table #921: 0 bytes OK
-2026/11/30-07:05:31.482 453c Delete type=0 #919
-2026/11/30-07:05:31.483 453c Manual compaction at level-0 from '!folders!0ZV69SS4LRO8m5Ex' @ 72057594037927935 : 1 .. '!items!zbM0lPx59UTaMKoj' @ 0 : 0; will stop at '!items!yOkHVoRWqcVkYv6O' @ 6346 : 1
-2026/11/30-07:05:31.483 453c Compacting 1@0 + 1@1 files
-2026/11/30-07:05:31.497 453c Generated table #922@0: 256 keys, 324380 bytes
-2026/11/30-07:05:31.497 453c Compacted 1@0 + 1@1 files => 324380 bytes
-2026/11/30-07:05:31.498 453c compacted to: files[ 0 1 0 0 0 0 0 ]
-2026/11/30-07:05:31.499 453c Delete type=2 #806
-2026/11/30-07:05:31.500 453c Delete type=2 #916
-2026/11/30-07:05:31.507 453c Manual compaction at level-0 from '!items!yOkHVoRWqcVkYv6O' @ 6346 : 1 .. '!items!zbM0lPx59UTaMKoj' @ 0 : 0; will stop at (end)
+2026/12/01-01:34:35.386 b264 Recovering log #939
+2026/12/01-01:34:35.391 b264 Delete type=0 #939
+2026/12/01-01:34:35.391 b264 Delete type=3 #937
+2026/12/01-01:42:46.824 41ac Level-0 table #943: started
+2026/12/01-01:42:46.824 41ac Level-0 table #943: 0 bytes OK
+2026/12/01-01:42:46.829 41ac Delete type=0 #941
+2026/12/01-01:42:46.841 41ac Manual compaction at level-0 from '!folders!0ZV69SS4LRO8m5Ex' @ 72057594037927935 : 1 .. '!items!zbM0lPx59UTaMKoj' @ 0 : 0; will stop at '!items!we6mrFkFdHISiSVI' @ 6364 : 1
+2026/12/01-01:42:46.841 41ac Compacting 1@0 + 1@1 files
+2026/12/01-01:42:46.856 41ac Generated table #944@0: 256 keys, 325374 bytes
+2026/12/01-01:42:46.856 41ac Compacted 1@0 + 1@1 files => 325374 bytes
+2026/12/01-01:42:46.860 41ac compacted to: files[ 0 1 0 0 0 0 0 ]
+2026/12/01-01:42:46.861 41ac Delete type=2 #922
+2026/12/01-01:42:46.862 41ac Delete type=2 #938
+2026/12/01-01:42:46.897 41ac Manual compaction at level-0 from '!items!we6mrFkFdHISiSVI' @ 6364 : 1 .. '!items!zbM0lPx59UTaMKoj' @ 0 : 0; will stop at (end)

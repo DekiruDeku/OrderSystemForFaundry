@@ -1,4 +1,6 @@
 
+import { isClassAbility, isClassSpell, isMagicSpell, isRacial, isVariant, familyHeads, familyLabels, versionFlags } from "../leveling/rules.js";
+
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const FormApplication = foundry.appv1?.api?.FormApplication ?? globalThis.FormApplication;
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -707,11 +709,16 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const next = foundry.utils.duplicate(this.state?.[stateKey] || {});
     const current = next[entryId] || { count: 0, picks: [] };
-    const basePath = Array.isArray(current.folderPath)
-      ? current.folderPath.map(v => String(v || "")).filter(Boolean)
+    // Пустой сохранённый путь не должен терять настроенный в классе префикс папки.
+    const savedPath = Array.isArray(current.folderPath) ? current.folderPath.map(v => String(v || "")).filter(Boolean) : [];
+    const basePath = savedPath.length
+      ? savedPath
       : (Array.isArray(entryRaw.folderPath) ? entryRaw.folderPath.map(v => String(v || "")).filter(Boolean) : []);
 
-    const path = basePath.slice(0, level);
+    const parentAttr = event.currentTarget?.dataset?.parent;
+    const path = parentAttr !== undefined
+      ? String(parentAttr).split("/").filter(Boolean)
+      : basePath.slice(0, level);
     if (level === 0) {
       if (value === "__root__") path.push("__root__");
       else if (value) path.push(value);
@@ -784,11 +791,16 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const next = foundry.utils.duplicate(this.state.baseEquipmentSelections || {});
     const current = next[entryId] || { exchanged: false, pick: "", folderPath: [] };
-    const basePath = Array.isArray(current.folderPath)
-      ? current.folderPath.map(v => String(v || "")).filter(Boolean)
+    // Пустой сохранённый путь не должен терять настроенный в классе префикс папки.
+    const savedPath = Array.isArray(current.folderPath) ? current.folderPath.map(v => String(v || "")).filter(Boolean) : [];
+    const basePath = savedPath.length
+      ? savedPath
       : (Array.isArray(entryRaw.folderPath) ? entryRaw.folderPath.map(v => String(v || "")).filter(Boolean) : []);
 
-    const path = basePath.slice(0, level);
+    const parentAttr = event.currentTarget?.dataset?.parent;
+    const path = parentAttr !== undefined
+      ? String(parentAttr).split("/").filter(Boolean)
+      : basePath.slice(0, level);
     if (level === 0) {
       if (value === "__root__") path.push("__root__");
       else if (value) path.push(value);
@@ -1608,8 +1620,9 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
       const doc = await fromUuid(data.uuid);
       if (!doc) return;
-      if (doc.type !== expectedType) {
-        ui.notifications.warn(`Нужно перетащить Item типа ${expectedType}.`);
+      const typeError = this._progressionTypeError(doc, expectedType, "перетащить");
+      if (typeError) {
+        ui.notifications.warn(typeError);
         return;
       }
 
@@ -2155,8 +2168,17 @@ export class OrderCharacterCreationWizard extends FormApplication {
       ? await this._loadCoursePerkDocuments({ packCollection, folderId: firstCircleFolder.id, folderName: firstCircleFolder.name })
       : [];
 
-    const zeroChoices = zeroDocs.map(doc => this._getChoiceMeta(doc));
-    const firstChoices = firstDocs.map(doc => this._getChoiceMeta(doc));
+    // версии одного заклинания («Всплеск»: Базовый + Усиленный) — одна строка; остальные версии
+    // добавит хук версий, когда основа появится у персонажа
+    const familyChoice = (doc, all) => {
+      const meta = this._getChoiceMeta(doc);
+      const labels = familyLabels(all, doc);
+      if (labels.length < 2) return meta;
+      const tail = `Версии: ${labels.join(", ")} (придут вместе).`;
+      return { ...meta, description: meta.description ? `${meta.description}\n\n${tail}` : tail };
+    };
+    const zeroChoices = familyHeads(zeroDocs).map(doc => familyChoice(doc, zeroDocs));
+    const firstChoices = familyHeads(firstDocs).map(doc => familyChoice(doc, firstDocs));
     const escape = value => this._escapeHtml(value);
 
     const zeroOptions = zeroChoices.length
@@ -2378,7 +2400,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
   _canUseMagicProgression() {
     if (this.state.magPotentialTier !== "Без магии") return true;
-    return (this.actor.items?.some(i => i.type === "Spell") ?? false);
+    // молитвы Священника (Spell из классовых навыков) магией не считаются
+    return (this.actor.items?.some(i => isMagicSpell(i)) ?? false);
   }
 
   _getMaxLevelForCircle(circle) {
@@ -2413,7 +2436,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
   }
 
   _getSpellProgressionChoices() {
-    return (this.actor.items?.filter(i => i.type === "Spell" && !i.system?.noTraining) ?? []).map(sp => {
+    // версии способности качаются вместе с основой: в списке только основы
+    return (this.actor.items?.filter(i => isMagicSpell(i) && !isVariant(i) && !i.system?.noTraining) ?? []).map(sp => {
       const circle = Number(sp.system?.Circle ?? 0) || 0;
       const level = Number(sp.system?.Level ?? 0) || 0;
       const max = this._getMaxLevelForCircle(circle);
@@ -2433,8 +2457,9 @@ export class OrderCharacterCreationWizard extends FormApplication {
   }
 
   _getSkillProgressionChoices() {
-    return (this.actor.items?.filter(i => i.type === "Skill") ?? [])
-      .filter(sk => !sk.system?.isRacial && !sk.system?.noTraining)
+    // очко классового навыка: навыки и перки, а ещё заклинания-способности класса (молитвы Священника)
+    return (this.actor.items?.filter(i => isClassAbility(i) && !isVariant(i)) ?? [])
+      .filter(sk => !sk.system?.noTraining)
       .map(sk => {
         const circle = Number(sk.system?.Circle ?? 0) || 0;
         const level = Number(sk.system?.Level ?? 0) || 0;
@@ -2462,13 +2487,16 @@ export class OrderCharacterCreationWizard extends FormApplication {
         ui.notifications.warn("Не удалось найти Item по UUID.");
         return null;
       }
-      if (doc.type !== expectedType) {
-        ui.notifications.warn(`Нужно выбрать Item типа ${expectedType}.`);
+      const typeError = this._progressionTypeError(doc, expectedType, "выбрать");
+      if (typeError) {
+        ui.notifications.warn(typeError);
         return null;
       }
 
       const data = doc.toObject();
       delete data._id;
+      // источник нужен, чтобы лестница кругов узнала предмет и после переименования
+      if (doc.pack) data._stats = { ...(data._stats || {}), compendiumSource: doc.uuid };
 
       const [created] = await this.actor.createEmbeddedDocuments("Item", [data]);
       if (!created) {
@@ -2551,8 +2579,10 @@ export class OrderCharacterCreationWizard extends FormApplication {
     }
 
     const item = this.actor.items?.get(upgradeId);
-    if (!item || item.type !== "Spell") {
-      ui.notifications.warn("Не удалось найти выбранное заклинание.");
+    if (!item || !isMagicSpell(item)) {
+      ui.notifications.warn(item && isClassSpell(item)
+        ? `«${item.name}» — способность класса: её повышают очком классового навыка.`
+        : "Не удалось найти выбранное заклинание.");
       return { ok: false };
     }
     const undo = await this._levelUpEmbeddedItemKeepingProgress(item);
@@ -2586,12 +2616,12 @@ export class OrderCharacterCreationWizard extends FormApplication {
     }
 
     const item = this.actor.items?.get(upgradeId);
-    if (!item || item.type !== "Skill") {
-      ui.notifications.warn("Не удалось найти выбранный навык/перк.");
+    if (item && isRacial(item)) {
+      ui.notifications.warn("Расовые навыки нельзя повышать за очко классового навыка.");
       return { ok: false };
     }
-    if (item.system?.isRacial) {
-      ui.notifications.warn("Расовые навыки нельзя повышать за очко классового навыка.");
+    if (!item || !isClassAbility(item)) {
+      ui.notifications.warn("Не удалось найти выбранный навык/перк.");
       return { ok: false };
     }
     const undo = await this._levelUpEmbeddedItemKeepingProgress(item);
@@ -2694,8 +2724,42 @@ export class OrderCharacterCreationWizard extends FormApplication {
     const items = this.actor.items.filter(i => i.type === type);
     for (const it of items) {
       await this._revertItemBonuses(it);
-      await this.actor.deleteEmbeddedDocuments("Item", [it.id]);
+      // навыки и перки, выданные этой расой или классом: иначе повторный выбор их задваивает
+      const granted = this.actor.items.filter(i => i.flags?.Order?.grantedBy === it.id).map(i => i.id);
+      await this.actor.deleteEmbeddedDocuments("Item", [it.id, ...granted]);
     }
+  }
+
+  /** Копии навыков и перков от расы или класса: с меткой источника и без повторов уже имеющегося */
+  _grantedItemsData(sources = [], owner) {
+    const have = new Set(this.actor.items.map(i => `${i.type}|${String(i.name || "").trim()}`));
+    const out = [];
+    for (const src of sources) {
+      const data = foundry.utils.duplicate(src);
+      delete data._id;
+      const key = `${data.type}|${String(data.name || "").trim()}`;
+      if (have.has(key)) continue;
+      have.add(key);
+      foundry.utils.setProperty(data, "flags.Order.grantedBy", owner.id);
+      out.push(data);
+    }
+    return out;
+  }
+
+  /**
+   * Подходит ли предмет для очка прокачки. expectedType "Skill" — очко классового навыка (навык, перк
+   * или молитва Священника), "Spell" — очко маг. прокачки (заклинание, но не способность класса).
+   */
+  _progressionTypeError(doc, expectedType, verb = "выбрать") {
+    if (expectedType === "Skill") {
+      if (isRacial(doc)) return "Расовые навыки нельзя брать за очко классового навыка.";
+      return isClassAbility(doc) ? "" : `Нужно ${verb} навык, перк или способность класса.`;
+    }
+    if (expectedType === "Spell") {
+      if (isClassSpell(doc)) return `«${doc.name}» — способность класса: её берут за очко классового навыка.`;
+      return doc.type === "Spell" ? "" : `Нужно ${verb} заклинание.`;
+    }
+    return doc.type === expectedType ? "" : `Нужно ${verb} Item типа ${expectedType}.`;
   }
 
   async _applyRaceBonuses(item) {
@@ -2711,15 +2775,11 @@ export class OrderCharacterCreationWizard extends FormApplication {
         return;
       }
 
-      const skillData = foundry.utils.duplicate(selectedSkill);
-      delete skillData._id;
-      await this.actor.createEmbeddedDocuments("Item", [skillData]);
+      const grants = this._grantedItemsData([selectedSkill], item);
+      if (grants.length) await this.actor.createEmbeddedDocuments("Item", grants);
     } else {
-      for (const skill of skills) {
-        const skillData = foundry.utils.duplicate(skill);
-        delete skillData._id;
-        await this.actor.createEmbeddedDocuments("Item", [skillData]);
-      }
+      const grants = this._grantedItemsData(skills, item);
+      if (grants.length) await this.actor.createEmbeddedDocuments("Item", grants);
     }
 
     const applied = [];
@@ -2928,55 +2988,159 @@ export class OrderCharacterCreationWizard extends FormApplication {
     }
   }
 
+  /**
+   * Навыки класса по группам. Версии одного навыка (flags.Order.versions.group, например «Огонь на подавление»:
+   * Атака зоной + Приговор) выбираются вместе, одной строкой. Старые записи без версий группируются по имени
+   * до скобки: «X (A)» + «X (B)».
+   */
+  _groupClassSkills(classItem) {
+    const skills = Array.isArray(classItem?.system?.Skills) ? classItem.system.Skills.filter(s => s?.name) : [];
+    const groups = [];
+    const byKey = new Map();
+    for (const skill of skills) {
+      const name = String(skill.name || "");
+      const vgroup = versionFlags(skill).group;
+      const key = vgroup ? `v:${vgroup}` : (name.replace(/\s*\(.*$/, "").replace(/\*\s*$/, "").trim() || String(skill._id || name));
+      let group = byKey.get(key);
+      if (!group) {
+        group = { key, family: !!vgroup, skills: [] };
+        byKey.set(key, group);
+        groups.push(group);
+      }
+      group.skills.push(skill);
+    }
+    for (const group of groups) {
+      // основа семьи первой: её имя и id у строки выбора
+      if (group.family) group.skills.sort((a, b) => Number(versionFlags(b).primary) - Number(versionFlags(a).primary));
+      group.id = String(group.skills[0]._id || group.key);
+      if (group.skills.length === 1) {
+        group.label = String(group.skills[0].name || group.key);
+        group.choice = group.skills[0];
+        continue;
+      }
+      if (group.family) {
+        const labels = group.skills.map(s => versionFlags(s).label || String(s.name)).filter(Boolean);
+        group.label = `${String(group.skills[0].name || "")} (версии: ${labels.join(", ")})`;
+      } else {
+        const variants = group.skills.map(s => (String(s.name).match(/\(([^)]*)\)/)?.[1] || String(s.name)).trim());
+        group.label = `${group.key} (${variants.join(" + ")})`;
+      }
+      const first = group.skills[0];
+      group.choice = {
+        ...first,
+        name: group.label,
+        system: {
+          ...(first.system || {}),
+          Description: group.skills.map(s => `<p><b>${s.name}</b></p>${s.system?.Description || ""}`).join("")
+        }
+      };
+    }
+    return groups;
+  }
+
+  _getClassSkillPickCount(classItem, groups) {
+    const wanted = Math.trunc(Number(classItem?.system?.skillPickCount) || 1);
+    return Math.max(1, Math.min(wanted, groups.length));
+  }
+
   async _openSkillSelectionDialog(classItem) {
-    const skills = Array.isArray(classItem.system?.Skills) ? classItem.system.Skills : [];
-    const content = `<form class="os-ccw-choice-form">
+    const groups = this._groupClassSkills(classItem);
+    const count = this._getClassSkillPickCount(classItem, groups);
+    if (!groups.length) {
+      await this._applyClassBonuses(null, classItem);
+      return true;
+    }
+    // выбирать нечего: берём всё
+    if (groups.length <= count) {
+      await this._applyClassBonuses(null, classItem, groups.flatMap(g => g.skills));
+      return true;
+    }
+
+    const escape = (v) => foundry.utils.escapeHTML(String(v ?? ""));
+    const plural = (n) => (n % 10 === 1 && n % 100 !== 11) ? "навык"
+      : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? "навыка" : "навыков";
+    // одна .form-group на строку: скин окна раскладывает её в сетку «подпись | поле»
+    const rows = Array.from({ length: count }, (_, row) => `
       <div class="form-group">
-        <label for="skills">Выберите навык</label>
+        <label for="os-class-skill-${row}">${count > 1 ? `Навык ${row + 1}` : "Выберите навык"}</label>
         <div class="os-ccw-choice-row">
-          <button type="button" class="os-ccw-help" data-skill-help="class" data-help-tooltip="Сначала выберите навык.">?</button>
-          <select id="skills" name="skills">
-            ${skills.map(s => `<option value="${s._id}">${s.name}</option>`).join("")}
+          <button type="button" class="os-ccw-help" data-skill-help="class-${row}" data-help-tooltip="Сначала выберите навык.">?</button>
+          <select id="os-class-skill-${row}" name="skills-${row}" data-skill-row="${row}">
+            ${groups.map((g, gi) => `<option value="${escape(g.id)}"${gi === row ? " selected" : ""}>${escape(g.label)}</option>`).join("")}
           </select>
         </div>
-        <p class="notes" style="margin-top:6px;">Наведи на ? чтобы увидеть описание. Двойной клик по ? откроет лист навыка.</p>
-      </div>
+      </div>`).join("");
+    const content = `<form class="os-ccw-choice-form">
+      ${count > 1 ? `<p class="notes" style="margin:0 0 4px;">Класс даёт ${count} ${plural(count)} из ${groups.length}. Один навык нельзя взять дважды.</p>` : ""}
+      ${rows}
+      <p class="notes" style="margin-top:6px;">Наведи на ? чтобы увидеть описание. Двойной клик по ? откроет лист навыка.</p>
     </form>`;
 
+    const readPicks = (root) => {
+      const ids = [];
+      root.find('select[data-skill-row]').each((_, el) => {
+        const id = String(el.value || "");
+        if (id && !ids.includes(id)) ids.push(id);
+      });
+      return ids.map(id => groups.find(g => g.id === id)).filter(Boolean).flatMap(g => g.skills);
+    };
+
     return new Promise(resolve => {
+      let settled = false;
+      const finish = (value) => { if (!settled) { settled = true; resolve(value); } };
+      const cancel = async () => {
+        if (settled) return;
+        settled = true;
+        // Отмена выбора: убираем созданный класс, чтобы не оставить его применённым наполовину.
+        await this._revertItemBonuses(classItem);
+        await this.actor.deleteEmbeddedDocuments("Item", [classItem.id]);
+        resolve(false);
+      };
       const dialog = new Dialog({
-        title: "Выбор навыка",
+        title: count > 1 ? `Выбор навыков класса (${count})` : "Выбор навыка",
         content,
         buttons: {
           ok: {
             icon: '<i class="fas fa-check"></i>',
             label: "OK",
             callback: async (html) => {
-              await this._applyClassBonuses(html, classItem);
+              if (settled) return;
+              settled = true;
+              await this._applyClassBonuses(null, classItem, readPicks(html));
               resolve(true);
             }
           },
           cancel: {
             icon: '<i class="fas fa-times"></i>',
             label: "Отмена",
-            callback: async () => {
-              // If player cancels skill selection, remove the created class to avoid half-applied state.
-              await this._revertItemBonuses(classItem);
-              await this.actor.deleteEmbeddedDocuments("Item", [classItem.id]);
-              resolve(false);
-            }
+            callback: cancel
           }
         },
-        default: "ok"
+        default: "ok",
+        close: () => { if (!settled) cancel(); }
       });
       dialog.render(true);
       this._whenDialogReady(dialog, () => {
-        dialog.element.closest('.window-app').addClass('os-ccw-choice-dialog os-ccw-skill-dialog');
-        this._bindChoiceHelpInDialog(dialog.element, {
-          selectSelector: 'select[name="skills"]',
-          buttonSelector: '[data-skill-help="class"]',
-          choices: skills
-        });
+        const root = dialog.element;
+        root.closest('.window-app').addClass('os-ccw-choice-dialog os-ccw-skill-dialog');
+        const selects = root.find('select[data-skill-row]');
+        // один навык нельзя взять дважды: занятые в других строках варианты недоступны
+        const syncTaken = () => {
+          selects.each((_, el) => {
+            const taken = new Set(selects.toArray().filter(o => o !== el).map(o => o.value));
+            for (const opt of el.options) opt.disabled = taken.has(opt.value);
+          });
+        };
+        selects.on('change', syncTaken);
+        syncTaken();
+        const choices = groups.map(g => ({ ...g.choice, _id: g.id }));
+        for (let row = 0; row < count; row += 1) {
+          this._bindChoiceHelpInDialog(root, {
+            selectSelector: `select[name="skills-${row}"]`,
+            buttonSelector: `[data-skill-help="class-${row}"]`,
+            choices
+          });
+        }
       });
     });
   }
@@ -3041,24 +3205,17 @@ export class OrderCharacterCreationWizard extends FormApplication {
   }
 
 
-  async _applyClassBonuses(html, classItem) {
+  /** pickedSkills — навыки класса, выбранные в диалоге (уже развёрнутые из групп). */
+  async _applyClassBonuses(html, classItem, pickedSkills = null) {
     const skills = Array.isArray(classItem.system?.Skills) ? classItem.system.Skills : [];
-    if (html && skills.length > 0) {
+    let chosen = Array.isArray(pickedSkills) ? pickedSkills : [];
+    if (!chosen.length && html && skills.length > 0) {
       const selectedSkillId = html.find('select[name="skills"]').val();
-      const selectedSkill = skills.find(s => s._id === selectedSkillId);
-      if (selectedSkill) {
-        const skillData = foundry.utils.duplicate(selectedSkill);
-        delete skillData._id;
-        await this.actor.createEmbeddedDocuments("Item", [skillData]);
-      }
+      chosen = skills.filter(s => s._id === selectedSkillId);
     }
-
     const basePerks = Array.isArray(classItem.system?.basePerks) ? classItem.system.basePerks : [];
-    for (const perk of basePerks) {
-      const perkData = foundry.utils.duplicate(perk);
-      delete perkData._id;
-      await this.actor.createEmbeddedDocuments("Item", [perkData]);
-    }
+    const grants = this._grantedItemsData([...chosen, ...basePerks], classItem);
+    if (grants.length) await this.actor.createEmbeddedDocuments("Item", grants);
 
     const bonuses = Array.isArray(classItem.system?.additionalAdvantages) ? classItem.system.additionalAdvantages : [];
     for (const bonus of bonuses) {
@@ -3259,7 +3416,21 @@ export class OrderCharacterCreationWizard extends FormApplication {
         arr.sort((a, b) => String(a.label).localeCompare(String(b.label), "ru"));
       }
 
-      const tree = { hasRootPerks, byParent, byId };
+      // Сколько элементов лежит прямо в папке и во всём её поддереве: пустые папки игроку не показываем
+      const directCount = new Map();
+      const subtreeCount = new Map();
+      for (const doc of docs) {
+        const folderId = String(doc.folder?.id || "");
+        if (!folderId) continue;
+        directCount.set(folderId, (directCount.get(folderId) || 0) + 1);
+        const seen = new Set();
+        for (let id = folderId; id && !seen.has(id); id = String(byId.get(id)?.parentId || "")) {
+          seen.add(id);
+          subtreeCount.set(id, (subtreeCount.get(id) || 0) + 1);
+        }
+      }
+
+      const tree = { hasRootPerks, byParent, byId, directCount, subtreeCount };
       this._ccwCache.folderTrees.set(key, tree);
       return tree;
     } catch (err) {
@@ -3269,11 +3440,17 @@ export class OrderCharacterCreationWizard extends FormApplication {
   }
 
 
-  async _getPerkCompendiumFolderState(packCollection, folderPath = []) {
+  /**
+   * Уровни выбора папки. anchor — глубина настроенной в классе папки: выше неё игрок не поднимается.
+   * autoDescend — если в папке без своих элементов ровно одна непустая подпапка, она выбирается сама.
+   */
+  async _getPerkCompendiumFolderState(packCollection, folderPath = [], { anchor = 0, autoDescend = false } = {}) {
     const tree = await this._getPerkCompendiumFolderTree(packCollection);
     const normalizedPath = Array.isArray(folderPath)
       ? folderPath.map(v => String(v || "")).filter(Boolean)
       : [];
+    const subtree = tree.subtreeCount || new Map();
+    const direct = tree.directCount || new Map();
 
     const levels = [];
     let parentId = "";
@@ -3282,15 +3459,23 @@ export class OrderCharacterCreationWizard extends FormApplication {
     while (true) {
       const options = [];
       if (depth === 0 && tree.hasRootPerks) options.push({ value: "__root__", label: "Без папки" });
-      const childOptions = tree.byParent.get(parentId) || [];
+      const childOptions = (tree.byParent.get(parentId) || [])
+        .filter(opt => (subtree.get(opt.value) || 0) > 0 || opt.value === normalizedPath[depth]);
       options.push(...childOptions);
       if (!options.length) break;
 
-      const selectedValue = options.some(opt => opt.value === normalizedPath[depth]) ? normalizedPath[depth] : "";
+      const parentHasDocs = depth > 0 && (direct.get(parentId) || 0) > 0;
+      let selectedValue = options.some(opt => opt.value === normalizedPath[depth]) ? normalizedPath[depth] : "";
+      if (!selectedValue && autoDescend && depth >= anchor && depth > 0 && !parentHasDocs && options.length === 1) {
+        selectedValue = options[0].value;
+      }
       levels.push({
         level: depth,
         selectedValue,
-        options
+        options,
+        parentHasDocs,
+        // путь до папки, чьи подпапки показаны на этом уровне (id через «/»)
+        parentPath: levels.map(level => level.selectedValue).join("/")
       });
 
       if (!selectedValue || selectedValue === "__root__") break;
@@ -3307,17 +3492,57 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const hasOpenChoice = levels.some((level, index) => index === 0 ? !level.selectedValue : !level.selectedValue);
 
-    return { levels, summary, hasOpenChoice, tree };
+    return { levels, summary, hasOpenChoice, tree, path: pickedPath };
   }
 
+  /** Путь, выбранный игроком, принимается только внутри папки, настроенной в классе */
   _getEffectiveCourseFolderPath(courseRaw, selectedState = {}) {
+    const configured = Array.isArray(courseRaw?.folderPath)
+      ? courseRaw.folderPath.map(v => String(v || "")).filter(Boolean)
+      : [];
     const selectedPath = Array.isArray(selectedState?.folderPath)
       ? selectedState.folderPath.map(v => String(v || "")).filter(Boolean)
       : [];
-    if (selectedPath.length) return selectedPath;
-    return Array.isArray(courseRaw?.folderPath)
-      ? courseRaw.folderPath.map(v => String(v || "")).filter(Boolean)
+    const insideConfigured = selectedPath.length >= configured.length && configured.every((id, i) => selectedPath[i] === id);
+    if (selectedPath.length && insideConfigured) return selectedPath;
+    return configured;
+  }
+
+  /**
+   * Папка варианта (курс, базовая или спец. экипировка): итоговый путь, элементы и уровни выбора для игрока.
+   * Уровни выше настроенной в классе папки не показываются, поэтому игрок не уйдёт в чужую часть компендиума.
+   */
+  async _resolveOfferFolder(raw = {}, selectedState = {}) {
+    const configured = Array.isArray(raw.folderPath)
+      ? raw.folderPath.map(v => String(v || "")).filter(Boolean)
       : [];
+    const canChoose = !!raw.allowFolderChoiceInWizard;
+    const anchor = canChoose ? configured.length : 0;
+    const wanted = canChoose ? this._getEffectiveCourseFolderPath(raw, selectedState) : configured;
+    const state = await this._getPerkCompendiumFolderState(raw.packCollection, wanted, { anchor, autoDescend: canChoose });
+    const path = canChoose ? state.path : wanted;
+
+    const folderId = String(path[path.length - 1] || raw.folderId || "");
+    const folderName = folderId === "__root__" ? "Без папки" : (state.summary || raw.folderName || "");
+    const docsRaw = { ...raw, folderPath: path, folderId, folderName };
+    const docs = await this._loadCoursePerkDocuments(docsRaw);
+    const folderLevels = canChoose ? state.levels.filter(level => level.level >= anchor) : [];
+    const subtree = state.tree?.subtreeCount || new Map();
+    const hasDeeperChoice = folderLevels.some(level => !level.selectedValue && level.options.length);
+
+    return {
+      canChoose,
+      state,
+      docsRaw,
+      docs,
+      folderName,
+      folderSummary: state.summary || raw.folderName || "",
+      folderLevels,
+      needsFolderSelection: canChoose && !docs.length && hasDeeperChoice,
+      missingConfiguredFolder: !canChoose && !this._hasExplicitCourseFolder(raw),
+      // в настроенной папке (со всеми подпапками) нет ни одного элемента
+      emptyOffer: !docs.length && !hasDeeperChoice && (!folderId || folderId === "__root__" || !(subtree.get(folderId) || 0))
+    };
   }
 
   _hasExplicitCourseFolder(course = {}) {
@@ -3407,27 +3632,12 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const builtCourses = await Promise.all(coursesRaw.map(async (courseRaw, index) => {
       const selectedState = this.state.specializedCourseSelections?.[courseRaw.id] || {};
-      const classConfiguredFolderPath = Array.isArray(courseRaw.folderPath)
-        ? courseRaw.folderPath.map(v => String(v || "")).filter(Boolean)
-        : [];
-      const canChooseFolderInWizard = !!courseRaw.allowFolderChoiceInWizard;
-      const effectiveFolderPath = canChooseFolderInWizard
-        ? this._getEffectiveCourseFolderPath(courseRaw, selectedState)
-        : classConfiguredFolderPath;
-      const effectiveFolderState = await this._getPerkCompendiumFolderState(courseRaw.packCollection, effectiveFolderPath);
-      const classHasConfiguredFolder = this._hasExplicitCourseFolder(courseRaw);
-
-      const effectiveFolderId = String(effectiveFolderPath[effectiveFolderPath.length - 1] || courseRaw.folderId || "");
-      const effectiveFolderName = effectiveFolderId === "__root__"
-        ? "Без папки"
-        : (effectiveFolderState.summary || courseRaw.folderName || "");
-      const docsCourse = {
-        ...courseRaw,
-        folderPath: effectiveFolderPath,
-        folderId: effectiveFolderId,
-        folderName: effectiveFolderName
-      };
-      const courseDocs = await this._loadCoursePerkDocuments(docsCourse);
+      const folder = await this._resolveOfferFolder(courseRaw, selectedState);
+      const canChooseFolderInWizard = folder.canChoose;
+      const effectiveFolderState = folder.state;
+      const effectiveFolderName = folder.folderName;
+      const docsCourse = folder.docsRaw;
+      const courseDocs = folder.docs;
 
       const required = !!courseRaw.required;
       const cost = required ? 0 : Math.max(0, Number(courseRaw.cost ?? 0) || 0);
@@ -3440,8 +3650,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
         : [];
       while (picks.length < selectedCount) picks.push("");
 
-      const needsFolderSelection = canChooseFolderInWizard && !!effectiveFolderState.levels.length && !effectiveFolderState.levels[0]?.selectedValue;
-      const missingConfiguredFolder = !canChooseFolderInWizard && !classHasConfiguredFolder;
+      const needsFolderSelection = folder.needsFolderSelection;
+      const missingConfiguredFolder = folder.missingConfiguredFolder;
       const choiceMetas = courseDocs.map(doc => this._getChoiceMeta(doc));
       const choiceMap = new Map(choiceMetas.map(choice => [choice.uuid, choice]));
 
@@ -3451,12 +3661,13 @@ export class OrderCharacterCreationWizard extends FormApplication {
         title: courseRaw.title || "",
         required,
         limit,
+        emptyOffer: folder.emptyOffer,
         packLabel: this._getPackLabel(courseRaw.packCollection),
         folderName: effectiveFolderName,
-        folderSummary: effectiveFolderState.summary || courseRaw.folderName || "",
-        folderLevels: effectiveFolderState.levels.map((levelData, levelIndex) => ({
+        folderSummary: folder.folderSummary,
+        folderLevels: folder.folderLevels.map(levelData => ({
           ...levelData,
-          placeholder: levelIndex === 0 ? "— Выберите папку —" : "— Оставить текущую папку —"
+          placeholder: levelData.parentHasDocs ? "— Оставить текущую папку —" : "— Выберите папку —"
         })),
         allowFolderSelection: canChooseFolderInWizard,
         missingConfiguredFolder,
@@ -3491,7 +3702,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
       budget,
       spent,
       remaining: budget - spent,
-      courses: builtCourses
+      // платный вариант с пустой папкой не показываем: купить в нём нечего (появится, когда в папку добавят элементы)
+      courses: builtCourses.filter(course => !(course.emptyOffer && !course.required && !course.selectedCount))
     };
   }
 
@@ -3516,32 +3728,17 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const entries = await Promise.all(entriesRaw.map(async (entryRaw, index) => {
       const selectedState = this.state.baseEquipmentSelections?.[entryRaw.id] || {};
-      const classConfiguredFolderPath = Array.isArray(entryRaw.folderPath)
-        ? entryRaw.folderPath.map(v => String(v || "")).filter(Boolean)
-        : [];
-      const canChooseFolderInWizard = !!entryRaw.allowFolderChoiceInWizard;
-      const effectiveFolderPath = canChooseFolderInWizard
-        ? this._getEffectiveCourseFolderPath(entryRaw, selectedState)
-        : classConfiguredFolderPath;
-      const effectiveFolderState = await this._getPerkCompendiumFolderState(entryRaw.packCollection, effectiveFolderPath);
-      const classHasConfiguredFolder = this._hasExplicitCourseFolder(entryRaw);
-
-      const effectiveFolderId = String(effectiveFolderPath[effectiveFolderPath.length - 1] || entryRaw.folderId || "");
-      const effectiveFolderName = effectiveFolderId === "__root__"
-        ? "Без папки"
-        : (effectiveFolderState.summary || entryRaw.folderName || "");
-      const docsEntry = {
-        ...entryRaw,
-        folderPath: effectiveFolderPath,
-        folderId: effectiveFolderId,
-        folderName: effectiveFolderName
-      };
-      const entryDocs = await this._loadCoursePerkDocuments(docsEntry);
+      const folder = await this._resolveOfferFolder(entryRaw, selectedState);
+      const canChooseFolderInWizard = folder.canChoose;
+      const effectiveFolderState = folder.state;
+      const effectiveFolderName = folder.folderName;
+      const docsEntry = folder.docsRaw;
+      const entryDocs = folder.docs;
       const choiceMetas = entryDocs.map(doc => this._getChoiceMeta(doc));
       const choiceMap = new Map(choiceMetas.map(choice => [choice.uuid, choice]));
 
-      const needsFolderSelection = canChooseFolderInWizard && !!effectiveFolderState.levels.length && !effectiveFolderState.levels[0]?.selectedValue;
-      const missingConfiguredFolder = !canChooseFolderInWizard && !classHasConfiguredFolder;
+      const needsFolderSelection = folder.needsFolderSelection;
+      const missingConfiguredFolder = folder.missingConfiguredFolder;
       const selectedUuid = String(selectedState.pick || "");
       const selectedChoice = choiceMap.get(selectedUuid) || null;
       const exchanged = !!selectedState.exchanged && !!entryRaw.canExchangeForEquipmentPoints;
@@ -3553,10 +3750,10 @@ export class OrderCharacterCreationWizard extends FormApplication {
         title: entryRaw.title || "",
         packLabel: this._getPackLabel(entryRaw.packCollection),
         folderName: effectiveFolderName,
-        folderSummary: effectiveFolderState.summary || entryRaw.folderName || "",
-        folderLevels: effectiveFolderState.levels.map((levelData, levelIndex) => ({
+        folderSummary: folder.folderSummary,
+        folderLevels: folder.folderLevels.map(levelData => ({
           ...levelData,
-          placeholder: levelIndex === 0 ? "— Выберите папку —" : "— Оставить текущую папку —"
+          placeholder: levelData.parentHasDocs ? "— Оставить текущую папку —" : "— Выберите папку —"
         })),
         allowFolderSelection: canChooseFolderInWizard,
         missingConfiguredFolder,
@@ -3608,27 +3805,12 @@ export class OrderCharacterCreationWizard extends FormApplication {
 
     const entries = await Promise.all(entriesRaw.map(async (entryRaw, index) => {
       const selectedState = this.state.specializedEquipmentSelections?.[entryRaw.id] || {};
-      const classConfiguredFolderPath = Array.isArray(entryRaw.folderPath)
-        ? entryRaw.folderPath.map(v => String(v || "")).filter(Boolean)
-        : [];
-      const canChooseFolderInWizard = !!entryRaw.allowFolderChoiceInWizard;
-      const effectiveFolderPath = canChooseFolderInWizard
-        ? this._getEffectiveCourseFolderPath(entryRaw, selectedState)
-        : classConfiguredFolderPath;
-      const effectiveFolderState = await this._getPerkCompendiumFolderState(entryRaw.packCollection, effectiveFolderPath);
-      const classHasConfiguredFolder = this._hasExplicitCourseFolder(entryRaw);
-
-      const effectiveFolderId = String(effectiveFolderPath[effectiveFolderPath.length - 1] || entryRaw.folderId || "");
-      const effectiveFolderName = effectiveFolderId === "__root__"
-        ? "Без папки"
-        : (effectiveFolderState.summary || entryRaw.folderName || "");
-      const docsEntry = {
-        ...entryRaw,
-        folderPath: effectiveFolderPath,
-        folderId: effectiveFolderId,
-        folderName: effectiveFolderName
-      };
-      const entryDocs = await this._loadCoursePerkDocuments(docsEntry);
+      const folder = await this._resolveOfferFolder(entryRaw, selectedState);
+      const canChooseFolderInWizard = folder.canChoose;
+      const effectiveFolderState = folder.state;
+      const effectiveFolderName = folder.folderName;
+      const docsEntry = folder.docsRaw;
+      const entryDocs = folder.docs;
 
       const required = !!entryRaw.required;
       const cost = required ? 0 : Math.max(0, Number(entryRaw.cost ?? 0) || 0);
@@ -3641,8 +3823,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
         : [];
       while (picks.length < selectedCount) picks.push("");
 
-      const needsFolderSelection = canChooseFolderInWizard && !!effectiveFolderState.levels.length && !effectiveFolderState.levels[0]?.selectedValue;
-      const missingConfiguredFolder = !canChooseFolderInWizard && !classHasConfiguredFolder;
+      const needsFolderSelection = folder.needsFolderSelection;
+      const missingConfiguredFolder = folder.missingConfiguredFolder;
       const choiceMetas = entryDocs.map(doc => this._getChoiceMeta(doc));
       const choiceMap = new Map(choiceMetas.map(choice => [choice.uuid, choice]));
 
@@ -3652,12 +3834,13 @@ export class OrderCharacterCreationWizard extends FormApplication {
         title: entryRaw.title || "",
         required,
         limit,
+        emptyOffer: folder.emptyOffer,
         packLabel: this._getPackLabel(entryRaw.packCollection),
         folderName: effectiveFolderName,
-        folderSummary: effectiveFolderState.summary || entryRaw.folderName || "",
-        folderLevels: effectiveFolderState.levels.map((levelData, levelIndex) => ({
+        folderSummary: folder.folderSummary,
+        folderLevels: folder.folderLevels.map(levelData => ({
           ...levelData,
-          placeholder: levelIndex === 0 ? "— Выберите папку —" : "— Оставить текущую папку —"
+          placeholder: levelData.parentHasDocs ? "— Оставить текущую папку —" : "— Выберите папку —"
         })),
         allowFolderSelection: canChooseFolderInWizard,
         missingConfiguredFolder,
@@ -3690,7 +3873,8 @@ export class OrderCharacterCreationWizard extends FormApplication {
       budget,
       spent,
       remaining: budget - spent,
-      entries
+      // Пустое платное предложение (папка без предметов) не показываем: покупать нечего.
+      entries: entries.filter(entry => !(entry.emptyOffer && !entry.required && !entry.selectedCount))
     };
   }
 

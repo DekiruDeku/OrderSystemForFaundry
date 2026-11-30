@@ -119,7 +119,8 @@ function rerender(app) {
 const CATALOG = new Map();
 const RACE_FIELDS = ["img", "system.additionalAdvantages", "system.lifeExpectancy", "system.Skills", "system.selectOneSkill"];
 const CLASS_FIELDS = ["img", "system.description", "system.additionalAdvantages", "system.HpBonus", "system.perkPointBudget", "system.equipmentPointBudget",
-  "system.specializedFighterCourses", "system.specializedFighterCourse", "system.baseFighterEquipment", "system.specializedFighterEquipment"];
+  "system.specializedFighterCourses", "system.specializedFighterCourse", "system.baseFighterEquipment", "system.specializedFighterEquipment",
+  "system.Skills", "system.skillPickCount"];
 
 const light = (doc) => ({ uuid: doc.uuid, name: doc.name, img: doc.img, type: doc.type, system: doc.system ?? {} });
 function packOf(uuid) {
@@ -509,6 +510,7 @@ function classHTML(c) {
   const advs = sel ? advTexts(app, sel.system) : [];
   const hp = Number(sel?.system?.HpBonus) || 0;
   const opens = sel ? classOpens(app, sel.system) : [];
+  const skills = sel ? classSkillsLine(app, sel) : "";
   const desc = plain(sel?.system?.description, 0, { breaks: true });
   const descOpen = !!desc && c.o.descOpen === uuid;
   const hero = uuid ? `
@@ -523,6 +525,7 @@ function classHTML(c) {
         </div>` : ""}
         ${advs.length || hp ? `<div class="os-pill-list">${advs.map((t) => `<span class="os-pill"><span class="os-pill-text">${esc(t)}</span></span>`).join("")}
           ${hp ? `<span class="os-pill"><span class="os-pill-text">Здоровье <b>${signed(hp)}</b></span></span>` : ""}</div>` : ""}
+        ${skills}
         ${sel ? `<div class="osa-opens">${opens.length ? `${ic("i-plus")}Добавит шаги: <b>${esc(opens.join(" · "))}</b>` : `${ic("i-check")}Без выбора курса и экипировки`}</div>` : ""}
       </div>
     </div>` : "";
@@ -556,6 +559,20 @@ function classHTML(c) {
     </div>`;
 }
 
+/** Навыки класса: сколько выбирается и из чего (варианты одного навыка идут одной строкой, как в окне выбора) */
+function classSkillsLine(app, sel) {
+  let groups = [];
+  let count = 1;
+  try {
+    groups = app._groupClassSkills?.(sel) || [];
+    count = app._getClassSkillPickCount?.(sel, groups) || 1;
+  } catch (err) { return ""; }
+  if (!groups.length) return "";
+  const names = groups.map((g) => g.label).join(" · ");
+  const head = groups.length <= count ? `все: ${groups.length}` : `${count} из ${groups.length} на выбор`;
+  return `<div class="osa-opens">${ic("i-tech")}Навыки класса (${head}): <b>${esc(names)}</b></div>`;
+}
+
 /* ---------- О.П. и экипировка: модели из _get*AllocationData ---------- */
 function helpBtn(action, uuid, name, desc, emptyText) {
   const tip = name ? `${name}\n\n${desc || "Описание отсутствует."}` : emptyText;
@@ -571,7 +588,7 @@ function choiceOptions(choices, selected, emptyLabel) {
 function folderHTML(vm, action, attr, disabled = false) {
   if (vm.allowFolderSelection) {
     return `<div class="osa-folders">${(vm.folderLevels || []).map((l) => `
-      <select data-action="${action}" ${attr}="${esc(vm.id)}" data-level="${esc(l.level)}" aria-label="Папка, уровень ${Number(l.level) + 1}"${disabled ? " disabled" : ""}>
+      <select data-action="${action}" ${attr}="${esc(vm.id)}" data-level="${esc(l.level)}" data-parent="${esc(l.parentPath ?? "")}" aria-label="Папка, уровень ${Number(l.level) + 1}"${disabled ? " disabled" : ""}>
         <option value="">${esc(l.placeholder)}</option>${(l.options || []).map((op) => `<option value="${esc(op.value)}"${String(op.value) === String(l.selectedValue ?? "") ? " selected" : ""}>${esc(op.label)}</option>`).join("")}
       </select>`).join("")}</div>
       <p class="notes">${vm.folderSummary ? `Текущая папка: <strong>${esc(vm.folderSummary)}</strong>` : "Папку можно выбрать прямо здесь, в помощнике создания."}</p>`;
