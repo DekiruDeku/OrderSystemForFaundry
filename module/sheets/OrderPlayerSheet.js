@@ -18,9 +18,10 @@ import { OrderRankUpWizard } from "../apps/OrderRankUpWizard.js";
 import { buildWeaponAttackFormula, getWeaponAttackEntries, getWeaponAttackEntryLabel, resolveWeaponAttackSelection } from "../combat/OrderWeaponAttackFormula.js";
 import { OrderPlayerSheetGuideApp } from "../apps/OrderPlayerSheetGuideApp.js";
 import { getCharacteristicKeyFromPath, isActorCharacteristicHidden, makeAutoSuccessRoll } from "../mechanics/OrderHiddenCharacteristic.js";
-import { getEffectChanges, isOrderCustomChange } from "../core/effects.js";
+import { getEffectChanges, isOrderCustomChange, getExternalRollModifierFromEffects } from "../core/effects.js";
 import { isLevelable, lvFlags } from "../leveling/rules.js";
 import { preparePayment } from "../core/action-economy.js";
+import { attackLedgerHTML, bindAttackLedger, readAttackLedger } from "../combat/OrderAttackLedger.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const ActorSheet = foundry.appv1?.sheets?.ActorSheet ?? globalThis.ActorSheet;
@@ -1447,7 +1448,9 @@ export default class OrderPlayerSheet extends ActorSheet {
       applyModifiers
     });
 
-    const attackEffectMod = applyModifiers ? this._getExternalRollModifier("attack") : 0;
+    // эффекты атаки: из окна (игрок мог снять отдельный эффект), иначе все включённые
+    const attackEffectMod = !applyModifiers ? 0
+      : Number.isFinite(options.effectMod) ? options.effectMod : getExternalRollModifierFromEffects(this.actor, "attack");
     const requirementMod = applyModifiers ? this._getWeaponRequirementPenalty(weapon, attackSelection.characteristic) : 0;
 
     const totalMod = attackSelection.characteristicModifier + attackEffectMod + requirementMod + (Number(customModifier) || 0);
@@ -1473,6 +1476,7 @@ export default class OrderPlayerSheet extends ActorSheet {
         characteristic: attackSelection.selectionLabel || characteristic,
         applyModifiers,
         customModifier,
+        attackEffectMod,
         attackRoll: roll,
         damage: weaponDamage,
         rollMode,
@@ -1487,6 +1491,7 @@ export default class OrderPlayerSheet extends ActorSheet {
         characteristic: attackSelection.selectionLabel || characteristic,
         applyModifiers,
         customModifier,
+        attackEffectMod,
         attackRoll: roll,
         damage: weaponDamage,
         rollMode,
@@ -1952,16 +1957,9 @@ export default class OrderPlayerSheet extends ActorSheet {
       ui.notifications.warn(`Нужно добавить характеристику в оружие`);
     }
 
-    const options = chars
-      .map(char => `<option value="${char}">${getWeaponAttackEntryLabel(char)}</option>`)
-      .join("");
-
-    const charSelect = hasChars
-      ? `<div class="form-group">
-         <label for="characteristic">Характеристика броска:</label>
-         <select id="characteristic">${options}</select>
-       </div>`
-      : "";
+    // «Из чего сложится бросок»: характеристика, модификаторы, эффекты, требования, ручная правка, режим
+    const ledgerCtx = { actor: this.actor, weapon, kind: "melee", characteristics: chars };
+    const ledger = hasChars ? attackLedgerHTML(ledgerCtx) : "";
 
     const hasAoE = weaponCanUseMassAttack(weapon);
     const aoeBlock = hasAoE ? `
@@ -1974,82 +1972,40 @@ export default class OrderPlayerSheet extends ActorSheet {
 ` : "";
     const content = `
     <form>
-      ${charSelect}
-      ${hasChars ? "" : "<p>Нужно добавить характеристику в оружие</p>"}
-
+      ${hasChars ? ledger : "<p>Нужно добавить характеристику в оружие</p>"}
       <div class="form-group">
-        <label for="modifier">Ручной модификатор:</label>
-        <input type="number" id="modifier" value="0" step="1" style="width: 80px;" />
-      </div>
-
-      <div class="form-group">
-        <label style="display:flex; gap:8px; align-items:center;">
-          <input type="checkbox" id="applyMods" checked />
-          Применять активные эффекты (моды характеристики)
-        </label>
-      </div>
-      <div class="form-group" style="display:flex; align-items:center; gap:8px;">
        <label style="display:flex; gap:8px; align-items:center;">
         <input type="checkbox" id="stealthAttack" />
-            Скрытная атака (Stealth с помехой vs Knowledge цели)
+            Скрытная атака (Скрытность с помехой против Знаний цели)
         </label>
       </div>
       ${aoeBlock}
       ${pay.html}
-
-      <p>Выберите вариант броска:</p>
     </form>
   `;
 
     const dialog = new Dialog({
-      title: `Бросок атаки — ${weapon.name}`,
+      title: `Атака — ${weapon.name}`,
       content,
       buttons: {
-        normal: {
-          label: "Обычный",
+        roll: {
+          label: "Атаковать",
           callback: html => {
-            const characteristic = html.find("#characteristic").val();
-            const customMod = html.find("#modifier").val();
-            const applyMods = html.find("#applyMods").is(":checked");
+            const L = readAttackLedger(html);
             const stealthAttack = html.find("#stealthAttack").is(":checked");
             const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "normal", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
-
+            this._rollAttack(weapon, L.characteristic, true, L.customModifier, L.rollMode, { stealthAttack, aoeAttack, payment: pay.ticket(html), effectMod: L.effectMod });
           }
         },
-        adv: {
-          label: "Преимущество",
-          callback: html => {
-            const characteristic = html.find("#characteristic").val();
-            const customMod = html.find("#modifier").val();
-            const applyMods = html.find("#applyMods").is(":checked");
-            const stealthAttack = html.find("#stealthAttack").is(":checked");
-            const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "adv", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
-          }
-        },
-        dis: {
-          label: "Помеха",
-          callback: html => {
-            const characteristic = html.find("#characteristic").val();
-            const customMod = html.find("#modifier").val();
-            const applyMods = html.find("#applyMods").is(":checked");
-            const stealthAttack = html.find("#stealthAttack").is(":checked");
-            const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
-            this._rollAttack(weapon, characteristic, applyMods, customMod, "dis", { stealthAttack, aoeAttack, payment: pay.ticket(html) });
-          }
-        },
+        cancel: { label: "Отмена" }
       },
-      default: "normal"
+      default: "roll",
+      render: html => { if (hasChars) bindAttackLedger(html, ledgerCtx); }
     });
 
     if (!hasChars) {
       Hooks.once("renderDialog", (app, html) => {
-        if (app === dialog) {
-          html.find('button[data-button="normal"]').prop("disabled", true);
-          html.find('button[data-button="adv"]').prop("disabled", true);
-          html.find('button[data-button="dis"]').prop("disabled", true);
-        }
+        if (app === dialog) html.find('button[data-button="roll"]').prop("disabled", true);
       });
     }
 

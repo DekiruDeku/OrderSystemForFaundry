@@ -8,6 +8,7 @@
 import { OrderSfx } from "../OrderSfx.js";
 import { F } from "./OrderTokenHudAdapter.js";
 import { ActionEconomy as AE } from "../../core/action-economy.js";
+import { collectTurnBrief, showTurnBrief, toggleBrief, refreshBrief, dropStaleBrief, briefFor, briefStartOpen, briefHasDamage, briefLiveOpen, closeLiveBrief } from "./turnBrief.js";
 
 const OTH = "order-token-hud", TT = "oth-tt-el", POPUP = "oth-action-popup", MENU = "oth-settings";
 const CUTIN = "oth-cutin", SCHEME_STYLE = "oth-scheme-style", SPRITE = "oth-sprite", SLOTS = 10;
@@ -275,6 +276,10 @@ const SPRITE_SVG = `<svg id="${SPRITE}" xmlns="http://www.w3.org/2000/svg" style
 <symbol id="oth-i-ex-arcane" viewBox="0 0 24 24"><path d="M12 2.8l6.2 9.2-6.2 9.2-6.2-9.2z"/><path d="M12 7.8v8.4M9.2 12h5.6"/></symbol>
 <symbol id="oth-i-ex-adv" viewBox="0 0 24 24"><path d="M6 12.5l6-6 6 6M6 18.5l6-6 6 6"/></symbol>
 <symbol id="oth-i-swap" viewBox="0 0 24 24"><path d="M4 8.5h14l-3.5-3.5M20 15.5H6l3.5 3.5"/></symbol>
+<symbol id="oth-i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.1 0-3.4 2.6-5.4 3.6-8.4.9 1.6 1.6 2.6 2.8 3.2.2-2.9 1.6-5 3.5-6.2-.2 3.3 3.1 5.6 3.1 10.6 0 4.2-2.6 6.9-6.5 6.9z"/><path d="M12 21c-1.7 0-2.9-1.2-2.9-2.9 0-1.9 1.6-2.8 2.2-4.6 1.6 1.2 3.6 2.4 3.6 4.6 0 1.7-1.2 2.9-2.9 2.9z"/></symbol>
+<symbol id="oth-i-vial" viewBox="0 0 24 24"><path d="M9.5 3h5M10.2 3v5.6L5.4 17.5A2.4 2.4 0 0 0 7.5 21h9a2.4 2.4 0 0 0 2.1-3.5l-4.8-8.9V3"/><path d="M7.6 14.5h8.8"/></symbol>
+<symbol id="oth-i-alert" viewBox="0 0 24 24"><path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 9.8v4.6M12 17.2h.01"/></symbol>
+<symbol id="oth-i-brief" viewBox="0 0 24 24"><path d="M5 3.5h14v17H5z"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
 </defs></svg>`;
 
 const SIGIL = `<svg class="oth-sigil" viewBox="0 0 200 200" aria-hidden="true" focusable="false"><g class="oth-sigil-a" fill="none" stroke="currentColor"><circle cx="100" cy="100" r="94" stroke-width="1"/><circle cx="100" cy="100" r="86" stroke-width="5" stroke-dasharray="1.4 7.6"/><circle cx="100" cy="100" r="66" stroke-width="1"/></g><g class="oth-sigil-b" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M100 30l60.6 105H39.4z"/><path d="M100 170L39.4 65h121.2z"/><circle cx="100" cy="100" r="20"/><path d="M100 64v72M64 100h72" stroke-width=".8"/></g></svg>`;
@@ -328,6 +333,8 @@ function build(a) {
   h += `<div class="oth-deck-bg" aria-hidden="true"><span class="oth-stripes"></span><span class="oth-giant"></span></div>`;
   // особые действия (Ловкое, Меткое, Магическое, Скрытое и полученные обменом): рельс над декой, заполняет syncEx
   h += `<div class="oth-ex" role="group" aria-label="Особые действия" hidden></div>`;
+  // «Сводка хода»: панель начала хода сворачивается сюда, по клику открывается снова (turnBrief.js)
+  h += `<button type="button" class="oth-brief-btn" data-act="brief" aria-expanded="false" aria-controls="oth-brief" aria-label="Сводка хода" hidden><span class="oth-brief-plate" aria-hidden="true"></span>${ico("brief", "oth-brief-ic")}<span class="oth-brief-l">Сводка</span><i class="oth-brief-dot" aria-hidden="true"></i></button>`;
   h += `<div class="oth-stats">`;
   h += `<div class="oth-actions" role="group" aria-label="Действия хода">`;
   h += `<button type="button" class="oth-act-btn oth-act-hands" data-act="hands"><span class="oth-act-plate" aria-hidden="true"></span>${ico("hand1", "oth-act-ic")}<span class="oth-act-k">Руки</span><span class="oth-act-v">—</span></button>`;
@@ -537,7 +544,7 @@ export function show(actor, { force = false } = {}) {
 
 export function hide({ sound = false } = {}) {
   const hud = hudEl();
-  closePopup(); closeMenu(); ttHide();
+  closePopup(); closeMenu(); ttHide(); closeLiveBrief();
   if (!hud || hud.classList.contains("is-hidden")) return;
   if (sound) sfx("hudClose");
   if (calm()) { hud.classList.add("is-hidden"); return; }
@@ -626,6 +633,22 @@ function sync(a, { silent = false } = {}) {
   port.classList.toggle("is-break", isBreak(cur));
   if (!silent) fxDiff(S.prev, cur);
   S.prev = cur;
+  syncBrief(hud, a);
+}
+
+/* --- «Сводка хода»: кнопка видна в свой ход; пока панель начала хода на экране, кнопка ждёт её --- */
+function syncBrief(hud, a) {
+  const btn = hud?.querySelector(".oth-brief-btn");
+  if (!btn) return;
+  const on = !!briefFor(a);
+  btn.hidden = !on;
+  hud.querySelector(".oth-upper")?.classList.toggle("has-brief", on);
+  if (!on) return;
+  btn.classList.toggle("is-waiting", briefStartOpen());
+  const dmg = briefHasDamage(a);
+  btn.classList.toggle("has-dmg", dmg);
+  btn.setAttribute("aria-label", dmg ? "Сводка хода: в конце хода будет урон" : "Сводка хода");
+  refreshBrief(a);
 }
 
 /* --- скорость: вне своего хода — клеток за Бонусное; в свой ход — «пройдено / оплачено» --- */
@@ -1055,6 +1078,7 @@ async function onClick(e) {
   if ((el = t.closest("[data-act=hands]"))) { e.preventDefault(); sfx("handsLow", 1); bump(el); await setHands(a, (getHands(a) + 1) % 3); return; }
   if ((el = t.closest("[data-act=mainAction]"))) { e.preventDefault(); if (e.shiftKey) await doConvert(a, "haste", el); else await togglePool(a, "main", el); return; }
   if ((el = t.closest("[data-act=bonusAction]"))) { e.preventDefault(); await togglePool(a, "bonus", el); return; }
+  if ((el = t.closest("[data-act=brief]"))) { e.preventDefault(); ttHide(); toggleBrief(a, el); return; }
   if ((el = t.closest("[data-ex]"))) { e.preventDefault(); ttHide(); await onExClick(a, el, e.shiftKey); return; }
   if ((el = t.closest(".oth-sc"))) { e.preventDefault(); ttHide(); press(el); sfx("useLow"); roll(a, el.dataset.a); return; }
   if ((el = t.closest(".oth-tb"))) { e.preventDefault(); ttHide(); setTab(el.dataset.t); return; }
@@ -1304,6 +1328,13 @@ function onGlobalKey(e) {
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
     closePopup();
     hudEl()?.querySelector(`[data-act=${S.lastPopupAct}]`)?.focus();
+    return;
+  }
+  // открытая «Сводка хода» закрывается первой, HUD остаётся
+  if (briefLiveOpen()) {
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    closeLiveBrief({ instant: false }); sfx("wipeLow");
+    hudEl()?.querySelector(".oth-brief-btn")?.focus();
     return;
   }
   // паритет: Esc прячет HUD до следующего клика по выбранному токену
@@ -2133,6 +2164,8 @@ Hooks.once("ready", () => {
   Hooks.on("updateCombat", async (combat, changed) => {
     try {
       const has = (k) => Object.prototype.hasOwnProperty.call(changed ?? {}, k);
+      // сводка прошлого хода больше не про этот ход
+      if (has("turn") || has("round") || has("started")) dropStaleBrief();
       // чей ход — от этого зависят «Пройдено» и подсказки показанного бойца
       if (isVisible() && (has("turn") || has("round") || has("started"))) refresh();
       if (!combat?.started) return;
@@ -2142,12 +2175,16 @@ Hooks.once("ready", () => {
       // врезку видит игрок-владелец, а мастер — только если HUD сейчас показывает этого бойца
       const cutin = F.hudEnabled() && ((!game.user?.isGM && !!actor.isOwner) || (sameActor(actor) && isVisible()));
       if (!cutin) return;
+      // сводку собираем синхронно, до await: сброс хода (действия, перезарядки, уворот) пишется позже
+      const brief = collectTurnBrief(actor, combat);
+      showTurnBrief(actor, combat, brief);
+      if (isVisible()) syncBrief(hudEl(), S.a);
       await turnStart(actor, { round: Number(combat.round) || 1, cutin });
     } catch (e) {
       console.warn("Order | TokenHud updateCombat failed", e);
     }
   });
-  Hooks.on("deleteCombat", () => { if (isVisible()) refresh(); });
+  Hooks.on("deleteCombat", () => { dropStaleBrief(); if (isVisible()) refresh(); });
 
   try { const c = canvas?.tokens?.controlled?.[0]; if (c?.actor) showFor(c); } catch { /* холст ещё не готов */ }
 });

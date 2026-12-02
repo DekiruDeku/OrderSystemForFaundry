@@ -10,6 +10,8 @@ import { startRangedAttack } from "../combat/OrderRange.js";
 import { createMeleeAttackMessage } from "../combat/OrderMelee.js";
 import { startConsumableUse } from "../items/OrderConsumable.js";
 import { buildWeaponAttackFormula, getWeaponAttackEntries, getWeaponAttackEntryLabel, resolveWeaponAttackSelection } from "../combat/OrderWeaponAttackFormula.js";
+import { attackLedgerHTML, bindAttackLedger, readAttackLedger } from "../combat/OrderAttackLedger.js";
+import { getExternalRollModifierFromEffects } from "../core/effects.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -178,98 +180,50 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
   const pay = preparePayment(actor, { kind: "melee", weapon, item: weapon });
 
   const hasChars = chars.length > 0;
-  const options = chars
-    .map((c) => `<option value="${c}">${getWeaponAttackEntryLabel(c)}</option>`)
-    .join("");
-
-  const charSelect = hasChars
-    ? `<div class="form-group">
-         <label for="characteristic">Характеристика броска:</label>
-         <select id="characteristic">${options}</select>
-       </div>`
-    : "";
+  // «Из чего сложится бросок»: тот же блок, что в окне атаки с листа
+  const ledgerCtx = { actor, weapon, kind: "melee", characteristics: chars };
 
   const content = `
     <form>
-      ${charSelect}
-      ${hasChars ? "" : "<p>Нужно добавить характеристику в оружие</p>"}
-
-      <div class="form-group">
-        <label for="modifier">Ручной модификатор:</label>
-        <input type="number" id="modifier" value="0" step="1" style="width: 80px;" />
-      </div>
-
-      <div class="form-group">
-        <label style="display:flex; gap:8px; align-items:center;">
-          <input type="checkbox" id="applyMods" checked />
-          Применять активные эффекты (моды характеристики)
-        </label>
-      </div>
-
+      ${hasChars ? attackLedgerHTML(ledgerCtx) : "<p>Нужно добавить характеристику в оружие</p>"}
       <div class="form-group" style="display:flex; align-items:center; gap:8px;">
         <label style="display:flex; gap:8px; align-items:center;">
           <input type="checkbox" id="stealthAttack" />
-          Скрытная атака (Stealth с помехой vs Knowledge цели)
+          Скрытная атака (Скрытность с помехой против Знаний цели)
         </label>
       </div>
       ${pay.html}
-
-      <p>Выберите вариант броска:</p>
     </form>
   `;
 
   const dialog = new Dialog({
-    title: `Бросок атаки — ${weapon.name}`,
+    title: `Атака — ${weapon.name}`,
     content,
     buttons: {
-      normal: {
-        label: "Обычный",
+      roll: {
+        label: "Атаковать",
         callback: (html) => {
-          const characteristic = html.find("#characteristic").val();
-          const customMod = html.find("#modifier").val();
-          const applyMods = html.find("#applyMods").is(":checked");
+          const L = readAttackLedger(html);
           const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "normal", stealthAttack, payment: pay.ticket(html) });
+          _rollMeleeAttack({ actor, weapon, characteristic: L.characteristic, applyMods: true, customModifier: L.customModifier, rollMode: L.rollMode, stealthAttack, payment: pay.ticket(html), effectMod: L.effectMod });
         }
       },
-      adv: {
-        label: "Преимущество",
-        callback: (html) => {
-          const characteristic = html.find("#characteristic").val();
-          const customMod = html.find("#modifier").val();
-          const applyMods = html.find("#applyMods").is(":checked");
-          const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "adv", stealthAttack, payment: pay.ticket(html) });
-        }
-      },
-      dis: {
-        label: "Помеха",
-        callback: (html) => {
-          const characteristic = html.find("#characteristic").val();
-          const customMod = html.find("#modifier").val();
-          const applyMods = html.find("#applyMods").is(":checked");
-          const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic, applyMods, customModifier: customMod, rollMode: "dis", stealthAttack, payment: pay.ticket(html) });
-        }
-      }
+      cancel: { label: "Отмена" }
     },
-    default: "normal"
+    default: "roll",
+    render: (html) => { if (hasChars) bindAttackLedger(html, ledgerCtx); }
   });
 
   if (!hasChars) {
     Hooks.once("renderDialog", (app, html) => {
-      if (app === dialog) {
-        html.find('button[data-button="normal"]').prop("disabled", true);
-        html.find('button[data-button="adv"]').prop("disabled", true);
-        html.find('button[data-button="dis"]').prop("disabled", true);
-      }
+      if (app === dialog) html.find('button[data-button="roll"]').prop("disabled", true);
     });
   }
 
   dialog.render(true);
 }
 
-async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false, payment = null }) {
+async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false, payment = null, effectMod = null }) {
   const attackSelection = resolveWeaponAttackSelection({
     actor,
     weapon,
@@ -277,7 +231,9 @@ async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = tru
     applyModifiers: applyMods
   });
 
-  const attackEffectMod = applyMods ? _getExternalRollModifier(actor, "attack") : 0;
+  // эффекты атаки: из окна (игрок мог снять отдельный эффект), иначе все включённые
+  const attackEffectMod = !applyMods ? 0
+    : Number.isFinite(effectMod) ? effectMod : getExternalRollModifierFromEffects(actor, "attack");
   // Same rule as in the sheet: apply penalties from OTHER unmet requirements.
   const requirementMod = applyMods
     ? _getWeaponRequirementPenalty({ actor, weapon, excludeCharacteristic: attackSelection.characteristic })
@@ -324,6 +280,7 @@ async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = tru
     rollMode,
     applyModifiers: applyMods,
     customModifier,
+    attackEffectMod,
     attackRoll: result,
     damage: weaponDamage,
     stealthAttack

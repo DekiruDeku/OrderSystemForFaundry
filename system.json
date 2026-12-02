@@ -54,6 +54,9 @@
       "src": "styles/order-actions.css"
     },
     {
+      "src": "styles/order-attack.css"
+    },
+    {
       "src": "styles/order-leveling.css"
     },
     {
