@@ -199,16 +199,12 @@
 .app.window-app.osx .osx-portrait-img.is-glitch { animation: osx-glitch 320ms steps(2) 1; }
 .app.window-app.osx .osx-p1-scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 50%; pointer-events: none; background: linear-gradient(to top, rgba(5, 5, 7, 0.97) 20%, rgba(5, 5, 7, 0.72) 46%, transparent); }
 /* знак ранга: эмблема отряда (module/sheets/osx-rank-emblems.js) и число поверх неё.
-   Внутренняя линия знака — обводка, обрезанная по фигуре, и обводка цветом заливки поверх: отступ одинаковый у любой формы.
+   Знаки монохромные (кит эмблем): заливка цветом игрока, жёсткая тень цвета туши держит тонкие разрезы на портрете.
    Число крупное и наклонное, выходит за край знака; центр числа задаёт сам знак (--num-x/--num-y). */
 .app.window-app.osx .osx-rank { --num-x: 80%; --num-y: 80%; position: absolute; top: 16px; left: 18px; width: 96px; height: 88px; transform: rotate(-5deg); z-index: 3; }
 .app.window-app.osx .osx-rank-emblem { position: absolute; inset: 0; display: block; outline-offset: 4px; }
 .app.window-app.osx .osx-rank-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.app.window-app.osx .osx-rank-fill { fill: var(--red); filter: drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.45)); }
-.app.window-app.osx .osx-rank-line { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: var(--rk-line, 10); stroke-miterlimit: 12; }
-.app.window-app.osx .osx-rank-cover { fill: none; stroke: var(--red); stroke-width: var(--rk-cover, 7.6); stroke-miterlimit: 12; }
-.app.window-app.osx .osx-rank-hole { fill: var(--ink-900); }
-.app.window-app.osx .osx-rank-ink-line { fill: none; stroke: var(--red-ink); stroke-width: 3; stroke-linecap: square; }
+.app.window-app.osx .osx-rank-fill { fill: var(--red); filter: drop-shadow(2px 3px 0 var(--ink-900)) drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.4)); }
 .app.window-app.osx .os-rank-label { position: absolute; top: -8px; left: -10px; z-index: 2; padding: 3px 6px 3px 7px; background: var(--ink-900); font: 600 10px/1 var(--f-display); letter-spacing: 0.22em; text-transform: uppercase; color: var(--paper); pointer-events: auto; }
 /* селектор сильнее общего .osx input:not(...)×3, иначе кегль и рамка сбрасываются */
 .app.window-app.osx .osx-rank.os-meta-panel-rank input.osx-rank-input.os-meta-input { position: absolute; left: var(--num-x); top: var(--num-y); z-index: 1; width: 88px; height: 66px; margin: 0; padding: 0; transform: translate(-50%, -50%) rotate(-9deg) skewX(-8deg); background: transparent; border: 0; border-radius: 0; box-shadow: none; text-align: center; font: 900 condensed 62px/66px var(--f-num); letter-spacing: -0.02em; color: #fff; text-shadow: 0 0 1px var(--ink-900), 3px 4px 0 var(--ink-900); font-variant-numeric: tabular-nums; }
@@ -521,7 +517,7 @@ body.is-dragging-inv .app.window-app.osx .inventory-slot.empty { border-color: r
 .app.window-app.osx.is-edit .osx-ring-value { pointer-events: auto; border-bottom: 1px dashed var(--red-text); }
 .app.window-app.osx.is-edit .osx-rank.os-meta-panel-rank input.osx-rank-input.os-meta-input { pointer-events: auto; text-decoration: underline dashed rgba(255, 255, 255, 0.85); text-decoration-thickness: 2px; text-underline-offset: 6px; }
 .app.window-app.osx.is-edit .osx-rank-emblem { cursor: pointer; }
-.app.window-app.osx.is-edit .osx-rank-emblem:hover .osx-rank-fill { filter: drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.45)) brightness(1.12); }
+.app.window-app.osx.is-edit .osx-rank-emblem:hover .osx-rank-fill { filter: drop-shadow(2px 3px 0 var(--ink-900)) drop-shadow(0 6px 16px rgba(var(--red-rgb), 0.4)) brightness(1.12); }
 .app.window-app.osx.is-edit .osx-rank-swap { display: grid; animation: osx-pop-in 180ms var(--ease-snap); }
 .app.window-app.osx.is-edit .osx-x { display: inline-grid; animation: osx-pop-in 180ms var(--ease-snap); }
 .app.window-app.osx .osx-in:focus, .app.window-app.osx .osx-name:focus, .app.window-app.osx .osx-entry textarea:focus, .app.window-app.osx .os-resource-values input:focus, .app.window-app.osx .inventory-gacs input:focus { outline: 1px solid var(--red-hot); outline-offset: 2px; }

@@ -300,6 +300,7 @@ export async function createMeleeAttackMessage({
   rollMode = "normal",
   applyModifiers,
   customModifier,
+  attackEffectMod = null,
   attackRoll,
   damage,
   stealthAttack = false
@@ -392,7 +393,7 @@ export async function createMeleeAttackMessage({
     characteristic,
     applyModifiers: !!applyModifiers,
     manualMod: Number(customModifier) || 0,
-    effectsMod: (applyModifiers ? getExternalRollModifierFromEffects(attackerActor, "attack") : 0),
+    effectsMod: (applyModifiers ? (Number.isFinite(attackEffectMod) ? attackEffectMod : getExternalRollModifierFromEffects(attackerActor, "attack")) : 0),
     isCrit: attackNat20,
     isCritFail: attackNat1
   });
@@ -683,6 +684,7 @@ export async function createMeleeAoEAttackMessage({
   rollMode = "normal",
   applyModifiers,
   customModifier,
+  attackEffectMod = null,
   attackRoll,
   damage,
   stealthAttack = false
@@ -711,7 +713,7 @@ export async function createMeleeAoEAttackMessage({
     characteristic,
     applyModifiers: !!applyModifiers,
     manualMod: Number(customModifier) || 0,
-    effectsMod: (applyModifiers ? getExternalRollModifierFromEffects(attackerActor, "attack") : 0),
+    effectsMod: (applyModifiers ? (Number.isFinite(attackEffectMod) ? attackEffectMod : getExternalRollModifierFromEffects(attackerActor, "attack")) : 0),
     isCrit: attackNat20,
     isCritFail: attackNat1
   });

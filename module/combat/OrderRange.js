@@ -13,6 +13,7 @@ import { getStoredDodgeState, storeDodgeState, summarizeDefenseRoll } from "./Or
 import { getActorArmorDefenseBonus } from "./OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, critFailAoECell, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { attackLedgerHTML, bindAttackLedger, readAttackLedger } from "./OrderAttackLedger.js";
 import { preparePayment } from "../core/action-economy.js";
 import { armorPotentialOf } from "../core/durability.js";
 import { normalizePreciseHit, resolvePreciseHit } from "./OrderPreciseHit.js";
@@ -226,7 +227,8 @@ function buildRangedAttackRollFormula({
   customModifier,
   rollMode,
   bullets,
-  bulletPenaltyPerExtra = 1
+  bulletPenaltyPerExtra = 1,
+  effectMod = null
 }) {
   const attackSelection = resolveWeaponAttackSelection({
     actor: attackerActor,
@@ -235,17 +237,9 @@ function buildRangedAttackRollFormula({
     applyModifiers
   });
 
-  // внешний мод атаки (AE)
-  const attackEffectMod = applyModifiers
-    ? attackerActor.effects.reduce((total, effect) => {
-      if (!effect || effect.disabled) return total;
-      const changes = Array.isArray(effect.changes) ? effect.changes : [];
-      const bonus = changes
-        .filter(c => c.key === "flags.Order.roll.attack")
-        .reduce((sum, c) => sum + (Number(c.value) || 0), 0);
-      return total + bonus;
-    }, 0)
-    : 0;
+  // внешний мод атаки (AE): из окна атаки (игрок мог снять отдельный эффект), иначе все включённые
+  const attackEffectMod = !applyModifiers ? 0
+    : Number.isFinite(effectMod) ? effectMod : getExternalRollModifierFromEffects(attackerActor, "attack");
 
   // Штраф за доп. пули: каждая пуля сверх первой даёт -1 к итогу,
   // но некоторые теги (например "Крупный калибр") могут усиливать штраф.
@@ -904,28 +898,35 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
     ? { active: false, html: "", ticket: () => ({ plan: null, commit: async () => null }) }
     : preparePayment(attackerActor, { kind: "ranged", weapon, item: weapon });
 
-  const options = characteristics
-    .map(char => `<option value="${char}">${getWeaponAttackEntryLabel(char)}</option>`)
-    .join("");
+  // «Из чего сложится бросок»: очередь и тег «автомат» — строками в общем блоке
+  const ledgerCtx = {
+    actor: attackerActor,
+    weapon,
+    kind: "ranged",
+    characteristics,
+    extras: (form) => {
+      const raw = form?.querySelector?.("#bullets")?.value;
+      const b = clampInt(raw ?? 1, 1, rof);
+      if (b <= 1) return [];
+      return [
+        { ic: "bolt", label: `Очередь: ${b} ${b % 10 === 1 && b % 100 !== 11 ? "пуля" : b % 10 >= 2 && b % 10 <= 4 && (b % 100 < 12 || b % 100 > 14) ? "пули" : "пуль"}`, note: hasLargeCaliber ? `крупный калибр, −${bulletPenaltyPerExtra} за каждую пулю после первой` : "−1 за каждую пулю после первой", value: -(b - 1) * bulletPenaltyPerExtra },
+        { ic: "star", label: "Тег «автомат»", note: "очередь из 2+ пуль", value: autoFireTagBonus }
+      ];
+    }
+  };
+
+  // поле очереди стоит в блоке броска сразу под характеристикой: оно меняет строки ниже
+  ledgerCtx.controlsHTML = rof > 1
+    ? `<div class="form-group oal-bullets">
+        <label for="bullets">Пуль за атаку</label>
+        <input type="number" id="bullets" value="1" min="1" max="${rof}" step="1" inputmode="numeric" />
+        <p class="notes">До ${rof} (скорострельность). Урон умножается на число пуль.</p>
+      </div>`
+    : `<input type="hidden" id="bullets" value="1" />`;
 
   const content = `
     <form>
-      <div class="form-group">
-        <label for="characteristic">Характеристика атаки:</label>
-        <select id="characteristic">${options}</select>
-      </div>
-
-      <div class="form-group">
-        <label for="modifier">Ручной модификатор атаки:</label>
-        <input type="number" id="modifier" value="0" step="1" style="width: 90px;" />
-      </div>
-
-      <div class="form-group">
-        <label style="display:flex; gap:8px; align-items:center;">
-          <input type="checkbox" id="applyMods" checked />
-          Применять активные эффекты (моды характеристики)
-        </label>
-      </div>
+      ${attackLedgerHTML(ledgerCtx)}
 
       <div class="form-group">
         <label style="display:flex; gap:8px; align-items:center;">
@@ -942,35 +943,16 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
         </label>
       </div>
       ` : ``}
-
-      <hr/>
-
-      <div class="form-group">
-        <label for="bullets">Сколько пуль выпустить за атаку:</label>
-        <input
-          type="number"
-          id="bullets"
-          value="1"
-          min="1"
-          max="${rof}"
-          step="1"
-          style="width: 90px;"
-        />
-        <div style="font-size:12px; opacity:0.8; margin-top:4px;">
-          Максимум = скорострельность (${rof}). Каждая пуля сверх первой даёт -${bulletPenaltyPerExtra} к броску,
-          а урон умножается на количество пуль.${hasLargeCaliber ? " (тег: Крупный калибр)" : ""}${autoFireTagBonus ? ` Тег "автомат": если выпущено 2+ пули, +${autoFireTagBonus} к броску атаки.` : ""}
-        </div>
-      </div>
       ${pay.html}
-
-      <p>Выберите вариант броска:</p>
     </form>
   `;
 
-  const doRoll = async (html, rollMode) => {
-    const characteristic = html.find("#characteristic").val();
-    const customMod = Number(html.find("#modifier").val() || 0);
-    const applyMods = html.find("#applyMods").is(":checked");
+  const doRoll = async (html) => {
+    const L = readAttackLedger(html);
+    const characteristic = L.characteristic;
+    const rollMode = L.rollMode;
+    const customMod = L.customModifier;
+    const applyMods = true;
     const hidden = html.find("#hiddenAttack").is(":checked");
     const aoeAttack = hasAoE && html.find("#aoeAttack").is(":checked");
 
@@ -1006,7 +988,8 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
       customModifier: customMod,
       rollMode,
       bullets,
-      bulletPenaltyPerExtra
+      bulletPenaltyPerExtra,
+      effectMod: L.effectMod
     });
 
     const roll = new Roll(formula);
@@ -1106,20 +1089,14 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
     title: instant ? `Мгновенный выстрел: ${weapon.name}` : `Дальняя атака: ${weapon.name}`,
     content,
     buttons: {
-      normal: {
-        label: "Обычный",
-        callback: html => doRoll(html, "normal")
+      roll: {
+        label: instant ? "Выстрелить" : "Атаковать",
+        callback: html => doRoll(html)
       },
-      adv: {
-        label: "Преимущество",
-        callback: html => doRoll(html, "adv")
-      },
-      dis: {
-        label: "Помеха",
-        callback: html => doRoll(html, "dis")
-      }
+      cancel: { label: "Отмена" }
     },
-    default: "normal"
+    default: "roll",
+    render: html => bindAttackLedger(html, ledgerCtx)
   });
 
   // Рендерим и после этого цепляем живую валидацию ввода
@@ -1134,8 +1111,11 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
     if (!$bullets?.length) return;
 
     const sanitize = () => {
+      const before = String($bullets.val());
       const v = clampInt($bullets.val(), 1, rof);
       $bullets.val(v);
+      // строка очереди в блоке броска пересчитывается от поля
+      if (before !== String(v)) $bullets[0]?.dispatchEvent(new Event("input", { bubbles: true }));
     };
 
     // Нормализуем сразу (на случай странного состояния)
