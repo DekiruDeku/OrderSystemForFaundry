@@ -9,6 +9,7 @@
 
 import OrderSfx from "./OrderSfx.js";
 import { ensureOsiSprite, osiIcon, osiCalm, osiApplyScheme, auTokens, SIGIL_RINGS } from "../sheets/OrderItemSheetX.js";
+import { readReceipts, findHpEntry, undoReceipt, HP_KINDS } from "../core/hp-ledger.js";
 
 const sfx = (name, arg) => { try { OrderSfx.play(name, arg); } catch (e) { /* звук не ломает окно */ } };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -427,6 +428,7 @@ const FRESH_MS = 20000;          // моложе — считается приш
 const seen = new Set();          // сообщения, уже показанные этому клиенту
 const snaps = new Map();         // id → снимок состояния: из разницы считаются эффекты
 const openDesc = new Set();      // развёрнутые описания переживают перерисовку
+const openX = new Set();         // закрытые размены, развёрнутые на этом клиенте
 const alarms = new Map();        // id → таймер напоминания «тебя атакуют»
 
 const DEF_ICON = { dodge: "dodge", block: "shield", "block-stamina": "shieldBolt", preempt: "strike", spell: "wand", skill: "fist" };
@@ -496,8 +498,137 @@ function tagOutcomeText(node) {
   });
 }
 
+/* ---------- размен в одной карточке: этапы, квитанции, сворачивание ----------
+   Этапы дописывает mechanics/OrderExchange.js (<section class="order-x-stage" data-stage>),
+   квитанции — core/hp-ledger.js (flags.Order.receipts). Здесь только вид. */
+const X_KEYS = ["attack", "rangedAttack", "spellAttack", "skillAttack", "spellSave", "skillSave"];
+const X_STAGE_LABEL = {
+  "defense-roll": "Бросок защиты", defense: "Защита",
+  "preempt-roll": "Удар на опережение", preempt: "Удар на опережение", "preempt-choice": "Ответ на опережение",
+  damage: "Урон"
+};
+
+/** Контекст размена «одна цель»: первый подходящий флаг карточки. Карточки на несколько целей не сворачиваются. */
+function exchangeCtx(message) {
+  const flags = message?.flags?.Order ?? {};
+  for (const k of X_KEYS) {
+    const v = flags[k];
+    if (v && typeof v === "object" && !v.isAoE && !v.perTarget) return v;
+  }
+  return null;
+}
+
+function receiptActor(r) {
+  try { return fromUuidSync(r.a); } catch { return null; }
+}
+
+/** Числа урона по NPC видит только ГМ (как и раньше: про NPC в чат ничего не писалось). */
+function receiptOpen(r, actor) {
+  if (globalThis.game?.user?.isGM) return true;
+  if (!actor) return false;
+  return String(actor.type ?? "").toLowerCase() !== "npc" || !!actor.isOwner;
+}
+
+function receiptDelta(r) {
+  const d = Number(r.d) || 0;
+  return `${d > 0 ? "+" : "−"}${Math.abs(d)} ${HP_KINDS[r.k]?.unit ?? ""}`.trim();
+}
+
+function receiptHTML(r) {
+  const gm = !!globalThis.game?.user?.isGM;
+  const actor = receiptActor(r);
+  const open = receiptOpen(r, actor);
+  const entry = actor && (gm || actor.isOwner) ? findHpEntry(actor, r.id) : null;
+  const fromTo = entry ? `${entry.from} → ${entry.to}` : "";
+  const main = open
+    ? `<i class="osc-receipt-d${(Number(r.d) || 0) > 0 ? " is-up" : ""}">${esc(receiptDelta(r))}</i>${fromTo ? `<small>${esc(fromTo)}</small>` : ""}`
+    : `<i class="osc-receipt-d is-quiet">урон применён</i>`;
+  const tail = r.undone
+    ? `<em class="osc-receipt-undone">отменено</em>`
+    : gm ? `<button type="button" class="osc-undo" data-undo="${esc(r.id)}" title="Вернуть значение и снова разрешить применить урон">${osiIcon("reload")}<span>Отменить</span></button>` : "";
+  return `<div class="osc-receipt${r.undone ? " is-undone" : ""}" data-receipt="${esc(r.id)}">`
+    + `<span class="osc-receipt-main"><b>${esc(r.n ?? "—")}</b>${main}</span>`
+    + `${open && r.note ? `<span class="osc-receipt-note">${esc(r.note)}</span>` : ""}${tail}</div>`;
+}
+
+function decorateExchange(message, li, content) {
+  const out = { done: false, receipts: 0, undone: 0 };
+  const gm = !!globalThis.game?.user?.isGM;
+  const ctx = exchangeCtx(message);
+
+  /* этапы: подпись и автор */
+  const stages = [...content.querySelectorAll(".order-x-stage")];
+  for (const st of stages) {
+    const label = X_STAGE_LABEL[st.dataset.stage] ?? "";
+    if (label && !st.querySelector(":scope > .osc-x-h")) {
+      st.insertAdjacentHTML("afterbegin", `<div class="osc-x-h"><span>${esc(label)}</span>${st.dataset.by ? `<em>${esc(st.dataset.by)}</em>` : ""}</div>`);
+    }
+  }
+  if (stages.length) li.classList.add("osc-x");
+  /* вердикт встаёт в этап защиты, а не в самый низ карточки под кнопки урона */
+  const verdict = content.querySelector(":scope > .osc-verdict");
+  const defStage = stages.filter((s) => s.dataset.stage === "defense" || s.dataset.stage === "preempt").pop();
+  if (verdict && defStage) defStage.append(verdict);
+  /* квитанции */
+  const receipts = readReceipts(message);
+  /* урон применён: кнопки урона этого источника убираются (отмена вернёт их).
+     Урон удара на опережение идёт с той же карточки, его источник помечен суффиксом «-preempt». */
+  const preemptPaid = receipts.some((r) => r.tag === "preempt" && !r.undone);
+  for (const st of stages) {
+    if (st.dataset.stage !== "damage") continue;
+    const src = String(st.querySelector("[data-src]")?.dataset.src ?? "");
+    const isPreempt = /-preempt$/.test(src);
+    if (isPreempt ? preemptPaid : (!!ctx?.damageApplied && (!src || src === message.id))) st.classList.add("is-applied");
+  }
+  out.receipts = receipts.length;
+  out.undone = receipts.filter((r) => r.undone).length;
+  const loose = [];
+  for (const r of receipts) {
+    const row = r.key ? [...content.querySelectorAll(".order-aoe-row[data-token-id]")].find((x) => x.dataset.tokenId === String(r.key)) : null;
+    if (!row) { loose.push(r); continue; }
+    // строка цели в карточке на несколько целей: у ГМа рядом с отметкой — кнопка отмены
+    if (r.undone || !gm) continue;
+    const host = row.querySelector(".order-aoe-right") ?? row;
+    const note = `${receiptDelta(r)}${r.note ? ` (${r.note})` : ""}`;
+    host.insertAdjacentHTML("beforeend", `<button type="button" class="osc-undo osc-undo--row order-aoe-btn" data-undo="${esc(r.id)}" title="Отменить: ${esc(note)}" aria-label="Отменить: ${esc(note)}">${osiIcon("reload")}</button>`);
+  }
+  if (loose.length) {
+    const host = content.querySelector(":scope > .chat-attack-message, :scope > .chat-item-message") ?? content;
+    host.insertAdjacentHTML("beforeend", `<div class="osc-receipts">${loose.map(receiptHTML).join("")}</div>`);
+  }
+
+  /* закрытый размен сворачивается в строку */
+  if (ctx && !content.querySelector(".order-aoe-row")) {
+    const waiting = /^awaiting/.test(String(ctx.state ?? ""));
+    const live = receipts.some((r) => !r.undone);
+    // удар на опережение удался: исходная атака отменена, дальше только урон опережения (или его отбили)
+    const preempted = ctx.defenseType === "preempt" && ctx.hit !== true && !waiting && ctx.preemptHit != null;
+    out.done = !waiting && (
+      ctx.autoFail === true
+      || ctx.hit === false
+      || (ctx.damageApplied === true && (live || !receipts.length))
+      || (preempted && (ctx.preemptHit === false || preemptPaid))
+    );
+    if (out.done) {
+      const who = String(message.alias ?? message.speaker?.alias ?? "").trim();
+      const tok = globalThis.canvas?.tokens?.get?.(ctx.defenderTokenId ?? ctx.targetTokenId);
+      const target = tok?.name ?? (content.querySelector("p.osc-target")?.textContent ?? "").replace(/^\s*Цель:?\s*/, "").trim();
+      const result = ctx.autoFail ? "авто-провал" : preempted ? (ctx.preemptHit ? "опережён" : "опережение отбито") : ctx.hit === false ? "промах" : "попадание";
+      const bits = [];
+      if (preempted && ctx.attackTotal != null && ctx.preemptTotal != null) bits.push(`${ctx.attackTotal} против ${ctx.preemptTotal}`);
+      else if (ctx.attackTotal != null && ctx.defenseTotal != null && !ctx.autoFail) bits.push(`${ctx.attackTotal} против ${ctx.defenseTotal}`);
+      else if (ctx.attackTotal != null) bits.push(`атака ${ctx.attackTotal}`);
+      for (const r of receipts) if (!r.undone && receiptOpen(r, receiptActor(r))) bits.push(receiptDelta(r));
+      const title = `${who || "Атака"}${target ? ` → ${target}` : ""}: ${result}`;
+      content.insertAdjacentHTML("afterbegin", `<button type="button" class="osc-x-sum is-${ctx.hit === false || ctx.autoFail || (preempted && !ctx.preemptHit) ? "miss" : "hit"}" aria-expanded="false"><span class="osc-x-sum-t">${esc(title)}</span>${bits.length ? `<span class="osc-x-sum-d">${esc(bits.join(" · "))}</span>` : ""}${osiIcon("down")}</button>`);
+      li.classList.add("osc-x-done");
+    }
+  }
+  return out;
+}
+
 function decorateChat(message, li, content) {
-  const f = { crit: false, autoFail: false, critFail: false, verdict: null, critAvail: false, damage: null, spirit: false, total: null, attack: null };
+  const f = { crit: false, autoFail: false, critFail: false, verdict: null, critAvail: false, damage: null, spirit: false, total: null, attack: null, x: null };
   const flags = message?.flags?.Order ?? {};
   const attack = flags.attack ?? null;
   f.attack = attack;
@@ -620,7 +751,9 @@ function decorateChat(message, li, content) {
 
   /* вердикт защиты */
   if (f.verdict) {
-    const name = content.querySelector("p strong")?.textContent ?? "";
+    // имя защитника: в карточке с этапами первая строка этапа защиты, иначе первая строка сообщения
+    const verdictScope = [...content.querySelectorAll('.order-x-stage[data-stage="defense"], .order-x-stage[data-stage="preempt"]')].pop() ?? content;
+    const name = verdictScope.querySelector("p strong")?.textContent ?? "";
     content.insertAdjacentHTML("beforeend", `<div class="osc-verdict is-${f.verdict}${f.critAvail ? " is-crit" : ""}" aria-hidden="true"><div class="osc-verdict-text">${f.verdict === "hit" ? "Попадание" : "Промах"}</div><small>${esc(name)}<br>${f.verdict === "hit" ? "защита пробита" : "защита выдержала"}</small></div>`);
     li.classList.add(`osc--${f.verdict}`);
   }
@@ -642,13 +775,18 @@ function decorateChat(message, li, content) {
   /* разрешённая атака: кнопки защиты гаснут (обработчик всё равно уже ничего не делает), внизу итог */
   if (attack && !content.querySelector(".order-aoe-row") && attack.state === "resolved" && !attack.autoFail) {
     li.classList.add("is-resolved");
-    const def = { dodge: "уворот", block: "блок", "block-stamina": "блок (stamina)", spell: "заклинание", skill: "навык", preempt: "удар на опережение" }[attack.defenseType] ?? attack.defenseType ?? "";
-    const hit = attack.hit === true ? "попадание" : attack.hit === false ? "промах" : "";
-    content.insertAdjacentHTML("beforeend", `<div class="osc-resolved"><span>Защита: ${esc(def)}</span><b class="is-${attack.hit ? "hit" : "miss"}">${esc(hit)}</b></div>`);
+    // итог уже стоит в этапе защиты той же карточки — отдельная строка не нужна
+    if (!content.querySelector('.order-x-stage[data-stage="defense"], .order-x-stage[data-stage="preempt"]')) {
+      const def = { dodge: "уворот", block: "блок", "block-stamina": "блок (stamina)", spell: "заклинание", skill: "навык", preempt: "удар на опережение" }[attack.defenseType] ?? attack.defenseType ?? "";
+      const hit = attack.hit === true ? "попадание" : attack.hit === false ? "промах" : "";
+      content.insertAdjacentHTML("beforeend", `<div class="osc-resolved"><span>Защита: ${esc(def)}</span><b class="is-${attack.hit ? "hit" : "miss"}">${esc(hit)}</b></div>`);
+    }
   }
 
   /* AoE: мои строки отмечены */
   content.querySelectorAll(".order-aoe-row[data-token-id]").forEach((row) => row.classList.toggle("is-me", tokenMine(row.dataset.tokenId)));
+
+  f.x = decorateExchange(message, li, content);
 
   stagger(content.children);
   return f;
@@ -661,7 +799,7 @@ function snapshot(message, content, f) {
     const res = r.querySelector(".order-aoe-result");
     rows[r.dataset.tokenId] = res?.classList.contains("order-aoe-result--hit") ? "hit" : res?.classList.contains("order-aoe-result--miss") ? "miss" : "pending";
   });
-  return { state: f.attack?.state ?? null, hit: f.attack?.hit, rows };
+  return { state: f.attack?.state ?? null, hit: f.attack?.hit, rows, done: !!f.x?.done, receipts: f.x?.receipts ?? 0, undone: f.x?.undone ?? 0 };
 }
 
 function waitingForMe(message, content, f) {
@@ -768,6 +906,32 @@ function onRenderChat(message, html) {
   const snap = snapshot(message, content, f);
   snaps.set(id, snap);
 
+  /* размен закрыт: то, что закрылось на глазах, остаётся развёрнутым; старое свёрнуто в строку */
+  if (f.x?.done) {
+    if (fresh || (prev && prev.done === false)) openX.add(id);
+    const open = openX.has(id);
+    li.classList.toggle("is-open", open);
+    li.querySelector(".osc-x-sum")?.setAttribute("aria-expanded", String(open));
+  }
+  /* начался новый размен: прошлые сворачиваются */
+  if (fresh && exchangeCtx(message)) {
+    for (const other of [...openX]) if (other !== id) openX.delete(other);
+    document.querySelectorAll(".chat-message.osc.osc-x-done.is-open").forEach((n) => {
+      if (n.dataset.messageId === id) return;
+      n.classList.remove("is-open");
+      n.querySelector(".osc-x-sum")?.setAttribute("aria-expanded", "false");
+    });
+  }
+  /* квитанция пришла или отменена: короткий отклик */
+  if (prev && f.x) {
+    if (f.x.receipts > (prev.receipts ?? 0)) {
+      [...li.querySelectorAll(".osc-receipt")].pop()?.classList.add("is-pop");
+      if (speakerMine(message) || globalThis.game?.user?.isGM) sfx("stampLow");
+    } else if (f.x.undone > (prev.undone ?? 0)) {
+      if (globalThis.game?.user?.isGM) sfx("ripLow");
+    }
+  }
+
   /* тебя атакуют */
   const forMe = waitingForMe(message, content, f);
   if (forMe) {
@@ -843,8 +1007,37 @@ function bindChatDelegates() {
     more.querySelector("span").textContent = open ? "Свернуть" : "Подробнее";
     if (open) openDesc.add(id); else openDesc.delete(id);
   });
+  /* строка свёрнутого размена: развернуть и свернуть */
+  document.addEventListener("click", (ev) => {
+    const sum = ev.target.closest?.(".chat-message.osc .osc-x-sum");
+    if (!sum) return;
+    ev.preventDefault();
+    const li = sum.closest(".chat-message");
+    const id = li?.dataset.messageId;
+    const open = !li.classList.contains("is-open");
+    li.classList.toggle("is-open", open);
+    sum.setAttribute("aria-expanded", String(open));
+    if (open) openX.add(id); else openX.delete(id);
+    sfx("moveLow");
+  });
+  /* «Отменить» на квитанции: только ГМ, запись делает core/hp-ledger.js */
+  document.addEventListener("click", async (ev) => {
+    const b = ev.target.closest?.(".chat-message.osc .osc-undo");
+    if (!b || b.disabled) return;
+    ev.preventDefault();
+    const message = globalThis.game?.messages?.get?.(b.closest(".chat-message")?.dataset.messageId);
+    if (!message) return;
+    b.disabled = true;
+    try {
+      await undoReceipt(message, b.dataset.undo);
+    } catch (e) {
+      console.warn("[Order] Скин: отмена квитанции", e);
+    } finally {
+      if (b.isConnected) b.disabled = false;
+    }
+  });
   document.addEventListener("pointerdown", (ev) => {
-    const b = ev.target.closest?.(".chat-message.osc .message-content button:not(.osc-more):not(:disabled)");
+    const b = ev.target.closest?.(".chat-message.osc .message-content button:not(.osc-more):not(.osc-x-sum):not(:disabled)");
     if (!b) return;
     if (!osiCalm()) { b.classList.remove("osc-pressed"); reflow(b); b.classList.add("osc-pressed"); }
     if (b.matches(".order-defense, .order-apply-damage")) sfx("choose");

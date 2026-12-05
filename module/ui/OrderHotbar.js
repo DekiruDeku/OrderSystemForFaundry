@@ -12,6 +12,7 @@ import { startConsumableUse } from "../items/OrderConsumable.js";
 import { buildWeaponAttackFormula, getWeaponAttackEntries, getWeaponAttackEntryLabel, resolveWeaponAttackSelection } from "../combat/OrderWeaponAttackFormula.js";
 import { attackLedgerHTML, bindAttackLedger, readAttackLedger } from "../combat/OrderAttackLedger.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
+import { normalizeReaction, REACTION_PAY, reactionTitle, reactionBannerHTML, reactionTokens, reactionRollMode } from "../combat/OrderReaction.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -101,7 +102,12 @@ async function _createOrAssignItemMacro(item, slot) {
   return macro;
 }
 
-async function _useOrderItemMacro(uuid) {
+/**
+ * Применить предмет актёра. options.reaction — реакция вне своего хода («Приговор», «Наказание»,
+ * combat/OrderReaction.js): окно атаки оружием открывается в режиме реакции.
+ */
+async function _useOrderItemMacro(uuid, options = {}) {
+  const reaction = normalizeReaction(options?.reaction);
   const item = await fromUuid(uuid);
   if (!item) {
     ui.notifications?.warn?.("Предмет не найден.");
@@ -124,11 +130,11 @@ async function _useOrderItemMacro(uuid) {
   }
 
   if (item.type === "rangeweapon") {
-    return startRangedAttack({ attackerActor: actor, weapon: item });
+    return startRangedAttack({ attackerActor: actor, weapon: item, reaction });
   }
 
   if (["weapon", "meleeweapon"].includes(item.type)) {
-    return _showMeleeAttackRollDialog({ actor, weapon: item });
+    return _showMeleeAttackRollDialog({ actor, weapon: item, reaction });
   }
 
   if (item.type === "Consumables") {
@@ -175,9 +181,10 @@ async function _extractDescription(item) {
 /*  Melee weapon macro (dialog + roll + flow)    */
 /* -------------------------------------------- */
 
-function _showMeleeAttackRollDialog({ actor, weapon }) {
+function _showMeleeAttackRollDialog({ actor, weapon, reaction = null }) {
   const chars = getWeaponAttackEntries(weapon);
-  const pay = preparePayment(actor, { kind: "melee", weapon, item: weapon });
+  // реакция — действие Защиты: выбора действия хода в окне нет
+  const pay = reaction ? REACTION_PAY : preparePayment(actor, { kind: "melee", weapon, item: weapon });
 
   const hasChars = chars.length > 0;
   // «Из чего сложится бросок»: тот же блок, что в окне атаки с листа
@@ -185,6 +192,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
 
   const content = `
     <form>
+      ${reactionBannerHTML(reaction)}
       ${hasChars ? attackLedgerHTML(ledgerCtx) : "<p>Нужно добавить характеристику в оружие</p>"}
       <div class="form-group" style="display:flex; align-items:center; gap:8px;">
         <label style="display:flex; gap:8px; align-items:center;">
@@ -197,7 +205,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
   `;
 
   const dialog = new Dialog({
-    title: `Атака — ${weapon.name}`,
+    title: reaction ? reactionTitle(reaction, weapon.name) : `Атака — ${weapon.name}`,
     content,
     buttons: {
       roll: {
@@ -205,7 +213,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
         callback: (html) => {
           const L = readAttackLedger(html);
           const stealthAttack = html.find("#stealthAttack").is(":checked");
-          _rollMeleeAttack({ actor, weapon, characteristic: L.characteristic, applyMods: true, customModifier: L.customModifier, rollMode: L.rollMode, stealthAttack, payment: pay.ticket(html), effectMod: L.effectMod });
+          _rollMeleeAttack({ actor, weapon, characteristic: L.characteristic, applyMods: true, customModifier: L.customModifier, rollMode: reactionRollMode(reaction, L.rollMode), stealthAttack, payment: pay.ticket(html), effectMod: L.effectMod, reaction });
         }
       },
       cancel: { label: "Отмена" }
@@ -223,7 +231,7 @@ function _showMeleeAttackRollDialog({ actor, weapon }) {
   dialog.render(true);
 }
 
-async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false, payment = null, effectMod = null }) {
+async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = true, customModifier = 0, rollMode = "normal", stealthAttack = false, payment = null, effectMod = null, reaction = null }) {
   const attackSelection = resolveWeaponAttackSelection({
     actor,
     weapon,
@@ -255,15 +263,18 @@ async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = tru
     // noop
   }
 
+  // Реакция («Приговор», «Наказание») идёт вне своего хода: у ГМа выделен токен того, кто
+  // ходит, а не того, кто отвечает. Поэтому атакующего и цель реакция называет сама.
+  const viaReaction = reaction ? reactionTokens(reaction) : null;
   const targets = Array.from(game.user.targets || []);
-  if (targets.length !== 1) {
+  if (!viaReaction?.defender && targets.length !== 1) {
     ui.notifications.warn("Для атаки ближнего боя выбери ровно одну цель (клавиша T).");
     return;
   }
-  const defenderToken = targets[0];
+  const defenderToken = viaReaction?.defender ?? targets[0];
 
   const controlled = Array.from(canvas.tokens.controlled || []);
-  const attackerToken = controlled.find((t) => t.actor?.id === actor.id) || controlled[0] || null;
+  const attackerToken = viaReaction?.attacker || controlled.find((t) => t.actor?.id === actor.id) || controlled[0] || null;
   if (!attackerToken) {
     ui.notifications.warn("Выдели своего токена (controlled), чтобы совершить атаку.");
     return;
@@ -283,7 +294,8 @@ async function _rollMeleeAttack({ actor, weapon, characteristic, applyMods = tru
     attackEffectMod,
     attackRoll: result,
     damage: weaponDamage,
-    stealthAttack
+    stealthAttack,
+    reaction
   });
   await payment?.commit?.();
 }

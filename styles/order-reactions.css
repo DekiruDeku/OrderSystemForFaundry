@@ -1,0 +1,61 @@
+/* ============================================================================
+   order-reactions.css — карточки запроса реакции: «Приговор» и «Наказание»
+   (module/combat/OrderOverwatch.js). Токены цвета и шрифты — .oth-surface из
+   OrderTokenHud.css. Карточка встаёт под лентой хода и сама уходит через 15 секунд.
+   ============================================================================ */
+
+#order-reactions {
+  position: fixed; z-index: 1190; top: 132px; left: 50%; translate: -50% 0;
+  display: grid; gap: 8px; width: min(440px, calc(100vw - 24px)); pointer-events: none;
+}
+#order-reactions .orx-card {
+  position: relative; isolation: isolate; display: grid; gap: 8px; padding: 12px 14px 14px; pointer-events: auto; overflow: hidden;
+  background: var(--ink-800); box-shadow: inset 0 2px 0 var(--acc), inset 0 0 0 1px var(--line-2), 0 18px 44px rgba(0, 0, 0, 0.62);
+  animation: oth-brief-in 260ms var(--ease-out) both;
+}
+#order-reactions .orx-card.is-punish { box-shadow: inset 0 2px 0 var(--red), inset 0 0 0 1px var(--line-2), 0 18px 44px rgba(0, 0, 0, 0.62); }
+#order-reactions .orx-card.is-out { animation: oth-fade-out 180ms ease-in forwards; pointer-events: none; }
+#order-reactions .orx-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+#order-reactions .orx-h span { font: 700 16px / 1.1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: #fff; }
+#order-reactions .orx-h em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px / 1 var(--f-display); font-style: normal; letter-spacing: 0.06em; text-transform: uppercase; color: var(--acc-text); }
+#order-reactions .orx-t { margin: 0; font: 400 14px / 1.4 var(--f-body); color: var(--paper); text-wrap: pretty; }
+#order-reactions .orx-t b { color: #fff; }
+#order-reactions .orx-n { margin: 0; font: 400 12px / 1.4 var(--f-body); color: var(--paper-dim); text-wrap: pretty; }
+#order-reactions .orx-b { display: flex; flex-wrap: wrap; gap: 8px; }
+#order-reactions .orx-b button {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: 0 1 auto;
+  width: auto; height: auto; min-height: 34px; margin: 0; padding: 7px 12px; border: 0; border-radius: 0;
+  font: 600 12px / 1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s), transform var(--dur-xs);
+}
+#order-reactions .orx-b button:active { transform: scale(0.96); }
+#order-reactions .orx-go { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-hot); color: #fff; }
+#order-reactions .orx-go:hover { background: var(--acc-hot); }
+#order-reactions .is-punish .orx-go { background: #cf1229; box-shadow: inset 0 0 0 1px var(--red); }
+#order-reactions .is-punish .orx-go:hover { background: #b50f23; }
+#order-reactions .orx-no { background: rgba(var(--paper-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-3); color: var(--paper); }
+#order-reactions .orx-no:hover { background: rgba(var(--paper-rgb), 0.12); }
+/* сколько осталось до того, как запрос уйдёт сам */
+#order-reactions .orx-timer { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--acc); transform-origin: 0 50%; animation: orx-timer 15s linear forwards; }
+#order-reactions .is-punish .orx-timer { background: var(--red); }
+@keyframes orx-timer { to { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  #order-reactions .orx-card, #order-reactions .orx-card.is-out { animation: none; }
+  #order-reactions .orx-timer { animation: none; display: none; }
+  #order-reactions .orx-b button { transition: none; }
+}
+body.order-no-animations #order-reactions .orx-card { animation: none; }
+body.order-no-animations #order-reactions .orx-timer { animation: none; display: none; }
+
+/* ------------------------------------------------------------------ запросы Пульта ГМа
+   та же карточка для «Сгруппироваться» и «Тянуть душу» (module/ui/OrderPrompt.js) */
+#order-reactions .orx-n[hidden] { display: none; }
+#order-reactions .orx-b button:disabled { opacity: 0.5; cursor: default; }
+/* счёт перетягивания душ: три раунда у души и у ловца */
+#order-reactions .orx-tug { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+#order-reactions .orx-tug-side { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line); }
+#order-reactions .orx-tug-side em { margin-right: auto; font: 600 11px / 1.2 var(--f-display); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim); }
+#order-reactions .orx-pip { display: block; width: 14px; height: 14px; background: var(--ink-800); box-shadow: inset 0 0 0 1px var(--line-3); transform: skewX(-12deg); }
+#order-reactions .orx-pip.is-on { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-hot); }
+#order-reactions .orx-tug-side.is-soul .orx-pip.is-on { background: var(--red); box-shadow: inset 0 0 0 1px var(--red-hot); }

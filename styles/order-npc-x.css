@@ -1,0 +1,154 @@
+/* ============================================================================
+   order-npc-x.css — лист NPC «стат-блок» (module/sheets/OrderNPCSheetX.js,
+   templates/sheets/NPC-sheet-x.hbs).
+   Та же дизайн-система, что лист бойца X и HUD: тёмная основа, красная плашка,
+   шрифты OSX (объявлены в styles/order-sheet-x.css). Активное — в цвете игрока.
+   Окно без класса «Order», поэтому старые стили листа сюда не попадают.
+   ============================================================================ */
+
+.app.window-app.osn {
+  --void: #050507; --ink-900: #09080c; --ink-800: #0f0e13; --ink-700: #17151c; --ink-600: #221f28; --ink-500: #2e2a35;
+  --line: rgba(255, 240, 244, 0.09); --line-2: rgba(255, 240, 244, 0.16); --line-3: rgba(255, 240, 244, 0.28);
+  --paper: #f4eff1; --paper-dim: #c9c1c6; --mute: #9a919c;
+  --red: #e3172f; --red-text: #ff5266; --red-btn: #cf1229; --red-btn-hover: #b50f23;
+  --gold: #b9a556;
+  --acc: var(--osn-acc, #3fb7ff);
+  --f-display: "OSX Oswald", "Arial Narrow", sans-serif;
+  --f-num: "OSX Tektur", "OSX Oswald", sans-serif;
+  --f-body: "OSX Hauss", "Segoe UI", sans-serif;
+  --dur: 140ms;
+  min-width: 380px; min-height: 320px;
+}
+.app.window-app.osn .window-content {
+  padding: 0; overflow-y: auto; scrollbar-width: thin;
+  background: var(--void); color: var(--paper); font: 400 14px/1.4 var(--f-body); -webkit-font-smoothing: antialiased;
+}
+.app.osn .osn-sheet { display: grid; align-content: start; min-height: 100%; margin: 0; }
+.app.osn .osn-sheet :focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.app.osn .osn-sheet :is(p, h3, ul) { margin: 0; padding: 0; }
+
+/* ------------------------------------------------------------------ кнопки и поля */
+.app.osn .osn-sheet button {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none;
+  width: auto; height: auto; min-height: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none;
+  font: inherit; line-height: 1.15; color: inherit; background: none; cursor: pointer;
+  transition: color var(--dur) ease, background-color var(--dur) ease, box-shadow var(--dur) ease, transform 90ms ease;
+}
+.app.osn .osn-sheet button:active { transform: scale(0.96); }
+.app.osn .osn-sheet input[type="text"] {
+  height: auto; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--paper); font: inherit;
+}
+.app.osn .osn-sheet .osn-btn {
+  min-height: 32px; padding: 6px 12px; background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-3);
+  font: 600 12px/1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--paper);
+}
+.app.osn .osn-sheet .osn-btn:hover { background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--paper-dim); }
+.app.osn .osn-sheet .osn-btn--ghost { background: none; color: var(--paper-dim); }
+.app.osn .osn-sheet .osn-btn--ghost:hover { color: var(--paper); background: var(--ink-700); }
+.app.osn .osn-sheet .osn-btn--sm { min-height: 26px; padding: 4px 8px; font-size: 11px; }
+.app.osn .osn-sheet .osn-btn--use { min-width: 96px; background: var(--red-btn); box-shadow: inset 0 0 0 1px var(--red); color: #fff; }
+.app.osn .osn-sheet .osn-btn--use:hover { background: var(--red-btn-hover); box-shadow: inset 0 0 0 1px var(--red-text); }
+.app.osn .osn-sheet .osn-step {
+  width: 28px; height: 28px; padding: 0; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-3);
+  font: 700 16px/1 var(--f-num); color: var(--paper);
+}
+.app.osn .osn-sheet .osn-step:hover { box-shadow: inset 0 0 0 1px var(--paper-dim); background: var(--ink-700); }
+.app.osn .osn-sheet .osn-step--sm { width: 22px; height: 22px; font-size: 13px; }
+
+/* ------------------------------------------------------------------ шапка */
+.app.osn .osn-head {
+  display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  padding: 12px; background: var(--ink-800); box-shadow: inset 0 2px 0 var(--red);
+}
+.app.osn .osn-pic {
+  width: 56px; height: 56px; border: 0; object-fit: cover; object-position: 50% 14%; background: var(--ink-700); cursor: pointer;
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+.app.osn .osn-id { min-width: 0; }
+.app.osn .osn-sheet input.osn-name {
+  width: 100%; padding: 0; color: #fff; font: 700 22px/1.1 var(--f-display); letter-spacing: 0.02em; text-transform: uppercase;
+  text-overflow: ellipsis;
+}
+.app.osn .osn-sheet input.osn-name:not([readonly]) { box-shadow: inset 0 -1px 0 var(--line-3); }
+.app.osn .osn-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.app.osn .osn-tag { padding: 3px 8px; background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 12px; line-height: 1.3; color: var(--paper-dim); }
+.app.osn .osn-tag-edit { display: flex; align-items: center; gap: 6px; flex: 1 1 150px; min-width: 0; font-size: 12px; color: var(--mute); }
+.app.osn .osn-tag-edit--num { flex: 0 1 150px; }
+.app.osn .osn-sheet .osn-tag-edit input { flex: 1 1 auto; min-width: 0; height: 26px; padding: 0 6px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 13px; }
+
+/* ------------------------------------------------------------------ ресурсы */
+.app.osn .osn-res { display: grid; grid-template-columns: 1.7fr 0.7fr 1fr 1fr; gap: 1px; background: var(--line); border-block: 1px solid var(--line); }
+.app.osn .osn-cell { position: relative; display: grid; align-content: start; gap: 4px; min-width: 0; padding: 8px 10px 10px; background: var(--ink-800); }
+.app.osn .osn-k { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.app.osn .osn-k.os-astral-toggle { justify-self: start; cursor: pointer; transition: color var(--dur) ease; }
+.app.osn .osn-k.os-astral-toggle:hover { color: var(--paper); }
+.app.osn .osn-cell.is-astral .osn-k { color: var(--gold); }
+.app.osn .osn-v { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.app.osn .osn-sheet input.osn-num {
+  flex: 0 1 46px; width: 46px; min-width: 0; height: 28px; padding: 0 2px; color: #fff; text-align: center;
+  font: 800 20px/1 var(--f-num); font-variant-numeric: tabular-nums; box-shadow: inset 0 -1px 0 var(--line-2);
+}
+.app.osn .osn-sheet input.osn-num[readonly] { box-shadow: none; }
+.app.osn .osn-sheet input.osn-num--max { flex-basis: 38px; width: 38px; font-size: 14px; font-weight: 600; color: var(--paper-dim); }
+.app.osn .osn-of { color: var(--mute); }
+.app.osn .osn-big { font: 800 20px/28px var(--f-num); font-variant-numeric: tabular-nums; color: #fff; }
+.app.osn .osn-max { font: 600 14px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+.app.osn .osn-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 240, 244, 0.07); }
+.app.osn .osn-bar i { display: block; height: 100%; max-width: 100%; background: var(--red); }
+.app.osn .osn-cell.is-astral .osn-bar i { background: var(--gold); }
+
+/* ------------------------------------------------------------------ характеристики */
+.app.osn .osn-chars { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.app.osn .osn-char { display: inline-flex; align-items: center; gap: 4px; }
+.app.osn .osn-chars:not(.is-all) .osn-char.is-minor { display: none; }
+.app.osn .osn-sheet button.osn-char-roll {
+  gap: 8px; align-items: baseline; min-height: 28px; padding: 5px 9px; background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-2);
+  font: 400 13px/1.2 var(--f-body); color: var(--paper);
+}
+.app.osn .osn-sheet button.osn-char-roll b { font: 700 14px/1 var(--f-num); font-variant-numeric: tabular-nums; color: #fff; }
+.app.osn .osn-sheet button.osn-char-roll:hover { background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--acc); }
+.app.osn .osn-sheet input.osn-num--char { flex-basis: 36px; width: 36px; height: 28px; font-size: 14px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); }
+.app.osn .osn-char-speed { padding: 5px 9px; font-size: 13px; color: var(--paper-dim); }
+.app.osn .osn-char-speed b { font: 700 14px/1 var(--f-num); color: #fff; }
+
+/* ------------------------------------------------------------------ действия хода */
+.app.osn .osn-turn { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.app.osn .osn-sheet button.osn-act {
+  gap: 7px; min-height: 30px; padding: 6px 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-3);
+  font: 600 12px/1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--paper);
+}
+.app.osn .osn-act i { width: 9px; height: 9px; background: var(--acc); transform: skewX(-12deg); transition: background-color var(--dur) ease; }
+.app.osn .osn-act b { font: 700 12px/1 var(--f-num); color: var(--paper-dim); }
+.app.osn .osn-sheet button.osn-act:hover { box-shadow: inset 0 0 0 1px var(--acc); }
+.app.osn .osn-act.is-off { color: var(--mute); }
+.app.osn .osn-act.is-off span { text-decoration: line-through; }
+.app.osn .osn-act.is-off i { background: var(--ink-500); }
+
+/* ------------------------------------------------------------------ атаки и способности */
+.app.osn .osn-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.app.osn .osn-row-name { font: 600 15px/1.15 var(--f-display); letter-spacing: 0.03em; text-transform: uppercase; color: #fff; cursor: pointer; }
+.app.osn .osn-row-name:hover { color: var(--acc); }
+.app.osn .osn-row-kind { margin-left: 8px; font: 400 11px/1.2 var(--f-body); letter-spacing: 0.06em; text-transform: uppercase; color: var(--mute); white-space: nowrap; }
+.app.osn .osn-sheet .osn-row-line { margin-top: 4px; font-size: 13px; line-height: 1.35; color: var(--paper-dim); text-wrap: pretty; overflow-wrap: anywhere; }
+
+/* ------------------------------------------------------------------ пассивные, эффекты, прочее */
+.app.osn :is(.osn-pass, .osn-fx) { display: grid; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.app.osn .osn-sheet .osn-h { border: 0; font: 600 12px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); }
+.app.osn .osn-pass-row { font-size: 13px; line-height: 1.4; color: var(--paper-dim); text-wrap: pretty; }
+.app.osn .osn-pass-row b { margin-right: 4px; color: var(--paper); cursor: pointer; }
+.app.osn .osn-pass-row b:hover { color: var(--acc); }
+.app.osn .osn-fx-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.app.osn .osn-sheet .osn-fx-list { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; }
+.app.osn .osn-fx-item { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 6px; background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-2); font-size: 13px; }
+.app.osn .osn-fx-item img { width: 22px; height: 22px; border: 0; object-fit: contain; }
+.app.osn .osn-fx-lvl { display: inline-flex; align-items: center; gap: 4px; }
+.app.osn .osn-fx-lvl b { min-width: 1.2ch; font: 700 13px/1 var(--f-num); text-align: center; }
+.app.osn .osn-sheet .osn-empty { padding: 14px 12px; font-size: 13px; color: var(--mute); text-wrap: pretty; }
+.app.osn .osn-sheet .osn-empty--sm { padding: 0; }
+.app.osn .osn-toggle { display: flex; align-items: center; gap: 8px; padding: 10px 12px; font-size: 13px; color: var(--paper-dim); }
+.app.osn .osn-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--acc); }
+
+@media (prefers-reduced-motion: reduce) {
+  .app.osn .osn-sheet *, .app.osn .osn-sheet *::before { transition: none !important; }
+}
+body.order-no-animations .app.osn .osn-sheet * { transition: none !important; }

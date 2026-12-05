@@ -1490,3 +1490,66 @@ body.order-no-animations .app.window-app.osw .ability-tag-picker-row.is-flash { 
 /* шапка сообщения: ядро красит её в светлую тему, содержимое режет по краю */
 .chat-message.osc > .message-header { color: var(--paper-dim); }
 .chat-message.osc > .message-content { overflow: visible; }
+
+/* =========================================================================
+   14. РАЗМЕН В ОДНОЙ КАРТОЧКЕ, КВИТАНЦИИ, ОТМЕНА УРОНА
+   Этапы дописывает mechanics/OrderExchange.js, квитанции — core/hp-ledger.js.
+   ========================================================================= */
+
+/* ---------- этап внутри карточки атаки ---------- */
+.chat-message.osc .order-x-stage { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-2); }
+.chat-message.osc .order-x-stage.is-applied { display: none; }
+.chat-message.osc .order-x-stage > :last-child { margin-bottom: 0; }
+.chat-message.osc .osc-x-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+.chat-message.osc .osc-x-h span { font: 600 11px/1.1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper-dim); }
+.chat-message.osc .osc-x-h em { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px/1.1 var(--f-display); font-style: normal; letter-spacing: 0.04em; text-transform: uppercase; color: var(--white); }
+.chat-message.osc .order-x-flavor { margin: 0 0 4px; font-size: 12px; line-height: 1.35; color: var(--paper-dim); }
+.chat-message.osc .order-x-flavor p { margin: 0 0 2px; }
+.chat-message.osc .order-x-stage .osc-verdict { margin-top: 8px; }
+.chat-message.osc .order-x-stage .order-damage-panel > p:first-child { display: none; }
+
+/* ---------- квитанция ---------- */
+.chat-message.osc .osc-receipts { display: grid; gap: 4px; margin-top: 8px; }
+.chat-message.osc .osc-receipt {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px;
+  padding: 7px 10px; background: rgba(var(--line-rgb), 0.05); box-shadow: inset 2px 0 0 var(--mint);
+}
+.chat-message.osc .osc-receipt-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.chat-message.osc .osc-receipt-main b { font: 600 12px/1.2 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--white); }
+.chat-message.osc .osc-receipt-d { font: 800 16px/1 var(--f-num); font-style: normal; font-variant-numeric: tabular-nums; color: var(--red-text); }
+.chat-message.osc .osc-receipt-d.is-up { color: var(--mint); }
+.chat-message.osc .osc-receipt-d.is-quiet { font: 600 11px/1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); }
+.chat-message.osc .osc-receipt-main small { font: 600 12px/1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+.chat-message.osc .osc-receipt-note { grid-column: 1; font-size: 12px; line-height: 1.3; color: var(--paper-dim); }
+.chat-message.osc .osc-receipt-undone { grid-row: 1; grid-column: 2; font: 600 11px/1 var(--f-display); font-style: normal; letter-spacing: 0.1em; text-transform: uppercase; color: var(--mute); }
+.chat-message.osc .osc-receipt.is-undone { box-shadow: inset 2px 0 0 var(--line-3); }
+.chat-message.osc .osc-receipt.is-undone :is(.osc-receipt-main, .osc-receipt-note) { opacity: 0.55; text-decoration: line-through; }
+.chat-message.osc .osc-receipt.is-pop { animation: osu-slam 380ms var(--ease-snap); }
+.chat-message.osc .message-content .osc-undo { grid-row: 1 / span 2; grid-column: 2; min-height: 30px; padding: 5px 10px; font-size: 11px; }
+.chat-message.osc .message-content .osc-undo:hover:not(:disabled) { color: var(--void); background: var(--mint); }
+.chat-message.osc .message-content .osc-undo--row { grid-row: auto; grid-column: auto; min-height: 26px; padding: 4px 6px; }
+.chat-message.osc .message-content .osc-undo--row .ic { width: 16px; height: 16px; }
+
+/* ---------- закрытый размен: строка ---------- */
+.chat-message.osc .message-content .osc-x-sum {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 10px;
+  width: 100%; min-height: 36px; margin: 0; padding: 7px 10px;
+  text-align: left; white-space: normal; text-transform: none; letter-spacing: 0;
+  color: var(--paper); background: rgba(var(--line-rgb), 0.05); box-shadow: inset 2px 0 0 var(--blood-deep); clip-path: none;
+}
+.chat-message.osc .message-content .osc-x-sum.is-miss { box-shadow: inset 2px 0 0 var(--ice); }
+.chat-message.osc .message-content .osc-x-sum:hover:not(:disabled) { color: var(--white); background: rgba(var(--line-rgb), 0.1); }
+.chat-message.osc .osc-x-sum-t { grid-column: 1; font: 600 13px/1.2 var(--f-display); letter-spacing: 0.04em; text-transform: uppercase; color: var(--white); }
+.chat-message.osc .osc-x-sum-d { grid-column: 1; font: 600 12px/1.2 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper-dim); }
+.chat-message.osc .osc-x-sum .ic { grid-row: 1 / span 2; grid-column: 2; transition: transform var(--dur-m) var(--ease-snap); }
+.chat-message.osc.is-open .osc-x-sum .ic { transform: rotate(180deg); }
+.chat-message.osc.is-open .osc-x-sum { margin-bottom: 8px; }
+.chat-message.osc.osc-x-done:not(.is-open) .message-content > :not(.osc-x-sum) { display: none !important; }
+.chat-message.osc.osc-x-done:not(.is-open) > :is(.osc-stamp, .osc-alarm, .osc-flash) { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-message.osc .osc-receipt.is-pop { animation: none; }
+  .chat-message.osc .osc-x-sum .ic { transition: none; }
+}
+body.order-no-animations .chat-message.osc .osc-receipt.is-pop { animation: none; }
+body.order-no-animations .chat-message.osc .osc-x-sum .ic { transition: none; }

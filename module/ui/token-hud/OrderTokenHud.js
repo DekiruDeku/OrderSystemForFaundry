@@ -9,6 +9,7 @@ import { OrderSfx } from "../OrderSfx.js";
 import { F } from "./OrderTokenHudAdapter.js";
 import { ActionEconomy as AE } from "../../core/action-economy.js";
 import { collectTurnBrief, showTurnBrief, toggleBrief, refreshBrief, dropStaleBrief, briefFor, briefStartOpen, briefHasDamage, briefLiveOpen, closeLiveBrief } from "./turnBrief.js";
+import { toggleHpJournal, closeHpJournal } from "../OrderHpJournal.js";
 
 const OTH = "order-token-hud", TT = "oth-tt-el", POPUP = "oth-action-popup", MENU = "oth-settings";
 const CUTIN = "oth-cutin", SCHEME_STYLE = "oth-scheme-style", SPRITE = "oth-sprite", SLOTS = 10;
@@ -544,7 +545,7 @@ export function show(actor, { force = false } = {}) {
 
 export function hide({ sound = false } = {}) {
   const hud = hudEl();
-  closePopup(); closeMenu(); ttHide(); closeLiveBrief();
+  closePopup(); closeMenu(); ttHide(); closeLiveBrief(); closeHpJournal();
   if (!hud || hud.classList.contains("is-hidden")) return;
   if (sound) sfx("hudClose");
   if (calm()) { hud.classList.add("is-hidden"); return; }
@@ -1110,6 +1111,8 @@ async function onContext(e) {
   if (!a) return;
   const t = e.target;
   let el;
+  // ПКМ по строке ХП или Стресса — журнал изменений с отменой (ui/OrderHpJournal.js)
+  if ((el = t.closest('[data-res-row="Health"], [data-res-row="Stress"]'))) { ttHide(); toggleHpJournal(a, el); return; }
   if ((el = t.closest("[data-act=hands]"))) { sfx("handsLow", -1); bump(el, -1); await setHands(a, (getHands(a) + 2) % 3); return; }
   if ((el = t.closest("[data-act=mainAction],[data-act=bonusAction]"))) {
     const pool = POOL_OF[el.dataset.act], s = actSnap(a);
@@ -1400,7 +1403,7 @@ function onOver(e) {
       + `<div class="oth-tip-r"><span>Тело</span><b class="${on ? "" : "ok"}">${num(ph.value)} / ${num(ph.max)}</b></div>`
       + `<div class="oth-tip-r"><span>Астрал</span><b class="${on ? "ok" : ""}">${num(as.value)} / ${num(as.max)}</b></div>`
       + `<div class="oth-tip-d">Урон и лечение идут в активное здоровье.</div>`
-      + kbd(["ЛКМ", on ? "вернуться в тело" : "перейти в астрал"]);
+      + kbd(["ЛКМ", on ? "вернуться в тело" : "перейти в астрал"], ["ПКМ", "журнал изменений"]);
   } else if (el.matches("[data-act=hands]")) {
     const st = HANDS_STATES[getHands(a)] ?? HANDS_STATES[0];
     h = `<div class="oth-tip-t">Занятые руки</div><div class="oth-tip-r"><span>Текущее</span><b>${st.tip}</b></div>` + kbd(["ЛКМ", "вперёд"], ["ПКМ", "назад"]);

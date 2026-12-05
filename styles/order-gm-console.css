@@ -1,0 +1,183 @@
+/* ============================================================================
+   order-gm-console.css — Пульт ГМа (module/apps/OrderGmConsole.js).
+   Токены цвета и шрифты — .oth-surface из OrderTokenHud.css. Активное (вкладка,
+   выбранная угроза, полный воздух) — в цвете игрока (--acc*), опасное — красным.
+   Анимируем только transform и opacity.
+   ============================================================================ */
+
+#order-gm-console {
+  position: fixed; z-index: 90; left: 110px; top: 80px;
+  display: flex; flex-direction: column; width: min(440px, calc(100vw - 130px));
+  background: var(--ink-800); box-shadow: inset 0 2px 0 var(--acc), inset 0 0 0 1px var(--line-2), 0 18px 44px rgba(0, 0, 0, 0.62);
+  font: 400 13px / 1.45 var(--f-body); color: var(--paper);
+  animation: oth-brief-in 260ms var(--ease-out) both; transform-origin: 0 0;
+}
+#order-gm-console[hidden] { display: none; }
+#order-gm-console.is-out { animation: oth-fade-out 150ms ease-in forwards; pointer-events: none; }
+#order-gm-console[data-view="op"] { width: min(820px, calc(100vw - 130px)); }
+
+/* ------------------------------------------------------------------ шапка */
+#order-gm-console .ogc-h { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 8px 6px 14px; box-shadow: inset 0 -1px 0 var(--line); }
+#order-gm-console .ogc-title { font: 700 16px / 1.1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+#order-gm-console .ogc-targets { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--mute); }
+#order-gm-console :is(.ogc-back, .ogc-x) {
+  appearance: none; display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0;
+  background: rgba(var(--paper-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--paper-dim); font-size: 15px; line-height: 1; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-gm-console :is(.ogc-back, .ogc-x)[hidden] { display: none; }
+#order-gm-console :is(.ogc-back, .ogc-x):hover { color: #fff; background: rgba(var(--paper-rgb), 0.12); box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-gm-console :is(.ogc-back, .ogc-x):active { transform: scale(0.94); transition-duration: var(--dur-xs); }
+#order-gm-console .ogc-back { margin-left: -6px; }
+
+/* ------------------------------------------------------------------ тело и статус */
+#order-gm-console .ogc-b { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-height: 0; padding: 14px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#order-gm-console .ogc-status { margin: 0; padding: 8px 14px; box-shadow: inset 0 1px 0 var(--line), inset 3px 0 0 var(--acc); background: var(--ink-900); font-size: 12.5px; color: var(--paper); text-wrap: pretty; }
+#order-gm-console .ogc-status[hidden] { display: none; }
+#order-gm-console .ogc-status[data-tone="warn"] { box-shadow: inset 0 1px 0 var(--line), inset 3px 0 0 var(--ember); }
+#order-gm-console p { margin: 0; }
+#order-gm-console .ogc-cap { font-size: 12px; line-height: 1.45; color: var(--mute); text-wrap: pretty; }
+#order-gm-console .ogc-empty { font-size: 12.5px; color: var(--mute); }
+#order-gm-console .ogc-dim { font-size: 12px; color: var(--mute); }
+#order-gm-console .ogc-dim.is-bad { color: var(--red-text); }
+
+/* ------------------------------------------------------------------ плитки */
+#order-gm-console .ogc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#order-gm-console .ogc-tile {
+  appearance: none; display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; gap: 2px 10px;
+  width: auto; height: auto; min-height: 64px; margin: 0; padding: 10px 12px; border: 0; border-radius: 0; text-align: left;
+  background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--paper); cursor: pointer;
+  transition: background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-gm-console .ogc-tile .oth-ic { grid-row: 1 / span 2; font-size: 20px; color: var(--acc-text); }
+#order-gm-console .ogc-tile b { font: 600 14px / 1.15 var(--f-display); letter-spacing: 0.05em; text-transform: uppercase; color: #fff; }
+#order-gm-console .ogc-tile small { font-size: 12px; line-height: 1.3; color: var(--mute); }
+#order-gm-console .ogc-tile:hover { background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-gm-console .ogc-tile:active { transform: scale(0.98); transition-duration: var(--dur-xs); }
+
+/* ------------------------------------------------------------------ строки формы */
+#order-gm-console .ogc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+#order-gm-console .ogc-row--tight { flex-wrap: nowrap; }
+#order-gm-console .ogc-label { flex: none; margin: 0; font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim); }
+#order-gm-console .ogc-inline { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--paper-dim); }
+#order-gm-console .ogc-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+#order-gm-console .ogc-chip { display: inline-block; padding: 2px 8px; background: rgba(var(--acc-rgb), 0.16); box-shadow: inset 0 0 0 1px rgba(var(--acc-rgb), 0.5); font-size: 12px; line-height: 1.4; color: #fff; white-space: nowrap; }
+#order-gm-console :is(.ogc-num, .ogc-text) {
+  appearance: none; box-sizing: border-box; height: 28px; min-height: 0; margin: 0; padding: 0 8px; border: 0; border-radius: 0;
+  background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--paper); font: 400 13px / 1 var(--f-body);
+  transition: box-shadow var(--dur-s);
+}
+#order-gm-console .ogc-num { width: 64px; flex: none; font-family: var(--f-num); font-variant-numeric: tabular-nums; text-align: right; }
+#order-gm-console .ogc-text { flex: 1 1 140px; min-width: 0; }
+#order-gm-console select.ogc-text { padding-right: 4px; }
+#order-gm-console select.ogc-text option, #order-gm-console select.ogc-text optgroup { background: var(--ink-800); color: var(--paper); }
+#order-gm-console :is(.ogc-num, .ogc-text):hover { box-shadow: inset 0 0 0 1px var(--line-3); }
+#order-gm-console :is(.ogc-num, .ogc-text):focus { outline: 0; box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-gm-console :is(.ogc-num, .ogc-text):disabled { opacity: 0.55; }
+#order-gm-console :is(.ogc-num, .ogc-text)::placeholder { color: var(--mute); }
+#order-gm-console input[type="range"] { flex: 1; min-width: 0; height: 28px; margin: 0; accent-color: var(--acc); background: none; box-shadow: none; }
+
+#order-gm-console .ogc-btn {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 0 1 auto;
+  width: auto; height: auto; min-height: 30px; margin: 0; padding: 6px 12px; border: 0; border-radius: 0;
+  background: rgba(var(--paper-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-3); color: var(--paper);
+  font: 600 12px / 1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-gm-console .ogc-btn:hover { background: rgba(var(--paper-rgb), 0.12); box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-gm-console .ogc-btn:active { transform: scale(0.96); transition-duration: var(--dur-xs); }
+#order-gm-console .ogc-btn:disabled { opacity: 0.5; cursor: default; }
+#order-gm-console .ogc-btn--red { background: #cf1229; box-shadow: inset 0 0 0 1px var(--red); color: #fff; }
+#order-gm-console .ogc-btn--red:hover { background: #b50f23; box-shadow: inset 0 0 0 1px var(--red-hot); }
+#order-gm-console .ogc-acts { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+
+/* ------------------------------------------------------------------ падение: три числа */
+#order-gm-console .ogc-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+#order-gm-console .ogc-stats > div { display: grid; align-content: space-between; gap: 4px; padding: 8px 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line); }
+#order-gm-console .ogc-stats dt { font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+#order-gm-console .ogc-stats dd { margin: 0; font: 700 22px / 1 var(--f-num); font-variant-numeric: tabular-nums; color: #fff; }
+
+/* ------------------------------------------------------------------ вода и души: списки и счёт */
+#order-gm-console .ogc-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+#order-gm-console .ogc-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line); }
+#order-gm-console .ogc-who.is-wet { box-shadow: inset 3px 0 0 var(--ice), inset 0 0 0 1px var(--line); }
+#order-gm-console .ogc-who > b { font: 600 13px / 1.2 var(--f-display); letter-spacing: 0.05em; text-transform: uppercase; color: #fff; }
+#order-gm-console .ogc-pips { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+#order-gm-console .ogc-pip { display: block; width: 10px; height: 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-3); transform: skewX(-12deg); }
+#order-gm-console .ogc-pip.is-on { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-hot); }
+#order-gm-console .is-wet .ogc-pip.is-on { background: var(--ice); box-shadow: inset 0 0 0 1px var(--ice-text); }
+#order-gm-console .ogc-formula { padding: 8px 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; color: var(--paper-dim); }
+#order-gm-console .ogc-tug { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#order-gm-console .ogc-side { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line); }
+#order-gm-console .ogc-side em { font: 600 11px / 1.2 var(--f-display); font-style: normal; letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim); }
+#order-gm-console .ogc-side .ogc-pip { width: 14px; height: 14px; }
+#order-gm-console .ogc-side.is-soul .ogc-pip.is-on { background: var(--red); box-shadow: inset 0 0 0 1px var(--red-hot); }
+
+/* ------------------------------------------------------------------ операция */
+#order-gm-console .ogc-tabs { display: flex; gap: 2px; box-shadow: inset 0 -1px 0 var(--line-2); }
+#order-gm-console .ogc-tabs button {
+  appearance: none; width: auto; height: auto; min-height: 30px; margin: 0; padding: 6px 14px; border: 0; border-radius: 0; background: none; box-shadow: none;
+  color: var(--paper-dim); font: 600 12px / 1.15 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s);
+}
+#order-gm-console .ogc-tabs button:hover { color: #fff; background: rgba(var(--paper-rgb), 0.06); }
+#order-gm-console .ogc-tabs button[aria-selected="true"] { background: var(--acc); color: #fff; }
+#order-gm-console .ogc-op { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+#order-gm-console .ogc-col { display: grid; gap: 10px; min-width: 0; }
+#order-gm-console .ogc-op .ogc-row > .ogc-label { width: 78px; }
+#order-gm-console .ogc-pick { display: inline-flex; gap: 2px; }
+#order-gm-console .ogc-pick button {
+  appearance: none; width: auto; height: auto; min-height: 28px; margin: 0; padding: 5px 10px; border: 0; border-radius: 0;
+  background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); color: var(--paper-dim);
+  font: 600 11px / 1.15 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-gm-console .ogc-pick button:hover { color: #fff; box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-gm-console .ogc-pick button[aria-pressed="true"] { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-hot); color: #fff; }
+#order-gm-console .ogc-decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+#order-gm-console .ogc-deck { display: grid; gap: 8px; min-width: 0; }
+#order-gm-console .ogc-deck-h { display: flex; align-items: baseline; justify-content: space-between; font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim); }
+#order-gm-console .ogc-die { font-family: var(--f-num); color: var(--mute); }
+#order-gm-console .ogc-card { display: grid; gap: 6px; align-content: start; min-height: 112px; padding: 10px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); }
+#order-gm-console .ogc-card.is-drawn { box-shadow: inset 0 2px 0 var(--acc), inset 0 0 0 1px var(--line-2); }
+/* карта проявляется один раз — когда её вытянули, а не при каждой перерисовке панели */
+#order-gm-console .ogc-card.is-new { animation: oth-brief-up 240ms var(--ease-out) both; }
+#order-gm-console .ogc-card-t { font: 600 14px / 1.2 var(--f-display); letter-spacing: 0.05em; text-transform: uppercase; color: #fff; }
+#order-gm-console .ogc-card:not(.is-drawn) .ogc-card-t { color: var(--mute); }
+#order-gm-console .ogc-card-d { font-size: 12.5px; line-height: 1.45; color: var(--paper-dim); text-wrap: pretty; }
+#order-gm-console .ogc-card-s { font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--acc-text); }
+#order-gm-console .ogc-fx { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line); font-size: 12.5px; }
+#order-gm-console .ogc-disp { padding: 12px; background: var(--ink-900); box-shadow: inset 0 0 0 1px var(--line-2); }
+#order-gm-console .ogc-disp-h { font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper-dim); }
+#order-gm-console .ogc-disp-b { display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--paper); }
+#order-gm-console .ogc-disp-b table { width: 100%; margin: 0; border: 0; border-collapse: collapse; background: none; }
+#order-gm-console .ogc-disp-b :is(th, td) { padding: 3px 0; border: 0; background: none; vertical-align: top; text-align: left; color: var(--paper); }
+#order-gm-console .ogc-disp-b th { width: 84px; font: 600 11px / 1.6 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+
+/* разбор: таблица отряда */
+#order-gm-console .ogc-scroll { min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+#order-gm-console .ogc-table { width: 100%; margin: 0; border: 0; border-collapse: collapse; background: none; font-size: 12.5px; }
+#order-gm-console .ogc-table :is(th, td) { padding: 6px 8px; border: 0; background: none; text-align: left; vertical-align: middle; color: var(--paper); }
+#order-gm-console .ogc-table thead th { font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); box-shadow: inset 0 -1px 0 var(--line-2); white-space: nowrap; }
+#order-gm-console .ogc-table tbody tr { box-shadow: inset 0 -1px 0 var(--line); }
+#order-gm-console .ogc-table tbody th { font: 600 13px / 1.2 var(--f-display); letter-spacing: 0.05em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+#order-gm-console .ogc-table td > .ogc-text { display: block; width: 100%; margin-top: 4px; }
+#order-gm-console .ogc-oo { display: flex; gap: 6px; min-width: 190px; }
+#order-gm-console .ogc-oo .ogc-num { width: 52px; }
+#order-gm-console .ogc-n { font-family: var(--f-num); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#order-gm-console .ogc-n small { color: var(--mute); }
+#order-gm-console .ogc-table .ogc-chip { margin: 1px 2px 1px 0; background: rgba(var(--red-rgb), 0.16); box-shadow: inset 0 0 0 1px rgba(var(--red-rgb), 0.5); }
+
+@media (max-width: 900px) {
+  #order-gm-console .ogc-op { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  #order-gm-console .ogc-grid, #order-gm-console .ogc-decks, #order-gm-console .ogc-stats { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #order-gm-console, #order-gm-console.is-out, #order-gm-console .ogc-card.is-new { animation: none; }
+}
+body.order-no-animations #order-gm-console, body.order-no-animations #order-gm-console .ogc-card.is-new { animation: none; }
+
+/* кнопка пульта в колонке слоёв: открытый пульт — в цвете игрока, как активный слой */
+#scene-controls .order-gm-console-btn[aria-pressed="true"] { color: var(--color-text-emphatic, #fff); }

@@ -669,6 +669,8 @@ const rootOf = (html) => (html?.jquery ? html[0] : html) ?? null;
 export function preparePayment(actor, use = {}) {
   const inactive = { active: false, html: "", plans: [], read: () => null, commit: async () => null, ticket: () => ({ plan: null, commit: async () => null }) };
   if (!actor || use.context === "defense" || !actor.isOwner || !tracking(actor)) return inactive;
+  // реакция вне своего хода (Приговор, Наказание): это действие Защиты, действия хода не тратятся
+  if (takeFreeUse(actor)) return inactive;
   const prefer = use.prefer ?? takePreference(actor);
   const built = buildPlans(actor, { ...use, prefer });
   const read = (html) => {
@@ -695,6 +697,9 @@ export function preparePayment(actor, use = {}) {
 export async function payPlan(actor, plan, use = {}) {
   if (!actor || !plan || plan.none || plan.free) return { ok: true, short: {} };
   const res = await spend(actor, plan.spend ?? {}, { pre: plan.pre ?? [], moveFree: use.moveFree ?? 0 });
+  // действие оплачено: по трате механики узнают, что боец сделал (заклинание за 2 Бонусных
+  // провоцирует «Наказание» — combat/OrderOverwatch.js)
+  try { Hooks.callAll("orderActionPaid", actor, { spend: plan.spend ?? {}, use }); } catch (err) { console.warn("Order | actions | paid hook", err); }
   if (!res.ok && Object.keys(res.short).length) {
     warn(`${actor.name}: не хватило действий (${shortText(res.short)}) — «${use.name ?? use.item?.name ?? "действие"}» применено без них.`);
   }
@@ -704,6 +709,7 @@ export async function payPlan(actor, plan, use = {}) {
 /** Без диалога (utility-навык, базовое действие): оплатить вариант по умолчанию. */
 export async function autoPay(actor, use = {}, { notify = true } = {}) {
   if (!actor || use.context === "defense" || !actor.isOwner || !tracking(actor)) return null;
+  if (takeFreeUse(actor)) return null;
   const built = buildPlans(actor, { ...use, prefer: use.prefer ?? takePreference(actor) });
   const plan = built.plans.find((p) => p.id === built.defaultId);
   if (!plan || plan.none) return null;
@@ -714,6 +720,20 @@ export async function autoPay(actor, use = {}, { notify = true } = {}) {
   const res = await payPlan(actor, plan, use);
   if (notify && res.ok) info(`${actor.name}: ${use.name ?? use.item?.name ?? "действие"} — ${plan.label}.`);
   return { ...res, plan };
+}
+
+/* --- реакция вне своего хода: следующее применение предмета этим актёром действий хода не тратит.
+   Ставит combat/OrderOverwatch.js перед атакой Приговора или Наказания; метка одноразовая
+   и живёт недолго, чтобы не достаться обычной атаке, если окно реакции закрыли. --- */
+const freeUses = new Map();
+export function freeNextUse(actor) {
+  if (actor?.uuid) freeUses.set(actor.uuid, Date.now());
+}
+function takeFreeUse(actor) {
+  const at = freeUses.get(actor?.uuid);
+  if (!at) return false;
+  freeUses.delete(actor.uuid);
+  return Date.now() - at < 20000;
 }
 
 /* --- подсказка из HUD: «применяю из списка Основных» → по возможности платить Основным --- */
@@ -846,7 +866,7 @@ export async function payBaseAction(actor, { name = "", cost = "" } = {}) {
 export const ActionEconomy = Object.freeze({
   POOLS, POOL_KEYS, CONVERSIONS,
   parseActionCost, costLabel, combatContext, stunLevel, readState, maxima, speedOf, isHidden, isOneHanded,
-  snapshot, tracking, buildPlans, preparePayment, payPlan, autoPay, preferNext,
+  snapshot, tracking, buildPlans, preparePayment, payPlan, autoPay, preferNext, freeNextUse,
   spend, restore, convert, canConvert, clearAdvantage, resetTurn, resetManual, baseMoveCells, payBaseAction
 });
 

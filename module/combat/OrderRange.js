@@ -18,6 +18,9 @@ import { preparePayment } from "../core/action-economy.js";
 import { armorPotentialOf } from "../core/durability.js";
 import { normalizePreciseHit, resolvePreciseHit } from "./OrderPreciseHit.js";
 import { renderDurabilityButton } from "../items/OrderDurability.js";
+import { exchangeFlags } from "../mechanics/OrderExchange.js";
+import { hpContext, damageNote } from "../core/hp-ledger.js";
+import { normalizeReaction, REACTION_PAY, reactionTitle, reactionBannerHTML, reactionTokens, reactionRollMode, reactionCardLine } from "./OrderReaction.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -289,7 +292,8 @@ async function createRangedAttackMessage({
   autoFireBonus = 0,
   baseDamage,
   hidden,
-  isCrit
+  isCrit,
+  reaction = null
 }) {
 
   const attackTotal = Number(attackRoll?.total ?? 0);
@@ -304,7 +308,7 @@ async function createRangedAttackMessage({
 
   const cardFlavor = buildCombatRollFlavor({
     scene: "Дальний бой",
-    action: hidden ? "Атака (скрытная)" : "Атака",
+    action: reaction ? reaction.label : (hidden ? "Атака (скрытная)" : "Атака"),
     source: `Оружие: ${weapon?.name ?? "—"}`,
     rollMode,
     characteristic,
@@ -354,10 +358,11 @@ async function createRangedAttackMessage({
     <div class="chat-attack-message order-ranged" data-order-ranged-attack="1">
       <div class="attack-header" style="display:flex; gap:8px; align-items:center;">
         <img src="${weapon?.img ?? ""}" alt="${weapon?.name ?? ""}" width="50" height="50" style="object-fit:cover;">
-        <h3 style="margin:0;">${weapon?.name ?? "Дальняя атака"}</h3>
+        <h3 style="margin:0;">${reaction ? `${reaction.label}: ` : ""}${weapon?.name ?? "Дальняя атака"}</h3>
       </div>
 
       <div class="attack-details">
+        ${reactionCardLine(reaction)}
         <p><strong>Цель:</strong> ${defenderToken?.name ?? "—"}</p>
         <p><strong>Характеристика атаки:</strong> ${charText}</p>
         <p><strong>Пули:</strong> ${bulletsCount} (штраф к броску: ${bulletPenalty})</p>
@@ -863,8 +868,13 @@ export async function createRangedAoEAttackMessage({
 /**
  * Entry point: открыть диалог и создать атаку дальнего боя.
  */
-export async function startRangedAttack({ attackerActor, weapon, instant = false } = {}) {
+/**
+ * Окно дальней атаки. reaction — реакция вне своего хода («Приговор», combat/OrderReaction.js):
+ * без оплаты действий хода, атакующий и цель берутся из реакции, карточка подписана.
+ */
+export async function startRangedAttack({ attackerActor, weapon, instant = false, reaction: rawReaction = null } = {}) {
   if (!attackerActor || !weapon) return;
+  const reaction = normalizeReaction(rawReaction);
 
   if (weapon.type !== "rangeweapon") {
     ui.notifications?.warn?.("Это не оружие дальнего боя.");
@@ -886,7 +896,8 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
   }
 
   const rof = getWeaponRateOfFire(weapon);
-  const hasAoE = weaponCanUseMassAttack(weapon);
+  // реакция бьёт по одной названной цели: массовая атака в ней не предлагается
+  const hasAoE = !reaction && weaponCanUseMassAttack(weapon);
 
   // Теги оружия могут менять механику стрельбы очередью.
   // "Крупный калибр": штраф за каждую пулю после первой становится -3 вместо -1.
@@ -896,6 +907,7 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
   // Мгновенный выстрел (ЭМП револьвера) — мгновенное действие: пулы действий не тратит
   const pay = instant
     ? { active: false, html: "", ticket: () => ({ plan: null, commit: async () => null }) }
+    : reaction ? REACTION_PAY
     : preparePayment(attackerActor, { kind: "ranged", weapon, item: weapon });
 
   // «Из чего сложится бросок»: очередь и тег «автомат» — строками в общем блоке
@@ -926,6 +938,7 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
 
   const content = `
     <form>
+      ${reactionBannerHTML(reaction)}
       ${attackLedgerHTML(ledgerCtx)}
 
       <div class="form-group">
@@ -950,7 +963,8 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
   const doRoll = async (html) => {
     const L = readAttackLedger(html);
     const characteristic = L.characteristic;
-    const rollMode = L.rollMode;
+    // Приговор по осторожной цели: к выбору игрока добавляется помеха
+    const rollMode = reactionRollMode(reaction, L.rollMode);
     const customMod = L.customModifier;
     const applyMods = true;
     const hidden = html.find("#hiddenAttack").is(":checked");
@@ -1002,8 +1016,10 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
       (foundry.audio?.AudioHelper ?? globalThis.AudioHelper).play({ src: CONFIG.sounds.dice });
     }
 
+    // Реакция идёт вне своего хода: атакующего и цель называет она сама, а не выделение.
+    const viaReaction = reaction ? reactionTokens(reaction) : null;
     const controlled = Array.from(canvas.tokens.controlled || []);
-    const attackerToken = controlled.find(t => t.actor?.id === attackerActor.id) || controlled[0] || null;
+    const attackerToken = viaReaction?.attacker || controlled.find(t => t.actor?.id === attackerActor.id) || controlled[0] || null;
     if (!attackerToken) {
       ui.notifications.warn("Выдели своего токена (controlled), чтобы совершить атаку.");
       return;
@@ -1030,11 +1046,11 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
     } else {
       // По аналогии с melee: одна цель через T
       const targets = Array.from(game.user.targets || []);
-      if (targets.length !== 1) {
+      if (!viaReaction?.defender && targets.length !== 1) {
         ui.notifications.warn("Для атаки выбери ровно одну цель (клавиша T).");
         return;
       }
-      defenderToken = targets[0];
+      defenderToken = viaReaction?.defender ?? targets[0];
     }
 
     const baseDamage = getWeaponBaseDamage(weapon, attackerActor);
@@ -1078,7 +1094,8 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
         autoFireBonus,
         baseDamage,
         hidden,
-        isCrit
+        isCrit,
+        reaction
       });
     }
     await payTicket.commit();
@@ -1086,7 +1103,7 @@ export async function startRangedAttack({ attackerActor, weapon, instant = false
   };
 
   const dlg = new Dialog({
-    title: instant ? `Мгновенный выстрел: ${weapon.name}` : `Дальняя атака: ${weapon.name}`,
+    title: instant ? `Мгновенный выстрел: ${weapon.name}` : reaction ? reactionTitle(reaction, weapon.name) : `Дальняя атака: ${weapon.name}`,
     content,
     buttons: {
       roll: {
@@ -1222,8 +1239,10 @@ async function rollActorCharacteristic(actor, attribute, {
   rollMode = "normal",
   manualModifier = 0,
   coverBonus = 0,
-  coverText = ""
+  coverText = "",
+  exchange = null   // { root, stage }: бросок встаёт этапом в карточку атаки (mechanics/OrderExchange.js)
 } = {}) {
+  const xFlags = exchange?.root ? { flags: { Order: exchangeFlags(exchange.root, exchange.stage) } } : {};
   const externalDefenseMod = getExternalRollModifierFromEffects(actor, "defense");
   const flavor = buildCombatRollFlavor({
     scene,
@@ -1243,7 +1262,8 @@ async function rollActorCharacteristic(actor, attribute, {
     if (toMessage) {
       await autoRoll.toMessage({
         speaker: ChatMessage.getSpeaker({ actor }),
-        flavor
+        flavor,
+        ...xFlags
       });
     }
     return autoRoll;
@@ -1263,7 +1283,8 @@ async function rollActorCharacteristic(actor, attribute, {
   if (toMessage) {
     await roll.toMessage({
       speaker: ChatMessage.getSpeaker({ actor }),
-      flavor
+      flavor,
+      ...xFlags
     });
   }
 
@@ -1492,7 +1513,8 @@ async function onRangedDefenseClick(event) {
     rollMode: defenseSetup.rollMode,
     manualModifier: defenseSetup.manualModifier,
     coverBonus: defenseSetup.coverBonus,
-    coverText: coverNote(defenseSetup.cover)
+    coverText: coverNote(defenseSetup.cover),
+    exchange: { root: messageId, stage: "defense-roll" }
   });
 
   const defenseInfo = summarizeDefenseRoll(defenseRoll);
@@ -1682,7 +1704,8 @@ async function gmResolveRangedDefense(payload) {
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: defenderActor }),
       content: `<p><strong>${defenderToken?.name ?? defenderActor.name}</strong> выбрал защиту: <strong>${defenseLabel}</strong>. Защита: <strong>${formatCharacteristicCheckTotal(def)}</strong>.</p>${dodgeText}${defenseNat1 ? critFailDefenseHtml() : ""}<p><strong>Итог атаки:</strong> <strong>${hit ? "ПОПАДАНИЕ" : "ПРОМАХ"}</strong>.</p>`,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      flags: { Order: exchangeFlags(messageId, "defense") }
     });
 
     // Как в melee: кнопки нанесения урона отдельным новым сообщением после результата попадания/промаха
@@ -1731,20 +1754,24 @@ async function gmResolveRangedDefense(payload) {
         attackTotal
       });
 
+      // Кнопки несут свой контекст в data-атрибутах: карточка урона встаёт этапом в карточку атаки
+      // (mechanics/OrderExchange.js), и флагов отдельного сообщения у неё там уже нет.
+      const rangedDamageAttrs = `data-src="${escapeHtml(messageId)}" data-token-id="${escapeHtml(ctx.defenderTokenId ?? "")}" data-dmg="${Number(ctx.baseDamage ?? 0) || 0}" data-bullets="${Math.max(1, Number(ctx.bullets ?? 1) || 1)}" data-crit="${isCrit ? 1 : 0}" data-mult="${Number(ctx.damageMultiplier ?? 1) || 1}"`;
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: attackerActor, token: attackerToken }),
         content: `
       <div class="order-ranged-damage-card">
         <p><strong>Нанести урон цели:</strong> ${defenderToken?.name ?? defenderActor.name}</p>
         ${critNote}
-        <button class="order-ranged-apply-damage" data-mode="armor">Урон с учётом брони</button>
-        <button class="order-ranged-apply-damage" data-mode="pierce">Урон сквозь броню</button>
+        <button class="order-ranged-apply-damage" data-mode="armor" ${rangedDamageAttrs}>Урон с учётом брони</button>
+        <button class="order-ranged-apply-damage" data-mode="pierce" ${rangedDamageAttrs}>Урон сквозь броню</button>
         ${preciseHtml}
       </div>
     `,
         style: CONST.CHAT_MESSAGE_STYLES.OTHER,
         flags: {
           Order: {
+            ...exchangeFlags(messageId, "damage"),
             rangedDamage: {
               // Минимальный контекст для кнопок
               sourceMessageId: messageId,
@@ -2436,7 +2463,23 @@ async function gmApplyRangedDamage({ defenderTokenId, baseDamage, bullets, mode,
     const currentHealth = Number(sys?.Health?.value ?? 0);
     const newHealth = Math.max(0, currentHealth - totalDamage);
 
-    await actor.update({ "system.Health.value": newHealth });
+    // Журнал ХП и квитанция на карточке атаки (core/hp-ledger.js)
+    await actor.update({ "system.Health.value": newHealth }, hpContext({
+      label: ctx?.weaponName || attackWeapon?.name || "Дальняя атака",
+      by: canvas.tokens.get(ctx?.attackerTokenId)?.name ?? game.actors.get(ctx?.attackerActorId)?.name ?? "",
+      note: damageNote({
+        base: Math.ceil(dmg * safeMult),
+        crit: !!critDoubles,
+        armor,
+        ignored: ignoredArmor,
+        pierce: normalizedMode === "pierce",
+        half: normalizedMode === "half",
+        extra: [shots > 1 ? `пуль ${shots}` : "", critIgnoresArmor ? "крит: броня не считается" : ""].filter(Boolean).join(", ")
+      }),
+      msg: sourceMessageId || null,
+      key: isAoE ? defenderTokenId : null,
+      lock: !!(srcMsg && ctx)
+    }));
 
     canvas.interface.createScrollingText(token.center, `-${totalDamage}`, {
       fontSize: 32,
@@ -2461,7 +2504,9 @@ async function gmApplyRangedDamage({ defenderTokenId, baseDamage, bullets, mode,
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor }),
         content: `<p><strong>${token.name}</strong> получает урон: <strong>${totalDamage}</strong>${halfInfo}${critInfo}${armorInfo}. (пули: ${shots})</p>`,
-        style: CONST.CHAT_MESSAGE_STYLES.OTHER
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+        // в карточке атаки эту строку заменяет квитанция; без карточки сообщение остаётся
+        flags: { Order: exchangeFlags(sourceMessageId, "log") }
       });
     }
   } catch (e) {

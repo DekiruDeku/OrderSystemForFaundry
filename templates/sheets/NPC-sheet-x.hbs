@@ -1,0 +1,165 @@
+<form class="{{cssClass}} osn-sheet{{#if osCanEdit}} is-edit{{/if}}" autocomplete="off">
+
+  {{!-- Шапка: портрет, имя, роль и уровень опасности (рулбук, с. 508), полный лист --}}
+  <header class="osn-head">
+    <img class="osn-pic" src="{{actor.img}}" data-edit="img" alt="" title="{{actor.name}}" />
+    <div class="osn-id">
+      <input class="osn-name" name="name" type="text" value="{{actor.name}}" placeholder="Имя" aria-label="Имя" {{#unless osCanEdit}}readonly{{/unless}} />
+      <div class="osn-tags">
+        {{#if osCanEdit}}
+        <label class="osn-tag-edit"><span>Роль</span><input name="flags.Order.npcRole" type="text" value="{{osn.role}}" placeholder="стая, танк, босс" /></label>
+        <label class="osn-tag-edit osn-tag-edit--num"><span>Ур. опасности</span><input name="flags.Order.npcDanger" type="text" value="{{osn.danger}}" placeholder="—" /></label>
+        {{else}}
+        {{#if osn.role}}<span class="osn-tag">Роль: {{osn.role}}</span>{{/if}}
+        {{#if osn.danger}}<span class="osn-tag">Ур. опасности: {{osn.danger}}</span>{{/if}}
+        {{/if}}
+      </div>
+    </div>
+    <button type="button" class="osn-btn osn-btn--ghost" data-osn="full" title="Инвентарь, снаряжение и биография — в классическом листе">Полный лист</button>
+  </header>
+
+  {{!-- Ресурсы --}}
+  <section class="osn-res" aria-label="Ресурсы">
+    <div class="osn-cell osn-cell--hp{{#if osn.astral}} is-astral{{/if}}">
+      <span class="osn-k os-astral-toggle" role="button" tabindex="0" title="{{#if osn.astral}}Вернуться к обычному здоровью (тело {{data._physicalHealth.value}}/{{data._physicalHealth.max}}){{else}}Перейти на астральное здоровье ({{data.AstralHealth.value}}/{{data.AstralHealth.max}}){{/if}}">{{#if osn.astral}}Астрал{{else}}ХП{{/if}}</span>
+      <div class="osn-v">
+        <button type="button" class="osn-step" data-osn="hp" data-step="-1" aria-label="Снять {{osn.hpStep}} ХП" title="−{{osn.hpStep}} ХП. С Shift: −1">−</button>
+        <input class="osn-num" name="data.Health.value" type="text" value="{{data.Health.value}}" data-dtype="Number" inputmode="numeric" aria-label="Текущее ХП" />
+        <button type="button" class="osn-step" data-osn="hp" data-step="1" aria-label="Вернуть {{osn.hpStep}} ХП" title="+{{osn.hpStep}} ХП. С Shift: +1">+</button>
+        <span class="osn-of">/</span>
+        <input class="osn-num osn-num--max" name="data.Health.max" type="text" value="{{data.Health.max}}" data-dtype="Number" inputmode="numeric" aria-label="Предел ХП" {{#if osn.astral}}readonly{{else}}{{#unless osCanEdit}}readonly{{/unless}}{{/if}} />
+      </div>
+      <span class="osn-bar" aria-hidden="true"><i style="width: {{barPct data.Health.value data.Health.max}}%;"></i></span>
+    </div>
+    <div class="osn-cell">
+      <span class="osn-k">Броня</span>
+      <div class="osn-v"><b class="osn-big">{{osn.armor}}</b></div>
+    </div>
+    <div class="osn-cell">
+      <span class="osn-k">МУ</span>
+      <div class="osn-v">
+        <input class="osn-num" name="data.ManaFatigue.value" type="text" value="{{data.ManaFatigue.value}}" data-dtype="Number" inputmode="numeric" aria-label="Магическая усталость" />
+        <span class="osn-of">/</span>
+        <input class="osn-num osn-num--max" name="data.ManaFatigue.max" type="text" value="{{data.ManaFatigue.max}}" data-dtype="Number" inputmode="numeric" aria-label="Предел МУ" {{#unless osCanEdit}}readonly{{/unless}} />
+      </div>
+    </div>
+    <div class="osn-cell">
+      <span class="osn-k">Стресс</span>
+      <div class="osn-v">
+        <input class="osn-num" name="data.Stress.value" type="text" value="{{data.Stress.value}}" data-dtype="Number" inputmode="numeric" aria-label="Стресс" />
+        <span class="osn-of">/</span>
+        <b class="osn-max">{{data.Stress.max}}</b>
+      </div>
+    </div>
+  </section>
+
+  {{!-- Характеристики: клик — бросок (то же окно, что в классическом листе) --}}
+  <section class="osn-chars{{#if osn.showAllChars}} is-all{{/if}}" aria-label="Характеристики">
+    {{#each osn.chars as |c|}}
+    <div class="osn-char{{#if c.minor}} is-minor{{/if}}">
+      <button type="button" class="osn-char-roll roll-characteristic" data-attribute="{{c.key}}" title="Бросок: {{c.label}}{{#if c.note}} ({{c.note}}){{/if}}">
+        <span>{{c.label}}</span>{{#unless @root.osCanEdit}}<b>{{c.text}}</b>{{/unless}}
+      </button>
+      {{#if @root.osCanEdit}}
+      <input class="osn-num osn-num--char" name="data.{{c.key}}.value" type="text" value="{{c.raw}}" data-dtype="Number" aria-label="{{c.label}}" />
+      {{/if}}
+    </div>
+    {{/each}}
+    <span class="osn-char-speed" title="Клеток за одно Бонусное действие">Ходит на <b>{{osn.speed}}</b></span>
+    {{#unless osCanEdit}}{{#if osn.minorCount}}
+    <button type="button" class="osn-btn osn-btn--ghost osn-btn--sm" data-osn="chars" aria-pressed="{{#if osn.showAllChars}}true{{else}}false{{/if}}">{{#if osn.showAllChars}}Только основные{{else}}Все характеристики{{/if}}</button>
+    {{/if}}{{/unless}}
+  </section>
+
+  {{!-- Действия хода: Основное и Бонусное ведёт экономика действий, Мгновенное и Защита — отметки на ход --}}
+  <section class="osn-turn" role="group" aria-label="Действия хода">
+    {{#each osn.actions as |a|}}
+    <button type="button" class="osn-act{{#if a.off}} is-off{{/if}}" data-osn="action" data-key="{{a.key}}" aria-pressed="{{#if a.off}}true{{else}}false{{/if}}" title="{{a.tip}}">
+      <i aria-hidden="true"></i><span>{{a.label}}</span>{{#if a.count}}<b>{{a.count}}</b>{{/if}}
+    </button>
+    {{/each}}
+  </section>
+
+  {{!-- Атаки и способности --}}
+  {{#if osn.hasAttacks}}
+  <section class="osn-list" aria-label="Атаки и способности">
+    {{#each osn.weapons as |w|}}
+    <div class="osn-row" data-osn-row data-item-id="{{w.id}}">
+      <div class="osn-row-main">
+        <b class="osn-row-name" data-osn="open" data-item-id="{{w.id}}" role="button" tabindex="0" title="Открыть лист">{{w.name}}</b>
+        <span class="osn-row-kind">{{w.kind}}</span>
+        {{#if w.line}}<p class="osn-row-line">{{w.line}}</p>{{/if}}
+      </div>
+      <button type="button" class="osn-btn osn-btn--use" data-osn="use" data-item-id="{{w.id}}">{{w.action}}</button>
+    </div>
+    {{/each}}
+    {{#each osn.abilities as |w|}}
+    <div class="osn-row" data-osn-row data-item-id="{{w.id}}">
+      <div class="osn-row-main">
+        <b class="osn-row-name" data-osn="open" data-item-id="{{w.id}}" role="button" tabindex="0" title="Открыть лист">{{w.name}}</b>
+        <span class="osn-row-kind">{{w.kind}}</span>
+        {{#if w.line}}<p class="osn-row-line">{{w.line}}</p>{{/if}}
+      </div>
+      <button type="button" class="osn-btn osn-btn--use" data-osn="use" data-item-id="{{w.id}}">{{w.action}}</button>
+    </div>
+    {{/each}}
+    {{#each osn.consumables as |w|}}
+    <div class="osn-row" data-osn-row data-item-id="{{w.id}}">
+      <div class="osn-row-main">
+        <b class="osn-row-name" data-osn="open" data-item-id="{{w.id}}" role="button" tabindex="0" title="Открыть лист">{{w.name}}</b>
+        <span class="osn-row-kind">{{w.kind}}</span>
+        {{#if w.line}}<p class="osn-row-line">{{w.line}}</p>{{/if}}
+      </div>
+      <button type="button" class="osn-btn osn-btn--use" data-osn="use" data-item-id="{{w.id}}">{{w.action}}</button>
+    </div>
+    {{/each}}
+  </section>
+  {{else}}
+  <p class="osn-empty">Атак и способностей пока нет. Перетащи сюда оружие, навык или заклинание из компендиума.</p>
+  {{/if}}
+
+  {{!-- Пассивные свойства --}}
+  {{#if osn.passives.length}}
+  <section class="osn-pass" aria-label="Пассивные свойства">
+    <h3 class="osn-h">Пассивные свойства</h3>
+    {{#each osn.passives as |p|}}
+    <p class="osn-pass-row" data-osn-row data-item-id="{{p.id}}"><b data-osn="open" data-item-id="{{p.id}}" role="button" tabindex="0" title="Открыть лист">{{p.name}}</b>{{#if p.line}} {{p.line}}{{/if}}</p>
+    {{/each}}
+  </section>
+  {{/if}}
+
+  {{!-- Эффекты: те же кнопки, что в классическом листе --}}
+  <section class="osn-fx" aria-label="Активные эффекты">
+    <div class="osn-fx-head">
+      <h3 class="osn-h">Эффекты</h3>
+      <button type="button" class="osn-btn osn-btn--ghost osn-btn--sm apply-debuff">Дебафф</button>
+    </div>
+    {{#if effects.length}}
+    <ul class="osn-fx-list">
+      {{#each effects}}
+      <li class="osn-fx-item effect-item" data-effect-id="{{this._id}}" title="{{this.description}}">
+        <img src="{{this.icon}}" alt="" width="22" height="22" />
+        <span class="osn-fx-name">{{this.name}}</span>
+        {{#if this.showLevelControls}}
+        <span class="osn-fx-lvl">
+          <button type="button" class="osn-step osn-step--sm effect-level-decrease" aria-label="Понизить стадию">−</button>
+          <b class="effect-level-display">{{this.flags.Order.stateKey}}</b>
+          <button type="button" class="osn-step osn-step--sm effect-level-increase" aria-label="Повысить стадию">+</button>
+        </span>
+        {{/if}}
+        <button type="button" class="osn-step osn-step--sm remove-effect" data-effect-id="{{this._id}}" aria-label="Снять эффект: {{this.name}}" title="Снять эффект">×</button>
+      </li>
+      {{/each}}
+    </ul>
+    {{else}}
+    <p class="osn-empty osn-empty--sm">Эффектов нет.</p>
+    {{/if}}
+  </section>
+
+  {{#if osCanEdit}}
+  <label class="osn-toggle">
+    <input type="checkbox" data-action="toggle-hide-roll-bonuses" {{#if osHideRollBonuses}}checked{{/if}} />
+    <span>Скрывать показатели при броске</span>
+  </label>
+  {{/if}}
+</form>

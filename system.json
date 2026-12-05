@@ -64,6 +64,21 @@
     },
     {
       "src": "styles/order-durability.css"
+    },
+    {
+      "src": "styles/order-turn-strip.css"
+    },
+    {
+      "src": "styles/order-hp-ledger.css"
+    },
+    {
+      "src": "styles/order-npc-x.css"
+    },
+    {
+      "src": "styles/order-reactions.css"
+    },
+    {
+      "src": "styles/order-gm-console.css"
     }
   ],
   "packs": [

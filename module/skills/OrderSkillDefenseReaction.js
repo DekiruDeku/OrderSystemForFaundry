@@ -111,7 +111,9 @@ export function registerOrderSkillDefenseReactionUI() {
           return;
         }
 
-        const isPreempt = (srcId !== message.id) && (String(ctx.state) === "awaitingPreemptDefense");
+        // блок ответа на опережение может лежать и в самой карточке атаки (размен в одной карточке)
+        const inPreemptBlock = !!el.closest?.(".order-preempt-defense");
+        const isPreempt = (inPreemptBlock || srcId !== message.id) && (String(ctx.state) === "awaitingPreemptDefense");
 
         // Показываем только когда реально ожидается защита
         if (!isPreempt && String(ctx.state) !== "awaitingDefense") {

@@ -141,8 +141,10 @@ export function registerOrderSpellDefenseReactionUI() {
                 const ctx = getCtx(srcMsg || message);
                 if (!ctx) return;
 
-                // нормальная защита или против преемпта
-                const isPreempt = (srcId !== message.id) && (String(ctx.state) === "awaitingPreemptDefense");
+                // нормальная защита или против преемпта. Блок ответа на опережение может лежать
+                // и в самой карточке атаки (размен в одной карточке) — тогда его выдаёт обёртка.
+                const inPreemptBlock = !!el.closest?.(".order-preempt-defense");
+                const isPreempt = (inPreemptBlock || srcId !== message.id) && (String(ctx.state) === "awaitingPreemptDefense");
 
                 const actorId = isPreempt ? ctx.attackerActorId : ctx.defenderActorId;
                 const tokenId = isPreempt ? ctx.attackerTokenId : ctx.defenderTokenId;

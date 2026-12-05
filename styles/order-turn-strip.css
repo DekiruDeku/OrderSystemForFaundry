@@ -1,0 +1,131 @@
+/* ============================================================================
+   order-turn-strip.css — лента хода (module/ui/OrderTurnStrip.js).
+   Токены цвета и шрифты — .oth-surface из OrderTokenHud.css. Плашка «ходит» —
+   в цвете игрока (--acc*), как выбранная вкладка HUD.
+   Анимируем только transform / translate / scale / opacity.
+   ============================================================================ */
+
+#order-turn-strip { align-self: center; flex: none; max-width: min(100%, 920px); margin-top: 8px; pointer-events: none; }
+/* запасной путь: нет #ui-top (чужая раскладка интерфейса) */
+body > #order-turn-strip { position: fixed; z-index: 61; top: 8px; left: 50%; translate: -50% 0; margin: 0; }
+#order-turn-strip .ots-bar { display: grid; justify-items: center; gap: 6px; }
+
+/* ------------------------------------------------------------------ шапка */
+#order-turn-strip .ots-head {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px;
+  min-height: 24px; padding: 2px 14px; pointer-events: auto;
+}
+#order-turn-strip .ots-head::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(calc(var(--skL) * -1));
+  background: rgba(var(--void-rgb), 0.92); box-shadow: inset 3px 0 0 var(--red), inset 0 0 0 1px var(--line-2);
+}
+#order-turn-strip .ots-round { font: 700 12px / 1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--red-text); white-space: nowrap; }
+#order-turn-strip :is(.ots-swap, .ots-auto) {
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: auto; height: auto; min-height: 24px; margin: 0; padding: 4px 8px; border: 0; border-radius: 0;
+  background: rgba(var(--paper-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--paper-dim); font: 600 11px / 1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-turn-strip :is(.ots-swap, .ots-auto)[hidden] { display: none; }
+#order-turn-strip :is(.ots-swap, .ots-auto):hover { color: var(--paper); background: rgba(var(--paper-rgb), 0.1); box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-turn-strip :is(.ots-swap, .ots-auto):active { transform: scale(0.96); transition-duration: var(--dur-xs); }
+
+/* ------------------------------------------------------------------ строки команд */
+#order-turn-strip .ots-lines { display: grid; justify-items: center; gap: 2px; }
+#order-turn-strip .ots-line { display: grid; justify-items: center; gap: 10px; }
+#order-turn-strip .ots-line.is-next { animation: oth-fade-up 240ms var(--ease-out) backwards; }
+#order-turn-strip .ots-team {
+  padding: 2px 8px; background: rgba(var(--void-rgb), 0.86);
+  font: 600 11px / 1.2 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim); white-space: nowrap;
+}
+#order-turn-strip .ots-line.is-next .ots-team { color: var(--acc-text); }
+
+/* ------------------------------------------------------------------ плашки */
+#order-turn-strip .ots-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; padding: 0 14px 10px; }
+#order-turn-strip .ots-who {
+  appearance: none; position: relative; isolation: isolate; flex: none;
+  display: grid; justify-items: center; align-content: start; gap: 4px;
+  width: 78px; height: auto; min-height: 0; margin: 0; padding: 6px 6px 6px; border: 0; border-radius: 0;
+  background: none; box-shadow: none; color: var(--paper); font: inherit; line-height: 1; text-align: center;
+  pointer-events: auto; cursor: default;
+  transition: transform var(--dur-m) var(--ease-move), opacity var(--dur-s);
+}
+#order-turn-strip .ots-who::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-8deg);
+  background: rgba(var(--void-rgb), 0.92); box-shadow: inset 0 0 0 1px var(--line-2);
+  transition: background-color var(--dur-s), box-shadow var(--dur-s);
+}
+#order-turn-strip .ots-who.is-act { cursor: pointer; }
+#order-turn-strip .ots-ph {
+  display: block; width: 46px; height: 46px; overflow: hidden; background: var(--ink-700);
+  clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+}
+#order-turn-strip .ots-ph img { display: block; width: 100%; height: 100%; border: 0; object-fit: cover; object-position: 50% 14%; }
+#order-turn-strip .ots-nm {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 11px / 1.15 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase;
+}
+#order-turn-strip .ots-st { font: 400 11px / 1 var(--f-body); color: var(--mute); }
+
+/* ходит: плашка в цвете игрока, выдвинута к полю */
+#order-turn-strip .ots-who.is-now { transform: translateY(8px); }
+#order-turn-strip .ots-who.is-now::before { background: var(--acc); box-shadow: inset 0 0 0 1px var(--acc-hot), 0 4px 0 rgba(var(--acc-rgb), 0.38); }
+#order-turn-strip .ots-who.is-now :is(.ots-nm, .ots-st) { color: #fff; }
+#order-turn-strip .ots-who.is-arrive { animation: ots-arrive 520ms var(--ease-snap); }
+
+/* ходил, выбыл */
+#order-turn-strip .ots-who:is(.is-done, .is-out) { opacity: 0.5; }
+#order-turn-strip .ots-who:is(.is-done, .is-out) .ots-ph img { filter: grayscale(0.9); }
+
+/* ГМ: кому можно передать ход (в конце раунда это уже сходившие — они снова яркие) */
+#order-turn-strip .ots-who.is-cand { opacity: 1; }
+#order-turn-strip .ots-who.is-cand .ots-ph img { filter: none; }
+#order-turn-strip .ots-who.is-cand::before { box-shadow: inset 0 0 0 1px var(--line-3); }
+#order-turn-strip .ots-who.is-act:hover { transform: translateY(3px); }
+#order-turn-strip .ots-who.is-act:hover::before { background: var(--acc-ink); box-shadow: inset 0 0 0 1px var(--acc-text); }
+#order-turn-strip .ots-who.is-act:active { transform: translateY(4px) scale(0.97); transition-duration: var(--dur-xs); }
+#order-turn-strip .ots-bar.is-picking .ots-who.is-cand::after {
+  content: ""; position: absolute; left: 10px; right: 10px; bottom: -5px; height: 2px;
+  background: var(--acc-text); animation: oth-pulse 1.4s ease-in-out infinite;
+}
+
+/* игрок: свой портрет подчёркнут его цветом */
+#order-turn-strip .ots-who.is-mine::before { box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -2px 0 var(--acc); }
+#order-turn-strip .ots-who.is-mine.is-now::before { box-shadow: inset 0 0 0 1px var(--acc-hot), 0 4px 0 rgba(var(--acc-rgb), 0.38); }
+
+/* метка «готов» */
+#order-turn-strip .ots-ready {
+  position: absolute; top: -6px; right: -5px; z-index: 1; display: none; padding: 3px 6px;
+  background: var(--gold); color: #1a1203; transform: skewX(-8deg);
+  font: 700 10px / 1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase;
+}
+#order-turn-strip .ots-who.is-ready .ots-ready { display: block; animation: ots-pop 260ms var(--ease-snap) backwards; }
+
+/* ------------------------------------------------------------------ подсказка */
+#order-turn-strip .ots-hint {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px; padding: 4px 12px; pointer-events: auto;
+  font: 400 12px / 1.2 var(--f-body); color: var(--paper);
+  animation: oth-fade-up 220ms var(--ease-out) backwards;
+}
+#order-turn-strip .ots-hint[hidden] { display: none; }
+#order-turn-strip .ots-hint::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(calc(var(--skL) * -1));
+  background: rgba(var(--void-rgb), 0.92); box-shadow: inset 0 0 0 1px var(--line-2);
+}
+#order-turn-strip .ots-bar.is-picking .ots-hint::before { box-shadow: inset 3px 0 0 var(--acc), inset 0 0 0 1px var(--acc-text); }
+
+/* ------------------------------------------------------------------ появление */
+#order-turn-strip.is-enter .ots-head { animation: ots-drop 320ms var(--ease-out) backwards; }
+#order-turn-strip.is-enter .ots-who { animation: ots-drop 380ms var(--ease-out) backwards; animation-delay: calc(60ms + var(--i, 0) * 35ms); }
+
+@keyframes ots-drop { from { opacity: 0; translate: 0 -44px; } }
+@keyframes ots-pop { from { opacity: 0; scale: 0.4; } }
+@keyframes ots-arrive { 0% { scale: 1.18; } 100% { scale: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  #order-turn-strip *, #order-turn-strip *::before, #order-turn-strip *::after { animation: none !important; transition: none !important; }
+}
+body.order-no-animations #order-turn-strip *,
+body.order-no-animations #order-turn-strip *::before,
+body.order-no-animations #order-turn-strip *::after { animation: none !important; transition: none !important; }

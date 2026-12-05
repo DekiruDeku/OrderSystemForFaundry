@@ -21,6 +21,7 @@ import { registerOrderUiSkin } from "./module/ui/OrderUiSkin.js";
 import OrderPlayerSheet from "./module/sheets/OrderPlayerSheet.js";
 import OrderPlayerSheetX from "./module/sheets/OrderPlayerSheetX.js";
 import OrderNPCSheet from "./module/sheets/OrderNPCSheet.js";
+import OrderNPCSheetX from "./module/sheets/OrderNPCSheetX.js";
 import OrderDroneSheet from "./module/sheets/OrderDroneSheet.js";
 import OrderClassSheet from "./module/sheets/OrderClassSheet.js";
 import OrderRaceSheet from "./module/sheets/OrderRaceSheet.js";
@@ -67,6 +68,16 @@ import { registerOrderMassRoll } from "./module/apps/OrderMassRoll.js";
 import { registerOrderAstralHealth } from "./module/mechanics/OrderAstralHealth.js";
 import { registerActionEconomy } from "./module/core/action-economy.js";
 import { registerOrderCover } from "./module/combat/OrderCover.js";
+import { registerOrderTurnStrip } from "./module/ui/OrderTurnStrip.js";
+import { registerHpLedger } from "./module/core/hp-ledger.js";
+import { registerOrderExchange, registerOrderExchangeBus } from "./module/mechanics/OrderExchange.js";
+import { registerOrderOverwatch, registerOrderOverwatchBus } from "./module/combat/OrderOverwatch.js";
+import { registerOrderZones } from "./module/ui/OrderZones.js";
+import { registerOrderStealthDetect, registerOrderStealthDetectBus } from "./module/mechanics/OrderStealthDetect.js";
+import { registerOrderHazards, registerOrderHazardsBus } from "./module/mechanics/OrderHazards.js";
+import { registerOrderSoulTugBus } from "./module/mechanics/OrderSoulTug.js";
+import { registerOrderOperation } from "./module/mechanics/OrderOperation.js";
+import { registerOrderGmConsole, mountOrderGmConsoleButton } from "./module/apps/OrderGmConsole.js";
 import { syncAllManaOverflowDebuffs } from "./module/mechanics/OrderMagicFatigue.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
@@ -566,10 +577,24 @@ Hooks.once("init", function () {
     makeDefault: false,
     label: "Player Sheet"
   });
+  // Лист NPC «стат-блок» по умолчанию, пока включена настройка мира. Классический лист остаётся
+  // в выборе листа (шапка → Sheet) и открывается из стат-блока кнопкой «Полный лист».
+  game.settings.register("Order", "npcStatBlock", {
+    name: "Стат-блок NPC по умолчанию",
+    hint: "NPC открываются узким стат-блоком: ресурсы, характеристики, атака в один клик. Классический лист остаётся в выборе листа и по кнопке «Полный лист». Если выключить, NPC снова открываются классическим листом.",
+    scope: "world", config: true, type: Boolean, default: true, requiresReload: true
+  });
+  let npcStatBlock = true;
+  try { npcStatBlock = game.settings.get("Order", "npcStatBlock") !== false; } catch (e) { npcStatBlock = true; }
   Actors.registerSheet("Order", OrderNPCSheet, {
     types: ["NPC"],
-    makeDefault: true,
-    label: "NPC Sheet"
+    makeDefault: !npcStatBlock,
+    label: "NPC Sheet (классический)"
+  });
+  Actors.registerSheet("Order", OrderNPCSheetX, {
+    types: ["NPC"],
+    makeDefault: npcStatBlock,
+    label: "Стат-блок NPC"
   });
   Actors.registerSheet("Order", OrderDroneSheet, {
     types: ["Drone"],
@@ -606,6 +631,11 @@ Hooks.once("init", function () {
   registerOrderDurability();
   registerOrderExtraImpacts();
   registerOrderHiddenRollHooks();
+  // Журнал ХП: квитанции и отмена применённого урона (любой поток, меняющий ХП и стресс)
+  registerHpLedger();
+  // Размен в одной карточке чата: бросок защиты, итог и кнопки урона дописываются в карточку атаки.
+  // Стоит после скрытых бросков: этап уносит уже очищенное содержимое.
+  registerOrderExchange();
   registerTokenDebuffHud();
   // Drag items to hotbar macros + a unified macro runner.
   registerOrderHotbarSupport();
@@ -617,6 +647,19 @@ Hooks.once("init", function () {
   registerActionEconomy();
   // Укрытия: зоны-регионы с флагом Order.cover, ПКМ ГМа по зоне открывает настройку
   registerOrderCover();
+  // Лента хода: портреты отряда вверху экрана, ГМ передаёт ход кликом, игрок отмечает «Готов»
+  registerOrderTurnStrip();
+  // Зоны на сцене: «На изготовке» и вспышка Пассивной внимательности при «Искать»
+  registerOrderZones();
+  // Обнаружение скрытых: «Искать» и вход в зону Пассивной внимательности, бросок видит только ГМ
+  registerOrderStealthDetect();
+  // Реакции вне своего хода: Поиск цели → Приговор, Наказание, Осторожность
+  registerOrderOverwatch();
+  // Пульт ГМа: кнопка в колонке инструментов сцены и то, что из неё запускается
+  // (операция и условности, падение, вода, перетягивание душ)
+  registerOrderOperation();
+  registerOrderHazards();
+  registerOrderGmConsole();
 
   // Global level-up summary popup for Skills/Spells (when system.Level increases).
   // У бойцов (Player) его заменяет окно «Прокачка»; диалог остаётся для NPC, дронов и перков.
@@ -1078,6 +1121,12 @@ Hooks.once("ready", async () => {
   registerOrderRangedBus();
   registerOrderDurabilityBus();
   registerOrderExtraImpactsBus();
+  registerOrderExchangeBus();
+  registerOrderOverwatchBus();
+  registerOrderStealthDetectBus();
+  registerOrderHazardsBus();
+  registerOrderSoulTugBus();
+  mountOrderGmConsoleButton();
   registerOrderConsumableBus();
   registerOrderSpellSaveBus();
   registerOrderSpellAoEBus();

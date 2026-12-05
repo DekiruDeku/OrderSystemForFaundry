@@ -1,0 +1,51 @@
+/* ============================================================================
+   order-hp-ledger.css — окно «Журнал ХП» у HUD токена (module/ui/OrderHpJournal.js).
+   Токены цвета и шрифты — .oth-surface из OrderTokenHud.css.
+   Квитанции в чате оформлены в styles/order-ui-x.css (раздел 14).
+   ============================================================================ */
+
+#order-hp-journal {
+  position: fixed; z-index: 950; width: 380px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; isolation: isolate;
+  background: var(--ink-800); box-shadow: inset 0 2px 0 var(--red), inset 0 0 0 1px var(--line-2), 0 18px 44px rgba(0, 0, 0, 0.62);
+  animation: oth-brief-up 220ms var(--ease-out) both; transform-origin: 0 100%;
+}
+#order-hp-journal .ohj-h { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 10px 8px 8px 14px; }
+#order-hp-journal .ohj-t { font: 700 15px / 1 var(--f-display); letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper); }
+#order-hp-journal .ohj-n { min-width: 0; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 12px / 1 var(--f-display); letter-spacing: 0.06em; text-transform: uppercase; color: var(--acc-text); }
+#order-hp-journal .ohj-x {
+  appearance: none; flex: none; display: grid; place-items: center; width: 28px; height: 28px; min-height: 0; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--paper-dim); font: 400 20px / 1 var(--f-body); cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s);
+}
+#order-hp-journal .ohj-x:hover { color: var(--paper); background: rgba(var(--paper-rgb), 0.08); }
+
+#order-hp-journal .ohj-list { flex: 1 1 auto; min-height: 0; margin: 0; padding: 0 6px 6px; list-style: none; overflow-y: auto; scrollbar-width: thin; }
+#order-hp-journal .ohj-row {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 2px 10px;
+  padding: 8px; border-top: 1px solid var(--line);
+}
+#order-hp-journal .ohj-row:first-child { border-top: 0; }
+#order-hp-journal .ohj-d { font: 800 16px / 1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--red-text); white-space: nowrap; }
+#order-hp-journal .ohj-d.is-up { color: var(--mint); }
+#order-hp-journal .ohj-ft { font: 600 13px / 1 var(--f-num); font-variant-numeric: tabular-nums; color: var(--paper); white-space: nowrap; }
+#order-hp-journal .ohj-when { font: 400 12px / 1.2 var(--f-body); color: var(--mute); white-space: nowrap; }
+#order-hp-journal .ohj-src { grid-column: 1 / span 2; font: 400 12px / 1.35 var(--f-body); color: var(--paper-dim); overflow-wrap: anywhere; }
+#order-hp-journal .ohj-undo {
+  appearance: none; grid-column: 3; justify-self: end; display: inline-flex; align-items: center; width: auto; height: auto; min-height: 26px; margin: 0; padding: 4px 8px;
+  border: 0; border-radius: 0; background: rgba(var(--paper-rgb), 0.06); box-shadow: inset 0 0 0 1px var(--line-2);
+  color: var(--paper); font: 600 11px / 1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  transition: color var(--dur-s), background-color var(--dur-s), box-shadow var(--dur-s), transform var(--dur-xs);
+}
+#order-hp-journal .ohj-undo:hover:not(:disabled) { color: var(--void); background: var(--mint); box-shadow: none; }
+#order-hp-journal .ohj-undo:active:not(:disabled) { transform: scale(0.96); }
+#order-hp-journal .ohj-undo:disabled { opacity: 0.4; cursor: default; }
+#order-hp-journal .ohj-row.is-undone :is(.ohj-d, .ohj-ft, .ohj-src) { opacity: 0.5; text-decoration: line-through; }
+#order-hp-journal :is(.ohj-empty, .ohj-note) { margin: 0; padding: 6px 14px 12px; font: 400 12px / 1.4 var(--f-body); color: var(--mute); }
+#order-hp-journal .ohj-note { padding-top: 8px; border-top: 1px solid var(--line); }
+
+@media (prefers-reduced-motion: reduce) {
+  #order-hp-journal { animation: none; }
+  #order-hp-journal * { transition: none !important; }
+}
+body.order-no-animations #order-hp-journal { animation: none; }

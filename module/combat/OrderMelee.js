@@ -13,6 +13,9 @@ import { getActorArmorDefenseBonus } from "./OrderArmorDefenseBuff.js";
 import { isNaturalOne, resolveDefenseHit, critFailDefenseHtml, critFailAoECell, isNaturalTwenty, critFailTagHtml } from "../core/dice.js";
 import { getExternalRollModifierFromEffects } from "../core/effects.js";
 import { armorPotentialOf } from "../core/durability.js";
+import { exchangeFlags } from "../mechanics/OrderExchange.js";
+import { hpContext, damageNote } from "../core/hp-ledger.js";
+import { reactionCardLine } from "./OrderReaction.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -303,7 +306,8 @@ export async function createMeleeAttackMessage({
   attackEffectMod = null,
   attackRoll,
   damage,
-  stealthAttack = false
+  stealthAttack = false,
+  reaction = null
 }) {
   const attackTotal = Number(attackRoll?.total ?? 0);
   const autoFail = attackTotal < AUTO_FAIL_ATTACK_BELOW;
@@ -376,7 +380,9 @@ export async function createMeleeAttackMessage({
     stealthTotal: Number(stealth?.stealthTotal ?? 0),
     knowledgeTotal: Number(stealth?.knowledgeTotal ?? 0),
     stealthSuccess: !!stealth?.success,
-    rollMode: rollMode ?? "normal"
+    rollMode: rollMode ?? "normal",
+    // реакция вне своего хода: «Приговор» или «Наказание» (combat/OrderReaction.js)
+    reaction: reaction ? { kind: reaction.kind, label: reaction.label } : null
   };
 
   const charText = applyModifiers
@@ -387,7 +393,7 @@ export async function createMeleeAttackMessage({
 
   const cardFlavor = buildCombatRollFlavor({
     scene: "Ближний бой",
-    action: stealthAttack ? "Атака (скрытная)" : "Атака",
+    action: reaction ? reaction.label : (stealthAttack ? "Атака (скрытная)" : "Атака"),
     source: `Оружие: ${weapon?.name ?? "—"}`,
     rollMode,
     characteristic,
@@ -410,10 +416,11 @@ export async function createMeleeAttackMessage({
     <div class="chat-attack-message order-melee" data-order-attack="1">
       <div class="attack-header" style="display:flex; gap:8px; align-items:center;">
         <img src="${weapon?.img ?? ""}" alt="${weapon?.name ?? ""}" width="50" height="50" style="object-fit:cover;">
-        <h3 style="margin:0;">${weapon?.name ?? "Атака"}</h3>
+        <h3 style="margin:0;">${reaction ? `${reaction.label}: ` : ""}${weapon?.name ?? "Атака"}</h3>
       </div>
 
       <div class="attack-details">
+        ${reactionCardLine(reaction)}
         <p><strong>Цель:</strong> ${defenderToken?.name ?? "—"}</p>
         <p><strong>Характеристика атаки:</strong> ${charText}</p>
         <p><strong>Урон (потенциал):</strong> ${weaponDamage}</p>
@@ -1098,7 +1105,8 @@ async function onDefenseClick(event) {
     toMessage: !isAoE,
     kind: "defense",
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus,
+    exchange: { root: messageId, stage: "defense-roll" }
   });
 
   const defenseInfo = summarizeDefenseRoll(roll);
@@ -1155,7 +1163,8 @@ async function onDefenseVsPreemptClick(event) {
   if (defenseType === "dodge") attr = "Dexterity";
   if (defenseType === "block") attr = "Strength";
   if (defenseType === "spell") {
-    const msgEl = btn.closest?.(".message");
+    // блок ответа на опережение теперь лежит в карточке атаки: ищем список сначала в нём
+    const msgEl = btn.closest?.(".order-preempt-defense") ?? btn.closest?.(".message");
     const select = msgEl?.querySelector?.(".order-defense-spell-select");
     const spellId = String(select?.value || "");
     if (!spellId) return ui.notifications.warn("Выберите защитное заклинание в списке.");
@@ -1207,7 +1216,7 @@ async function onDefenseVsPreemptClick(event) {
   }
 
   if (defenseType === "skill") {
-    const msgEl = btn.closest?.(".message");
+    const msgEl = btn.closest?.(".order-preempt-defense") ?? btn.closest?.(".message");
     const select = msgEl?.querySelector?.(".order-defense-skill-select");
     const skillId = String(select?.value || "");
     if (!skillId) return ui.notifications.warn("Выберите защитный навык в списке.");
@@ -1257,7 +1266,8 @@ async function onDefenseVsPreemptClick(event) {
     source: withCoverNote(label, defenseSetup),
     kind: "defense",
     rollMode: defenseSetup.rollMode,
-    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus
+    manualModifier: defenseSetup.manualModifier + defenseSetup.coverBonus,
+    exchange: { root: srcMessageId, stage: "defense-roll" }
   });
 
   const total = Number(roll.total ?? 0);
@@ -1470,11 +1480,13 @@ async function rollActorCharacteristic(actor, attribute, {
   toMessage = true,
   kind = null,
   rollMode = "normal",
-  manualModifier = 0
+  manualModifier = 0,
+  exchange = null   // { root, stage }: бросок встаёт этапом в карточку атаки (mechanics/OrderExchange.js)
 } = {}) {
   const sys = getActorSystem(actor);
   const char = sys?.[attribute];
   if (!char) throw new Error(`actor.system.${attribute} missing`);
+  const xFlags = exchange?.root ? { flags: { Order: exchangeFlags(exchange.root, exchange.stage) } } : {};
 
   if (isActorCharacteristicHidden(actor, attribute)) {
     const flavorParts = [];
@@ -1486,7 +1498,8 @@ async function rollActorCharacteristic(actor, attribute, {
     if (toMessage) {
       await autoRoll.toMessage({
         speaker: ChatMessage.getSpeaker({ actor }),
-        flavor
+        flavor,
+        ...xFlags
       });
     }
     return autoRoll;
@@ -1509,7 +1522,8 @@ async function rollActorCharacteristic(actor, attribute, {
   if (toMessage) {
     await roll.toMessage({
       speaker: ChatMessage.getSpeaker({ actor }),
-      flavor
+      flavor,
+      ...xFlags
     });
   }
 
@@ -1706,7 +1720,8 @@ async function rollActorAttackConfigured(actor, {
   characteristicKey,
   rollMode = "normal",
   applyModifiers = true,
-  customModifier = 0
+  customModifier = 0,
+  exchange = null   // { root, stage }: бросок встаёт этапом в карточку атаки
 }) {
   const parts = [_diceFormulaForMode(rollMode)];
 
@@ -1742,7 +1757,8 @@ async function rollActorAttackConfigured(actor, {
 
   await roll.toMessage({
     speaker: ChatMessage.getSpeaker({ actor }),
-    flavor
+    flavor,
+    ...(exchange?.root ? { flags: { Order: exchangeFlags(exchange.root, exchange.stage) } } : {})
   });
 
   return roll;
@@ -1972,7 +1988,8 @@ async function gmResolveDefense(payload) {
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: defenderActor }),
       content: `<p><strong>${defenderToken?.name ?? defenderActor.name}</strong> выбрал защиту: <strong>${defenseLabel}</strong>. Защита: <strong>${formatCharacteristicCheckTotal(defenseTotal)}</strong>.</p>${dodgeText}${extraSpellInfo}${defenseNat1 ? critFailDefenseHtml() : ""}<p><strong>Итог атаки:</strong> <strong>${hit ? "ПОПАДАНИЕ" : "ПРОМАХ"}</strong>${ctx.attackNat20 ? ' <span style="color:#b00;"><strong>(ДОСТУПЕН КРИТ)</strong></span>' : ""}.</p>`,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      flags: { Order: exchangeFlags(messageId, "defense") }
     });
 
     if (!hit) return;
@@ -2036,7 +2053,8 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: defenderActor }),
         content: `<p><strong>${defenderToken?.name ?? defenderActor.name}</strong> пытался совершить <strong>Удар на опережение</strong>, но нет ближнего оружия (meleeweapon) в экипировке. Считается провалом.</p>`,
-        style: CONST.CHAT_MESSAGE_STYLES.OTHER
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+        flags: { Order: exchangeFlags(message.id, "preempt") }
       });
 
       await message.update({
@@ -2068,7 +2086,8 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
       characteristicKey: preemptChar,
       rollMode: preempt?.rollMode ?? "dis",
       applyModifiers: preempt?.applyModifiers ?? true,
-      customModifier: Number(preempt?.customModifier) || 0
+      customModifier: Number(preempt?.customModifier) || 0,
+      exchange: { root: message.id, stage: "preempt-roll" }
     });
     const preemptTotal = Number(preemptRoll.total ?? 0);
     const preemptNat20 = isNaturalTwenty(preemptRoll);
@@ -2109,7 +2128,8 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor: defenderActor }),
         content: `<p><strong>Удар на опережение провален</strong> (${reason}). Атака врага считается успешной и <strong>критической</strong> (по правилу).</p>${preemptCritFailLine}`,
-        style: CONST.CHAT_MESSAGE_STYLES.OTHER
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+        flags: { Order: exchangeFlags(message.id, "preempt") }
       });
 
       await createDamageButtonsMessage({
@@ -2168,7 +2188,8 @@ async function gmStartPreemptFlow({ message, ctx, attackerActor, defenderActor, 
           ${preemptCritFailLine}
         </div>
       `,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      flags: { Order: exchangeFlags(message.id, "preempt-choice") }
     });
   } catch (e) {
     console.error("OrderMelee | gmStartPreemptFlow ERROR", e, { preempt, ctx });
@@ -2608,7 +2629,8 @@ async function gmResolvePreemptDefense({ srcMessageId,
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: attackerActor }),
       content: `<p><strong>${attackerActor.name}</strong> защищается против Удара на опережение: <strong>${defenseLabel}</strong>. Защита: <strong>${formatCharacteristicCheckTotal(defendTotal)}</strong>. Итог: <strong>${preemptHit ? "ПОПАДАНИЕ по атакующему" : "ПРОМАХ"}</strong>.</p>${defenseNat1 ? critFailDefenseHtml() : ""}`,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      flags: { Order: exchangeFlags(message.id, "preempt") }
     });
 
     if (preemptHit) {
@@ -2672,7 +2694,8 @@ async function gmResolvePreemptTrade({ srcMessageId } = {}) {
     await ChatMessage.create({
       speaker: ChatMessage.getSpeaker({ actor: attackerActor }),
       content: `<p><strong>${attackerActor.name}</strong> принимает Удар на опережение: обе атаки успешны.</p><p><strong>Итог атаки:</strong> <strong>ПОПАДАНИЕ</strong>${ctx.attackNat20 ? ' <span style="color:#b00;"><strong>(ДОСТУПЕН КРИТ)</strong></span>' : ""}.</p>`,
-      style: CONST.CHAT_MESSAGE_STYLES.OTHER
+      style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+      flags: { Order: exchangeFlags(message.id, "preempt") }
     });
 
     // 1) удар на опережение по атакующему
@@ -2777,11 +2800,14 @@ async function createDamageButtonsMessage({
     </div>
   `;
 
+  // Кнопки урона встают этапом в карточку атаки. Источник удара на опережение помечен
+  // суффиксом «-preempt», карточка у него та же.
+  const rootId = String(sourceMessageId ?? "").replace(/-preempt$/, "");
   await ChatMessage.create({
     speaker: ChatMessage.getSpeaker({ actor: attackerActor }),
     content,
     style: CONST.CHAT_MESSAGE_STYLES.OTHER,
-    flags: { Order: { damage: { defenderTokenId, baseDamage, sourceMessageId, criticalPossible, criticalForced } } }
+    flags: { Order: { damage: { defenderTokenId, baseDamage, sourceMessageId, criticalPossible, criticalForced }, ...exchangeFlags(rootId, "damage") } }
   });
 }
 
@@ -2904,7 +2930,27 @@ async function gmApplyDamage({ defenderTokenId, baseDamage, mode, isCrit, source
     const currentHealth = Number(sys?.Health?.value ?? 0);
     const newHealth = Math.max(0, currentHealth - finalDamage);
 
-    await actor.update({ "system.Health.value": newHealth });
+    // Журнал ХП и квитанция на карточке атаки (core/hp-ledger.js). Удар на опережение
+    // применяется с той же карточки (суффикс «-preempt»), но её флаг «урон применён» не занимает.
+    const rootId = String(sourceMessageId ?? "").replace(/-preempt$/, "");
+    const isPreemptDamage = /-preempt$/.test(String(sourceMessageId ?? ""));
+    const attackerName = canvas.tokens.get(ctx?.attackerTokenId)?.name ?? game.actors.get(ctx?.attackerActorId)?.name ?? "";
+    await actor.update({ "system.Health.value": newHealth }, hpContext({
+      label: isPreemptDamage ? "Удар на опережение" : (ctx?.weaponName || "Атака"),
+      by: isPreemptDamage ? "" : attackerName,
+      note: damageNote({
+        base: dmg,
+        crit: applyCrit,
+        armor,
+        ignored: ignoredArmor,
+        pierce: normalizedMode === "pierce",
+        half: normalizedMode === "half"
+      }),
+      msg: rootId || null,
+      key: isAoE ? defenderTokenId : null,
+      lock: !!(srcMsg && ctx),
+      tag: isPreemptDamage ? "preempt" : null
+    }));
 
     canvas.interface.createScrollingText(token.center, `-${finalDamage}`, {
       fontSize: 32,
@@ -2926,7 +2972,9 @@ async function gmApplyDamage({ defenderTokenId, baseDamage, mode, isCrit, source
       await ChatMessage.create({
         speaker: ChatMessage.getSpeaker({ actor }),
         content: `<p><strong>${token.name}</strong> получает урон: <strong>${finalDamage}</strong>${halfInfo}${critInfo}${armorInfo}.</p>`,
-        style: CONST.CHAT_MESSAGE_STYLES.OTHER
+        style: CONST.CHAT_MESSAGE_STYLES.OTHER,
+        // в карточке атаки эту строку заменяет квитанция; без карточки сообщение остаётся
+        flags: { Order: exchangeFlags(rootId, "log") }
       });
     }
   } catch (e) {

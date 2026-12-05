@@ -539,6 +539,12 @@ export async function useBaseActionItem(actor, uuid) {
   try {
     const item = await fromUuid(uuid);
     if (!item) return;
+    // базовое действие применено: по имени на него откликаются механики (combat/OrderOverwatch.js:
+    // Поиск цели, Осторожность, Приговор, Наказание; mechanics/OrderStealthDetect.js: Искать).
+    // Обработчик вернул false — он взял действие на себя, обычный бросок и карточка не нужны.
+    let handled = false;
+    try { handled = Hooks.call("orderBaseAction", actor, item) === false; } catch (e) { console.warn("OrderTokenHudActions | orderBaseAction hook", e); }
+    if (handled) return;
     const rolled = await _tryRollItemFormula({ actor, item });
     if (rolled) return;
     const desc = String(item.system?.Description || item.system?.description || "").substring(0, 400);

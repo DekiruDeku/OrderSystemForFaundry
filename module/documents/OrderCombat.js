@@ -1,3 +1,4 @@
+import { hpContext } from "../core/hp-ledger.js";
 
 /* === Совместимость с Foundry VTT v13/v14 (миграция системы с v11) === */
 const Dialog = foundry.appv1?.api?.Dialog ?? globalThis.Dialog;
@@ -10,6 +11,8 @@ export class OrderCombat extends Combat {
     ALTERNATING: "alternating"
   });
   static MAX_TURN_HISTORY = 200;
+  /** Выбор следующего в ленте хода сорван (бой удалён или закончен, пока ГМ выбирал). */
+  static PICK_ABORTED = Symbol("OrderCombat.pickAborted");
   static END_TURN_DAMAGE_BY_DEBUFF = Object.freeze({
     Poisoned: Object.freeze({ 1: 10, 2: 20, 3: 30 }),
     Bleeding: Object.freeze({ 1: 10, 2: 20, 3: 30 }),
@@ -123,13 +126,22 @@ export class OrderCombat extends Combat {
       && (actedA.enemies.join("|") === actedB.enemies.join("|"));
   }
 
+  /**
+   * Чей ход идёт на самом деле. Нужен ленте хода (ui/OrderTurnStrip.js): пока ГМ выбирает
+   * следующего, указатель боя ещё стоит на прошлом участнике, а ход уже ничей.
+   */
+  _osTurnPatch() {
+    return { turnOf: this.combatant?.id ?? null, choosing: null };
+  }
+
   async _resetTurnHistory(st) {
     const entry = this._getCurrentHistoryEntry(st);
     await this._setState({
       history: {
         entries: [entry],
         index: 0
-      }
+      },
+      ...this._osTurnPatch()
     });
   }
 
@@ -152,9 +164,11 @@ export class OrderCombat extends Combat {
 
     const entry = this._getCurrentHistoryEntry(state);
     const last = entries[entries.length - 1];
+    const turnPatch = this._osTurnPatch();
+    const turnStale = !("turnOf" in state) || (state.turnOf ?? null) !== turnPatch.turnOf || !!state.choosing;
     if (last && this._isSameHistoryEntry(last, entry)) {
-      if (index !== entries.length - 1) {
-        await this._setState({ history: { entries, index: entries.length - 1 } });
+      if (index !== entries.length - 1 || turnStale) {
+        await this._setState({ history: { entries, index: entries.length - 1 }, ...turnPatch });
       }
       return;
     }
@@ -168,7 +182,8 @@ export class OrderCombat extends Combat {
       history: {
         entries,
         index: entries.length - 1
-      }
+      },
+      ...turnPatch
     });
   }
 
@@ -199,7 +214,38 @@ export class OrderCombat extends Combat {
     return team.filter(c => !actedIds.includes(c.id));
   }
 
+  /**
+   * Кто ходит следующим. Порядок такой:
+   *  1. ГМ уже кликнул по портрету в ленте хода (osPassTurnTo) — берём его выбор;
+   *  2. кандидат один — выбирать не из кого;
+   *  3. лента хода включена — ждём клика ГМа по портрету (ui/OrderTurnStrip.js);
+   *  4. иначе прежнее окно со списком.
+   * @returns {Promise<string|null|symbol>} id участника; null — «по порядку инициативы»;
+   *          OrderCombat.PICK_ABORTED — бой исчез, пока ГМ выбирал: ничего не делать.
+   */
   async _promptChooseNextCombatant(teamKey, candidates) {
+    if (!candidates.length) return null;
+
+    const pre = this._osPreselect;
+    if (pre && candidates.some(c => c.id === pre)) return pre;
+    if (candidates.length === 1) return candidates[0].id;
+
+    const strip = game.Order?.turnStrip;
+    if (strip?.enabled?.()) {
+      this._osChoosing = true;
+      try {
+        await this._setState({ turnOf: null, choosing: { team: teamKey, ids: candidates.map(c => c.id) } });
+        const id = await strip.pick(this, teamKey, candidates);
+        return id === false ? OrderCombat.PICK_ABORTED : (id || null);
+      } finally {
+        this._osChoosing = false;
+      }
+    }
+    return this._promptChooseNextCombatantDialog(teamKey, candidates);
+  }
+
+  /** Запасной путь: окно со списком имён (лента хода выключена в настройках клиента). */
+  async _promptChooseNextCombatantDialog(teamKey, candidates) {
     if (!candidates.length) return null;
 
     // удобный список
@@ -231,6 +277,70 @@ export class OrderCombat extends Combat {
         close: () => resolve(null)
       }).render(true);
     });
+  }
+
+  /** Пока лента ждёт выбора ГМа, ход нельзя двигать ещё раз: сначала выбор. */
+  _osBlockedByChoice() {
+    if (!this._osChoosing) return false;
+    ui.notifications?.info?.("Сначала передайте ход: кликните по портрету в ленте хода вверху экрана.");
+    return true;
+  }
+
+  /**
+   * Кому сейчас можно передать ход — по тем же правилам, что nextTurn, но без записей.
+   * Лента хода подсвечивает этих участников у ГМа.
+   * @returns {{team: string|null, ids: string[], newRound?: boolean}} newRound — выбор начнёт следующий раунд
+   */
+  osPreviewCandidates() {
+    const st = this.getFlag(OrderCombat.FLAG_SCOPE, OrderCombat.FLAG_KEY) ?? {};
+    if (!this.started) return { team: null, ids: [] };
+    if (Array.isArray(st.choosing?.ids) && st.choosing.ids.length) {
+      return { team: st.choosing.team ?? null, ids: st.choosing.ids.filter(id => this.combatants.has(id)) };
+    }
+    const firstTeam = st.firstTeam ?? "players";
+    const alternating = this._isAlternatingMode(st);
+    const activeTeam = st.activeTeam ?? firstTeam;
+    const acted = this._normalizeActed(st.acted);
+    const ids = (list) => list.map(c => c.id);
+
+    // раунд сменили руками: nextTurn начнёт его заново с первой команды
+    if ((st.round ?? null) !== (this.round ?? 1)) return { team: firstTeam, ids: ids(this._getTeamCombatants(firstTeam)) };
+
+    const current = this.combatant;
+    let currentTeam = null;
+    if (current) {
+      currentTeam = this._getTeamKey(current);
+      if ((alternating || currentTeam === activeTeam) && !acted[currentTeam].includes(current.id)) acted[currentTeam].push(current.id);
+    }
+    const teamToContinue = alternating ? (currentTeam ?? activeTeam) : activeTeam;
+    const other = this._otherTeam(teamToContinue);
+    const same = this._getUnactedCombatants(teamToContinue, acted[teamToContinue]);
+    const rest = this._getUnactedCombatants(other, acted[other]);
+
+    if (alternating) {
+      if (rest.length) return { team: other, ids: ids(rest) };
+      if (same.length) return { team: teamToContinue, ids: ids(same) };
+    } else {
+      if (same.length) return { team: teamToContinue, ids: ids(same) };
+      if (rest.length) return { team: other, ids: ids(rest) };
+    }
+    // обе команды сходили: следующий раунд начинает первая команда
+    return { team: firstTeam, ids: ids(this._getTeamCombatants(firstTeam)), newRound: true };
+  }
+
+  /**
+   * ГМ кликнул по портрету в ленте хода: закончить текущий ход и передать его этому участнику.
+   * Вся запись идёт через nextTurn, как при кнопке трекера.
+   */
+  async osPassTurnTo(combatantId) {
+    if (!game.user.isGM || !combatantId || this._osChoosing) return this;
+    if (!this.osPreviewCandidates().ids.includes(combatantId)) return this;
+    this._osPreselect = combatantId;
+    try {
+      return await this.nextTurn();
+    } finally {
+      this._osPreselect = null;
+    }
   }
 
   async _jumpToCombatantId(combatantId) {
@@ -301,7 +411,8 @@ export class OrderCombat extends Combat {
     }
 
     if (!Object.keys(updateData).length) return;
-    await actor.update(updateData);
+    // подпись для журнала ХП: что именно сработало в конце хода (core/hp-ledger.js)
+    await actor.update(updateData, hpContext({ label: "Конец хода", note: payload.details.map((d) => String(d).replace(/:.*$/, "")).join(", ") }));
 
     const token = combatant?.tokenId ? canvas.tokens?.get(combatant.tokenId) : null;
     const name = combatant?.name ?? token?.name ?? actor?.name ?? "Actor";
@@ -394,6 +505,7 @@ export class OrderCombat extends Combat {
     if (game.user.isGM) {
       const candidates = this._getUnactedCombatants(firstTeam, []);
       const nextId = await this._promptChooseNextCombatant(firstTeam, candidates);
+      if (nextId === OrderCombat.PICK_ABORTED) return;
       if (nextId) await this._jumpToCombatantId(nextId);
     }
 
@@ -431,6 +543,7 @@ export class OrderCombat extends Combat {
   async nextTurn(...args) {
     // Обычно Combat двигает turn сам, но мы берём управление на себя
     if (!game.user.isGM) return super.nextTurn(...args); // пусть GM рулит
+    if (this._osBlockedByChoice()) return this;
 
     const st = (await this._getState()) ?? {};
     await this._ensureTurnHistoryInitialized(st);
@@ -454,6 +567,7 @@ export class OrderCombat extends Combat {
       // Сразу выбираем первого в firstTeam
       const candidates = this._getUnactedCombatants(firstTeam, []);
       const nextId = await this._promptChooseNextCombatant(firstTeam, candidates);
+      if (nextId === OrderCombat.PICK_ABORTED) return this;
       if (nextId) await this._jumpToCombatantId(nextId);
       await this._resetTurnHistory((await this._getState()) ?? {});
       return this;
@@ -469,11 +583,17 @@ export class OrderCombat extends Combat {
       const acted = st.acted ?? { players: [], enemies: [] };
 
       if (isAlternatingMode || team === activeTeam) {
-        await this._applyEndTurnDebuffsForCombatant(current);
         const list = Array.from(acted[team] ?? []);
-        if (!list.includes(current.id)) list.push(current.id);
-        acted[team] = list;
-        await this._setState({ acted });
+        // Ход уже записан как сделанный (страницу перезагрузили, пока ГМ выбирал следующего,
+        // или указатель вернулся на сходившего) — урон конца хода второй раз не списываем.
+        if (!list.includes(current.id)) {
+          await this._applyEndTurnDebuffsForCombatant(current);
+          // ход бойца закончился: счётчики среды (воздух под водой — mechanics/OrderHazards.js)
+          try { Hooks.callAll("orderTurnEnd", this, current); } catch (err) { console.warn("Order | orderTurnEnd hook", err); }
+          list.push(current.id);
+          acted[team] = list;
+          await this._setState({ acted });
+        }
       }
     }
 
@@ -494,6 +614,7 @@ export class OrderCombat extends Combat {
         const nextCandidates = nextTeam === teamToContinue ? remainSameTeam : remainOther;
         if (nextTeam !== activeTeam) await this._setState({ activeTeam: nextTeam });
         const nextId = await this._promptChooseNextCombatant(nextTeam, nextCandidates);
+        if (nextId === OrderCombat.PICK_ABORTED) return this;
         if (nextId) {
           await this._jumpToCombatantId(nextId);
           await this._pushTurnHistorySnapshot((await this._getState()) ?? {});
@@ -507,6 +628,7 @@ export class OrderCombat extends Combat {
       // 1) пробуем продолжить ход в той же команде
       if (remainSameTeam.length) {
         const nextId = await this._promptChooseNextCombatant(activeTeam, remainSameTeam);
+        if (nextId === OrderCombat.PICK_ABORTED) return this;
         if (nextId) {
           await this._jumpToCombatantId(nextId);
           await this._pushTurnHistorySnapshot((await this._getState()) ?? {});
@@ -522,6 +644,7 @@ export class OrderCombat extends Combat {
       if (remainOther.length) {
         await this._setState({ activeTeam: other });
         const nextId = await this._promptChooseNextCombatant(other, remainOther);
+        if (nextId === OrderCombat.PICK_ABORTED) return this;
         if (nextId) {
           await this._jumpToCombatantId(nextId);
           await this._pushTurnHistorySnapshot((await this._getState()) ?? {});
@@ -544,6 +667,7 @@ export class OrderCombat extends Combat {
 
   async nextRound(...args) {
     if (game.user.isGM && !this._suppressEndTurnInNextRound) {
+      if (this._osBlockedByChoice()) return this;
       const current = this.combatant;
       if (current) await this._applyEndTurnDebuffsForCombatant(current);
     }
@@ -563,6 +687,7 @@ export class OrderCombat extends Combat {
     if (game.user.isGM) {
       const candidates = this._getUnactedCombatants(firstTeam, []);
       const nextId = await this._promptChooseNextCombatant(firstTeam, candidates);
+      if (nextId === OrderCombat.PICK_ABORTED) return this;
       if (nextId) await this._jumpToCombatantId(nextId);
     }
 
@@ -573,6 +698,7 @@ export class OrderCombat extends Combat {
 
   async previousTurn(...args) {
     if (!game.user.isGM) return super.previousTurn(...args);
+    if (this._osBlockedByChoice()) return this;
 
     const st = (await this._getState()) ?? {};
     const history = this._normalizeHistory(st);
@@ -603,7 +729,8 @@ export class OrderCombat extends Combat {
         entries: nextEntries,
         index: nextEntries.length - 1
       },
-      initialized: true
+      initialized: true,
+      ...this._osTurnPatch()
     });
 
     return this;
