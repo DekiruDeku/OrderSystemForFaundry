@@ -1,0 +1,45 @@
+/* =========================================================================
+   Order | Режим социалки. Файл собран скриптом tools/build-css.py из стилей
+   прототипа (social-concept/css/social.css) и двух ручных частей: head.css и tail.css.
+   Правь их, а не этот файл. Все правила живут под классом .oso, который стоит на трёх
+   корнях режима: #order-social-stage (под интерфейсом Foundry), #order-social (над ним,
+   под окнами) и #order-social-pins (внутри #hud, точки на сцене).
+   --accent — цвет того, кто смотрит (game.user.color), --turn — цвет игрока, у которого слово,
+   --ph — цвет фазы. Красный Ордена и стресса смысловой и от цвета игрока не зависит.
+   ========================================================================= */
+
+@font-face { font-family: "OSX Oswald"; src: url("../../../systems/Order/fonts/Oswald-VF.ttf") format("truetype"); font-weight: 200 700; font-display: swap; }
+@font-face { font-family: "OSX Tektur"; src: url("../../../systems/Order/fonts/Tektur-VF.ttf") format("truetype"); font-weight: 400 900; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: "OSX Hauss"; src: url("../../../systems/Order/fonts/als_hauss_book.otf") format("opentype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "OSX Hauss"; src: url("../../../systems/Order/fonts/als_hauss_bold.otf") format("opentype"); font-weight: 700; font-display: swap; }
+
+/* ---------- корни и порядок слоёв: холст 0, #hud 1, сцена режима 10, интерфейс Foundry 30, режим 30 (позже в DOM), окна 100 ---------- */
+#order-social-stage { position: fixed; inset: 0; z-index: 10; pointer-events: none; overflow: hidden; }
+#order-social { position: fixed; inset: 0; z-index: 30; pointer-events: none; overflow: hidden; }
+#order-social > * { pointer-events: auto; }
+#order-social > svg, #order-social > .so-fx, #order-social > .so-enc, #order-social > .so-train, #order-social > .sr-only { pointer-events: none; }
+#order-social > .so-enc > *, #order-social > .so-train > * { pointer-events: auto; }
+#order-social-pins { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; text-align: left; }
+.oso[hidden] { display: none !important; }
+
+/* ---------- сброс: ядро и старые стили системы красят button, input, заголовки и картинки ---------- */
+.oso, .oso *, .oso *::before, .oso *::after { box-sizing: border-box; }
+.oso { color: var(--paper); font: 14px/1.45 var(--f-body); -webkit-font-smoothing: antialiased; text-shadow: none; }
+.oso button { all: unset; box-sizing: border-box; cursor: pointer; font: inherit; color: inherit; }
+.oso button:disabled { cursor: not-allowed; }
+.oso input, .oso select, .oso textarea { all: unset; box-sizing: border-box; font: inherit; color: inherit; caret-color: var(--accent-text); }
+.oso input, .oso textarea { cursor: text; }
+.oso textarea { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.oso select { cursor: pointer; }
+.oso :is(p, h1, h2, h3, h4, ol, ul, li, label, small, em) { margin: 0; padding: 0; border: 0; background: none; text-shadow: none; }
+.oso :is(h1, h2, h3, h4) { font: inherit; color: inherit; }
+.oso :is(ol, ul) { list-style: none; }
+.oso em { font-style: normal; }
+.oso img { display: block; border: 0; border-radius: 0; box-shadow: none; max-width: none; }
+.oso ::selection { background: var(--red); color: var(--white); }
+.oso :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.oso [hidden] { display: none !important; }
+.oso * { scrollbar-width: thin; scrollbar-color: rgba(var(--red-rgb), 0.6) transparent; }
+.oso .ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: square; stroke-linejoin: miter; }
+.oso .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.oso .num { font-family: var(--f-num); font-variant-numeric: tabular-nums; }

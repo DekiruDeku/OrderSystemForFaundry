@@ -1,0 +1,40 @@
+{
+ "id": "kirishima",
+ "kind": "npc",
+ "mode": "flat",
+ "canvas": [
+  2062,
+  2803
+ ],
+ "frame": [
+  104,
+  104,
+  1958,
+  2726
+ ],
+ "px": [
+  1237,
+  1682
+ ],
+ "accent": "#EE5A3C",
+ "layers": [
+  {
+   "id": "full",
+   "src": "full.webp",
+   "box": [
+    104,
+    104,
+    1958,
+    2726
+   ]
+  }
+ ],
+ "data": {
+  "name": "Киришима Кенши",
+  "role": "Сэнсей",
+  "faction": "dojo",
+  "rank": "?",
+  "title": null
+ },
+ "terms": []
+}

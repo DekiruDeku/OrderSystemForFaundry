@@ -1,0 +1,57 @@
+{
+  "id": "order-social",
+  "title": "Order: режим социалки",
+  "description": "Режим социалки для системы Order (ОПБСАН): включается на любой сцене, как бой. Фазы суток, выбор персонажа, точки мест на сцене, случайные встречи из колоды НПС, сцена локации с диалогом в Visual Novel Maker и тренировка. Карточки: показ карты всем игрокам на весь экран, объёмные карты, сведения на зонах карты.",
+  "version": "0.2.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14"
+  },
+  "authors": [
+    {
+      "name": "Order"
+    }
+  ],
+  "esmodules": [
+    "scripts/main.js"
+  ],
+  "styles": [
+    {
+      "src": "styles/social.css"
+    },
+    {
+      "src": "styles/card-viewer.css"
+    },
+    {
+      "src": "styles/cards.css"
+    }
+  ],
+  "languages": [
+    {
+      "lang": "ru",
+      "name": "Русский",
+      "path": "lang/ru.json"
+    },
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "socket": true,
+  "relationships": {
+    "systems": [
+      {
+        "id": "Order",
+        "type": "system"
+      }
+    ],
+    "recommends": [
+      {
+        "id": "visual-novel-maker",
+        "type": "module",
+        "reason": "Диалог после встречи идёт в живой сцене Visual Novel Maker"
+      }
+    ]
+  }
+}

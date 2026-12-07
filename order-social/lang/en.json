@@ -1,0 +1,26 @@
+{
+  "ORDER_SOCIAL": {
+    "Control": {
+      "Toggle": "Social mode",
+      "Cards": "Cards"
+    },
+    "Settings": {
+      "Motion": {
+        "Name": "Social mode animations",
+        "Hint": "Turn off if motion is uncomfortable: transitions become instant, shake and flashes are removed."
+      },
+      "CardsRoot": {
+        "Name": "Cards folder",
+        "Hint": "Folder in Foundry data that holds layered cards. \"Find new cards\" in the Cards window scans it."
+      },
+      "CardSound": {
+        "Name": "Card sounds",
+        "Hint": "Sounds for card reveal and tooltips."
+      },
+      "CardDepth": {
+        "Name": "Card depth strength",
+        "Hint": "How far the layers of a pop-out card spread when it tilts. 1 is the default."
+      }
+    }
+  }
+}

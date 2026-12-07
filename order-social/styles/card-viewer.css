@@ -1,0 +1,234 @@
+/* Просмотр карточки поверх стола. Цвета сняты с самих карт: navy #1c2946, тёмный #0a0f1e,
+   обод плашек #01487f, текст #e3f9fc. Акцент --acc приходит от карты (цвет фракции или красный злодеев). */
+.ocv {
+  --acc: #41f7ff;
+  --ink: #0a0f1e;
+  --navy: #16223c;
+  --rim: #2a5f9a;
+  --ice: #e3f9fc;
+  --soft: #c2d2e3;
+  --mute: #8b99a9;
+  --enter: cubic-bezier(.22, 1, .36, 1);
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center;
+  font-family: "Tektur", "Segoe UI", system-ui, sans-serif;
+  color: var(--ice);
+  outline: none;
+  overflow: hidden;
+}
+.ocv[data-tier="foe"] { --navy: #230709; --rim: #8f1f2c; --soft: #ecc9c6; --mute: #b08a8a; }
+
+/* ---------- затемнение стола ---------- */
+.ocv-dim {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(60vmax 60vmax at 50% 46%, color-mix(in srgb, var(--acc) 15%, transparent), transparent 70%),
+    rgba(5, 8, 18, .84);
+  backdrop-filter: blur(7px) saturate(.7);
+  opacity: 0;
+  transition: opacity 240ms var(--enter);
+}
+.ocv[data-tier="flat"] .ocv-dim { background: rgba(5, 8, 18, .8); }
+.ocv[data-state="open"] .ocv-dim { opacity: 1; }
+.ocv[data-state="exit"] .ocv-dim { opacity: 0; transition-duration: 200ms; }
+
+/* Вспышка в момент приземления особой карты: один раз, неяркая */
+.ocv-flash {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(50vmax 50vmax at 50% 46%, color-mix(in srgb, var(--acc) 55%, #fff), transparent 70%);
+}
+.ocv.is-landed .ocv-flash { animation: ocv-flash 420ms var(--enter) both; }
+@keyframes ocv-flash { from { opacity: .34; } to { opacity: 0; } }
+
+/* Лучи за особой картой: появляются при приземлении и остаются неподвижным ореолом */
+.ocv-rays {
+  position: absolute; left: 50%; top: 46%; width: 150vmax; height: 150vmax; margin: -75vmax 0 0 -75vmax;
+  pointer-events: none; opacity: 0; transform: scale(.55) rotate(-8deg);
+  background: repeating-conic-gradient(from 0deg, color-mix(in srgb, var(--acc) 26%, transparent) 0deg 4deg, transparent 4deg 15deg);
+  -webkit-mask-image: radial-gradient(closest-side, transparent 15%, #000 24%, transparent 62%);
+          mask-image: radial-gradient(closest-side, transparent 15%, #000 24%, transparent 62%);
+  transition: opacity 620ms var(--enter), transform 900ms var(--enter);
+}
+.ocv.is-landed .ocv-rays { opacity: .34; transform: none; }
+.ocv[data-tier="foe"].is-landed .ocv-rays { opacity: .5; }
+.ocv[data-state="exit"] .ocv-rays { opacity: 0; transition-duration: 160ms; }
+/* Закрытие с клавиатуры (Esc) почти мгновенное */
+.ocv[data-fast][data-state="exit"] .ocv-dim, .ocv[data-fast][data-state="exit"] .ocv-fly, .ocv[data-fast][data-state="exit"] .ocv-rays { transition-duration: 110ms; }
+.ocv[data-tier="flat"] .ocv-rays, .ocv[data-tier="flat"] .ocv-flash, .ocv[data-tier="flat"] .ocv-ring { display: none; }
+
+/* Кольцо удара */
+.ocv-ring {
+  position: absolute; left: 50%; top: 50%; width: 62vmin; height: 62vmin; margin: -31vmin 0 0 -31vmin;
+  border-radius: 50%; border: 3px solid color-mix(in srgb, var(--acc) 80%, #fff);
+  pointer-events: none; opacity: 0; transform: scale(.4);
+}
+.ocv.is-landed .ocv-ring { animation: ocv-ring 560ms cubic-bezier(.19, 1, .22, 1) both; }
+@keyframes ocv-ring { from { opacity: .75; transform: scale(.4); } to { opacity: 0; transform: scale(1.9); } }
+
+/* ---------- сцена и карта ---------- */
+.ocv-stage { position: relative; }               /* размер ставит скрипт: вся карта с прозрачным полем */
+.ocv-fly { position: absolute; inset: 0; perspective-origin: 50% 50%; opacity: 0; }
+.ocv.is-flying .ocv-fly, .ocv.is-landed .ocv-fly { opacity: 1; }
+.ocv[data-state="exit"] .ocv-fly {
+  opacity: 0; transform: translateY(16px) scale(.955);
+  transition: opacity 170ms var(--enter), transform 170ms var(--enter);
+}
+.ocv-shadow {
+  position: absolute; left: 10%; right: 10%; top: 9%; bottom: 3%;
+  border-radius: 8%; background: rgba(0, 0, 0, .62); filter: blur(34px);
+}
+.ocv-card { position: absolute; inset: 0; transform-style: preserve-3d; }
+/* Слой: прямоугольник своего содержимого (место и размер ставит скрипт), внутри — холст целиком */
+.ocv-layer {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  transform-origin: 0 0; pointer-events: none; overflow: hidden;
+}
+.ocv-layer-in { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.ocv-layer-in > img {
+  display: block; width: 100%; height: 100%;
+  user-select: none; -webkit-user-drag: none; pointer-events: none;
+}
+/* Фон чуть утоплен за рамку, поэтому обрезан по середине её полосы: при наклоне край не выглядывает */
+.ocv-layer[data-l="bg"] img { clip-path: inset(4.53% 6.16% 3.57% 6.16% round 2.6%); }
+/* Толчок вперёд в момент, когда персонаж «выходит» из карты: вся фигура разом, от низа */
+.ocv-layer[data-l="char"] img { transform-origin: 50% 96%; }
+.ocv.is-popped .ocv-layer[data-l="char"] img { animation: ocv-punch 460ms cubic-bezier(.2, 1.4, .4, 1) both; }
+@keyframes ocv-punch { 0% { transform: scale(1); } 35% { transform: scale(1.035); } 100% { transform: scale(1); } }
+
+/* Огоньки рамки и медальона: зажигаются с коротким мерцанием, когда карта встала, дальше горят ровно */
+.ocv-layer[data-l$="lights"] { opacity: 0; }
+.ocv.is-popped .ocv-layer[data-l$="lights"] { animation: ocv-ignite 820ms linear 140ms both; }
+@keyframes ocv-ignite { 0% { opacity: 0; } 8% { opacity: 1; } 14% { opacity: .2; } 26% { opacity: .9; } 34% { opacity: .45; } 50%, 100% { opacity: 1; } }
+.ocv.is-calm .ocv-layer[data-l$="lights"] { animation: none; opacity: 1; }
+
+/* Блик. Плоская карта: один на всю карту. Объёмная: на фоне и на рамке (маска рамки), на персонажа не ложится */
+.ocv-glare {
+  position: absolute; left: 5.04%; right: 5.04%; top: 3.71%; bottom: 2.75%;
+  border-radius: 3.4% / 2.5%; overflow: hidden; pointer-events: none;
+}
+.ocv-glare[data-kind="bg"] { left: 6.16%; right: 6.16%; top: 4.53%; bottom: 3.57%; border-radius: 2.6%; }
+.ocv-glare[data-kind="frame"] {
+  inset: 0; border-radius: 0;
+  -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+}
+.ocv-glare-spot {
+  position: absolute; left: -40%; top: -40%; width: 180%; height: 180%;
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .5), rgba(255, 255, 255, .13) 42%, transparent 70%);
+  opacity: .2;
+}
+
+/* Пылинки перед картой: стоят на месте, движутся только за счёт наклона */
+.ocv-mote {
+  position: absolute; width: var(--s); height: var(--s); border-radius: 50%;
+  background: color-mix(in srgb, var(--acc) 70%, #fff);
+  box-shadow: 0 0 calc(var(--s) * 1.5) color-mix(in srgb, var(--acc) 80%, transparent);
+  opacity: var(--o);
+}
+.ocv-layer[data-l^="motes"] { opacity: 0; transition: opacity 500ms var(--enter); }
+.ocv.is-popped .ocv-layer[data-l^="motes"] { opacity: 1; }
+
+/* ---------- зоны с подсказками ---------- */
+.ocv-hot {
+  position: absolute; margin: 0; padding: 0; border: 0; background: none;
+  pointer-events: auto; cursor: help; border-radius: var(--r, 10%);
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  outline: none; font: inherit; color: inherit;
+}
+.ocv-hot::after {
+  content: ""; position: absolute; inset: -3px; border-radius: inherit;
+  border: 2px solid color-mix(in srgb, var(--acc) 70%, #fff);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--acc) 70%, transparent), inset 0 0 12px color-mix(in srgb, var(--acc) 35%, transparent);
+  opacity: 0; transition: opacity 130ms var(--enter);        /* появляется сразу, гаснет коротким затуханием */
+}
+.ocv-hot.is-on::after, .ocv-hot:focus-visible::after { opacity: 1; transition-duration: 0ms; }
+/* Один раз после приземления зоны подсвечиваются по очереди: так видно, куда наводить */
+.ocv.is-ready .ocv-hot:not(.is-on)::after { animation: ocv-glint 760ms var(--enter) calc(var(--i) * 80ms) backwards; }
+@media (hover: hover) and (pointer: fine) {
+  .ocv-hot:hover::after { opacity: 1; transition-duration: 0ms; }
+}
+@keyframes ocv-glint { 0% { opacity: 0; } 30% { opacity: .9; } 100% { opacity: 0; } }
+.ocv.show-zones .ocv-hot:not(.is-on)::after { opacity: .55; border-style: dashed; animation: none; }
+.ocv.show-zones .ocv-hot.is-on::after { opacity: 1; border-style: solid; }
+
+/* ---------- подсказка ---------- */
+.ocv-tip {
+  position: absolute; left: 0; top: 0; width: 310px; pointer-events: none;
+  opacity: 0; transition: opacity 110ms var(--enter);
+  filter: drop-shadow(0 14px 22px rgba(0, 0, 0, .55));
+}
+.ocv-tip.is-on { opacity: 1; }
+.ocv-tip-shell {
+  --cut: 16px;
+  background: linear-gradient(180deg, var(--rim), color-mix(in srgb, var(--rim) 55%, #000));
+  padding: 1.5px;
+  clip-path: polygon(0 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% 100%, var(--cut) 100%, 0 calc(100% - var(--cut)));
+}
+.ocv-tip-in {
+  background: linear-gradient(180deg, var(--navy), color-mix(in srgb, var(--navy) 62%, #000));
+  clip-path: polygon(0 0, calc(100% - var(--cut) + .6px) 0, 100% calc(var(--cut) - .6px), 100% 100%, calc(var(--cut) - .6px) 100%, 0 calc(100% - var(--cut) + .6px));
+  padding: 15px 20px 16px 22px;
+  box-shadow: inset 3px 0 0 var(--acc);
+}
+.ocv-tip-kicker { display: block; font-size: 12.5px; line-height: 1.2; font-weight: 600; color: var(--acc); letter-spacing: .02em; }
+.ocv-tip-title { display: block; margin-top: 5px; font-size: 20px; line-height: 1.15; font-weight: 800; letter-spacing: .01em; text-wrap: balance; }
+.ocv-tip-body { margin: 9px 0 0; font-size: 14px; line-height: 1.45; font-weight: 500; color: var(--soft); text-wrap: pretty; }
+.ocv-tip-src { display: block; margin-top: 10px; font-size: 11.5px; line-height: 1.3; color: var(--mute); }
+.ocv-tip-kicker:empty, .ocv-tip-body:empty, .ocv-tip-src:empty { display: none; }
+/* Узкое окно: подсказка встаёт плашкой внизу */
+.ocv-tip[data-side="dock"] { width: min(92vw, 520px); }
+
+/* Выноска от зоны к подсказке */
+.ocv-lead {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0;
+  pointer-events: none; opacity: 0; transition: opacity 110ms var(--enter);
+}
+.ocv-lead-line {
+  position: absolute; left: 0; top: -.75px; width: 100px; height: 1.5px; transform-origin: 0 50%;
+  background: linear-gradient(90deg, var(--acc), color-mix(in srgb, var(--acc) 35%, transparent));
+}
+.ocv-lead::before {
+  content: ""; position: absolute; left: -3.5px; top: -2.75px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--acc); box-shadow: 0 0 8px var(--acc);
+}
+.ocv-lead.is-on { opacity: 1; }
+
+/* ---------- закрытие и подсказка по управлению ---------- */
+.ocv-close {
+  position: absolute; right: 22px; top: 18px;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 9px 14px 9px 16px; border: 1.5px solid color-mix(in srgb, var(--ice) 28%, transparent);
+  background: rgba(10, 15, 30, .55); color: var(--ice);
+  font: 600 14px/1 "Tektur", system-ui, sans-serif; letter-spacing: .02em;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+  cursor: pointer; opacity: 0; transition: opacity 240ms var(--enter) 200ms, background-color 150ms;
+  touch-action: manipulation;
+}
+.ocv[data-state="open"] .ocv-close { opacity: 1; }
+.ocv-close:hover { background: rgba(28, 41, 70, .9); }
+.ocv-close:active { transform: scale(.97); }
+.ocv-close:focus-visible { outline: 2px solid var(--acc); outline-offset: 3px; }
+.ocv-close kbd {
+  font: 600 11.5px/1 "Tektur", system-ui, sans-serif; color: var(--mute);
+  padding: 3px 6px; border: 1px solid color-mix(in srgb, var(--mute) 55%, transparent);
+}
+.ocv-hint {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  margin: 0; max-width: 92vw; text-align: center;
+  font-size: 13px; line-height: 1.35; font-weight: 500; color: #a9b9cc; text-shadow: 0 1px 6px #000;
+  opacity: 0; transition: opacity 400ms var(--enter);
+  pointer-events: none;
+}
+.ocv.is-ready .ocv-hint { opacity: 1; }
+.ocv.tip-docked .ocv-hint { opacity: 0; }
+
+/* ---------- меньше движения ---------- */
+.ocv.is-calm .ocv-rays { transition: opacity 200ms linear; transform: none; }
+.ocv.is-calm .ocv-ring, .ocv.is-calm .ocv-flash { display: none; }
+.ocv.is-calm .ocv-layer[data-l="char"] img { animation: none; }
+.ocv.is-calm .ocv-layer[data-l^="motes"] { display: none; }
+.ocv.is-calm .ocv-fly { transition: opacity 160ms linear; }
+.ocv.is-calm[data-state="exit"] .ocv-fly { transform: none; }
+.ocv.is-calm .ocv-hot::after { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .ocv-dim, .ocv-close, .ocv-hint, .ocv-tip, .ocv-lead { transition-duration: 1ms; }
+}

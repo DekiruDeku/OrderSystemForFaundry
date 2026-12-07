@@ -1,0 +1,205 @@
+
+/* =========================================================================
+   Раскладка в Foundry. Отступы считает hud.js по штатным панелям:
+   --ui-l — правый край левой колонки, --side-w — боковая панель, --hot-h — панель макросов,
+   --nav-r — правый край навигации сцен.
+   ========================================================================= */
+.oso { --ui-l: 68px; --left-w: 152px; --side-w: 8px; --hot-h: 12px; --nav-r: 0px; --top-h: 66px; --bottom-h: calc(var(--hot-h) + 98px); }
+
+/* свет фазы и затемнение сцены: слой под интерфейсом Foundry */
+.oso .so-grade { position: absolute; inset: 0; pointer-events: none; opacity: 0; mix-blend-mode: soft-light; transition: opacity 1400ms var(--ease-move); }
+.oso[data-phase="morning"] .so-grade { opacity: 0.4; background: linear-gradient(150deg, #ffb48f 0%, #7da2ff 100%); }
+.oso[data-phase="evening"] .so-grade { opacity: 0.6; background: linear-gradient(200deg, #ff7a52 0%, #5a2a80 100%); }
+.oso[data-phase="night"] .so-grade { opacity: 0.62; background: linear-gradient(180deg, #4a56c8 0%, #1c1c58 100%); mix-blend-mode: multiply; }
+.oso .so-scrim { position: absolute; inset: 0; pointer-events: none; background: rgba(5, 5, 7, 0.74); opacity: 0; transition: opacity 520ms var(--ease-move); }
+.oso[data-step="enc"] .so-scrim, .oso[data-step="loc"] .so-scrim { opacity: 1; }
+.oso[data-vn="1"] .so-scrim, .oso[data-vn="1"] .so-grade { opacity: 0; }
+/* пока диалог идёт в Visual Novel Maker, режим убирает своё с экрана: остаётся пульт мастера */
+#order-social[data-vn="1"] > :is(.so-rail, .so-left, .so-turn, .so-train, .so-enc, .so-select) { display: none; }
+
+/* левая колонка: отряд, звук и расстановка точек, легенда районов */
+.oso .so-left { position: absolute; left: var(--ui-l); top: 50%; transform: translateY(-50%); z-index: 12; display: flex; flex-direction: column; gap: 8px; width: 70px; }
+.oso .so-left .so-tools { position: static; display: flex; flex-direction: row; gap: 4px; margin-top: 4px; }
+.oso .so-left .so-legend { position: absolute; left: 0; top: calc(100% + 12px); bottom: auto; width: max-content; display: flex; flex-direction: column; gap: 2px; }
+.oso[data-step="enc"] .so-legend, .oso[data-step="loc"] .so-legend, .oso[data-step="enc"] .tool[data-act="edit"], .oso[data-step="loc"] .tool[data-act="edit"] { display: none; }
+
+.oso .so-rail { position: absolute; z-index: 12; display: flex; justify-content: center; align-items: center; gap: 10px; pointer-events: none; top: 12px; left: max(var(--left-w), var(--nav-r)); right: calc(var(--dock-w) + var(--side-w) + 24px); }
+.oso .so-dock { position: absolute; z-index: 14; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden; padding: 0 2px 2px 8px; pointer-events: none; width: var(--dock-w); right: calc(var(--side-w) + 12px); top: 12px; bottom: 12px; transition: right var(--dur-m) var(--ease-out); }
+.oso .so-turn { position: absolute; z-index: 13; display: flex; flex-direction: column; align-items: center; gap: 7px; pointer-events: none; left: var(--left-w); right: calc(var(--dock-w) + var(--side-w) + 24px); bottom: calc(var(--hot-h) + 8px); }
+.oso .so-enc { position: absolute; z-index: 9; display: grid; place-items: center; left: var(--left-w); right: calc(var(--dock-w) + var(--side-w) + 24px); top: var(--top-h); bottom: var(--bottom-h); }
+.oso .so-train { position: absolute; z-index: 16; display: grid; place-items: center; pointer-events: none; left: var(--left-w); right: calc(var(--dock-w) + var(--side-w) + 24px); top: var(--top-h); bottom: var(--bottom-h); }
+.oso .sel-list { padding-left: calc(var(--left-w) + 24px); }
+.oso .sel-cut { padding-left: calc(var(--left-w) + 240px); }
+.oso .sel-info { padding-right: calc(var(--side-w) + 40px); }
+.oso .sel-foot > span { display: block; transform: skewX(var(--unsk)); }
+.oso .tr-none { padding: 4px 9px; font-size: 12.5px; color: var(--mute); }
+.oso .so-drop { outline: 1px dashed transparent; outline-offset: 4px; }
+.oso .so-drop:hover { outline-color: var(--line-3); }
+
+/* точки: координаты сцены задаёт hud.js, размер держим постоянным при любом масштабе холста */
+.oso .pin { pointer-events: auto; cursor: pointer; }
+.oso.is-edit .pin { cursor: grab; touch-action: none; }
+.oso.is-edit .pin.is-moving { cursor: grabbing; z-index: 9; }
+/* Видимая подпись — часть точки: по ней тоже щёлкают и тянут. Иначе щелчок по названию
+   проходит насквозь в сцену и в режиме расстановки ставит новую точку. */
+.oso .pin.is-major .pin-label, .oso .pin.is-sel .pin-label, .oso .pin.is-hidden .pin-label,
+.oso .pin:hover .pin-label, .oso .pin:focus-visible .pin-label, .oso.is-edit .pin-label { pointer-events: auto; }
+/* запас вокруг ромба: попасть в 13 пикселей на отдалённой карте трудно */
+.oso .pin-dot::before { content: ""; position: absolute; inset: -9px; }
+.oso[data-step="enc"] .pin:not(.is-sel) *, .oso[data-step="loc"] .pin * { pointer-events: none !important; }
+
+/* ---------- календарь на рельсе: мастер правит номер дня и дату ---------- */
+.oso .rail-daywrap { position: relative; display: flex; }
+.oso .so-rail:has(.rail-cal) { z-index: 40; }
+.oso .rail-day .rail-date { letter-spacing: 0.08em; white-space: nowrap; }
+.oso .rail-day .rail-date b { margin: 0 7px 0 0; }
+.oso .rail-day--btn { cursor: pointer; transition: background-color var(--dur-s) var(--ease-out), transform var(--dur-xs) var(--ease-out), box-shadow var(--dur-s) var(--ease-out); }
+.oso .rail-day--btn:hover, .oso .rail-day--btn[aria-expanded="true"] { background: var(--white); box-shadow: 0 3px 0 var(--accent); }
+.oso .rail-day--btn:active { transform: skewX(var(--sk)) scale(0.96); }
+.oso .rail-day--btn:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
+.oso .rail-cal { position: absolute; top: calc(100% + 10px); left: 0; z-index: 2; width: 296px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 12px; text-align: left;
+  background: rgba(9, 8, 12, 0.97); border-top: 2px solid var(--paper); box-shadow: inset 0 0 0 1px var(--line-2), 0 18px 40px rgba(0, 0, 0, 0.6); }
+.oso .cal-row { display: flex; flex-direction: column; gap: 6px; }
+.oso .cal-step { display: flex; gap: 4px; align-items: stretch; }
+.oso .cal-step .inp { width: 84px; text-align: center; }
+.oso .cal-b { width: 34px; min-height: 32px; display: grid; place-items: center; background: var(--ink-600); color: var(--paper); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--dur-s) var(--ease-out), transform var(--dur-xs) var(--ease-out); }
+.oso .cal-b:hover:not(:disabled) { background: var(--red); }
+.oso .cal-b:active:not(:disabled) { transform: scale(0.92); }
+.oso .cal-b:disabled { opacity: 0.35; }
+.oso .cal-date { display: grid; grid-template-columns: 58px 1fr 78px; gap: 4px; }
+.oso .cal-date .inp { text-align: center; }
+.oso .cal-date select.inp { text-align: left; }
+
+/* ---------- портрет на полосе выбора: мастер меняет фото и кадр ---------- */
+/* кнопки стоят под портретом, как «Готов» у игрока: лицо остаётся чистым */
+.oso .sel-tools { position: absolute; left: calc(50% - 26px); bottom: -42px; translate: -50% 0; z-index: 5; display: flex; gap: 4px; opacity: 0.6; transition: opacity var(--dur-s) var(--ease-out); }
+.oso .sel-item:hover .sel-tools, .oso .sel-item:focus-within .sel-tools, .oso .sel-item.is-crop .sel-tools { opacity: 1; }
+.oso .sel-list.has-focus .sel-item:not(:hover):not(:focus-within):not(.is-crop) .sel-tools { opacity: 0.2; }
+.oso .sel-tool { width: 34px; height: 28px; display: grid; place-items: center; transform: skewX(var(--sk)); background: rgba(5, 5, 7, 0.86); color: var(--paper); box-shadow: inset 0 0 0 1px var(--line-3);
+  transition: background-color var(--dur-s) var(--ease-out), color var(--dur-s) var(--ease-out), transform var(--dur-xs) var(--ease-out); }
+.oso .sel-tool .ic { width: 15px; height: 15px; transform: skewX(var(--unsk)); }
+.oso .sel-tool:hover { background: var(--pc, var(--accent)); color: var(--pc-ink, var(--accent-ink)); }
+.oso .sel-tool:active { transform: skewX(var(--sk)) scale(0.9); }
+.oso .sel-tool[aria-pressed="true"] { background: var(--white); color: var(--void); }
+.oso .sel-card.is-crop { cursor: grab; touch-action: none; z-index: 3; }
+.oso .sel-card.is-crop.is-grab { cursor: grabbing; }
+.oso .sel-card.is-crop .sel-clip { clip-path: inset(0); }
+.oso .sel-card.is-crop .fig, .oso .sel-card.is-crop.is-focus .fig { transform: skewX(var(--unsk)) scale(var(--z, 2)); transition: none; filter: none; }
+.oso .sel-card.is-crop .sel-bg { box-shadow: inset 0 0 0 3px var(--white); }
+.oso .sel-card.is-crop .sel-foot, .oso .sel-card.is-crop .sel-tag, .oso .sel-card.is-crop .sel-stamp { opacity: 0.25; transition: opacity var(--dur-s) var(--ease-out); }
+/* сетка третей поверх фото */
+.oso .sel-card.is-crop .sel-clip::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.55;
+  background:
+    linear-gradient(to right, transparent calc(33.33% - 0.5px), #fff calc(33.33% - 0.5px), #fff calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), #fff calc(66.66% - 0.5px), #fff calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - 0.5px), #fff calc(33.33% - 0.5px), #fff calc(33.33% + 0.5px), transparent calc(33.33% + 0.5px), transparent calc(66.66% - 0.5px), #fff calc(66.66% - 0.5px), #fff calc(66.66% + 0.5px), transparent calc(66.66% + 0.5px)); }
+
+/* полоса выбора и сон закрывают сцену: точки под ними не видны и не ловят щелчки */
+.oso[data-band="1"] .pin { opacity: 0; pointer-events: none; }
+.oso[data-band="1"] .pin * { pointer-events: none !important; }
+/* Пульт мастера и рельс фаз остаются рабочими при открытом выборе персонажа: они выше затемнения,
+   пульт на это время занимает место над полосой. */
+.oso[data-band="1"] .so-dock { z-index: 44; bottom: calc(50% + clamp(140px, 21vh, 205px) + 14px); }
+.oso[data-band="1"] .so-rail { z-index: 44; }
+.oso .so-rail:has(.rail-cal) { z-index: 46; }
+/* «Готов»: полоса через портрет над именем и рамка, чтобы мастер видел с первого взгляда */
+.oso .sel-tag { left: 0; right: 0; top: auto; bottom: 78px; z-index: 3; padding: 7px 8px 8px; display: flex; justify-content: center; background: var(--mint); color: #06140e; box-shadow: 0 6px 18px rgba(94, 242, 176, 0.35); }
+.oso .sel-tag span { gap: 7px; font-size: 14px; letter-spacing: 0.18em; }
+.oso .sel-tag .ic { width: 15px; height: 15px; stroke-width: 2.2; }
+.oso .sel-card:has(.sel-tag) .sel-bg { box-shadow: inset 0 0 0 3px var(--mint); }
+.oso .pt.is-ready { box-shadow: 0 0 0 2px var(--mint), 2px 3px 5px rgba(0, 0, 0, 0.6); }
+.oso .pt.is-ready .pt-mark { background: var(--mint); color: #06140e; }
+/* два текстовых поля в ряд (подписи карты НПС) */
+.oso .duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* метка, которую можно убрать нажатием */
+.oso .chip--x { gap: 6px; }
+.oso .chip--x .ic { width: 11px; height: 11px; opacity: 0.75; }
+/* кнопки фото и кадра — только мастеру (в разметке у игрока их и так нет) */
+.oso:not(.is-gm) .sel-tools { display: none; }
+
+/* ---------- спрайты на локации ---------- */
+.oso .spr { height: calc(80% * var(--vs, 1)); }
+/* у актёра нет вырезанного спрайта: портрет в скошенной рамке цвета игрока или НПС */
+.oso .spr--frame { bottom: 11%; height: 60%; aspect-ratio: 3 / 4; background: var(--pc, var(--paper)); clip-path: polygon(13% 0, 100% 0, 87% 100%, 0 100%); }
+.oso .spr--frame img { position: absolute; inset: 4px; width: calc(100% - 8px); height: calc(100% - 8px); object-fit: cover; object-position: 50% 12%; clip-path: polygon(13% 0, 100% 0, 87% 100%, 0 100%); background: var(--ink-700); }
+
+/* ---------- пульт: ситуативные поправки тренировки ---------- */
+.oso .sit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.oso .sit .inp { text-align: center; font-size: 15px; }
+
+/* ---------- панель тренировки: оболочка для копии стилей окна «Прокачка» (tools/lvx.css) ----------
+   --accent внутри панели — цвет игрока, у которого слово, как в окне прокачки цвет его владельца. */
+.oso .lvx {
+  --accent: var(--turn); --accent-ink: var(--turn-ink); --accent-rgb: var(--turn-rgb, 168, 107, 255);
+  --accent-text: color-mix(in srgb, var(--turn) 72%, #fff);
+  --on-red: var(--white); --gold-ink: #2b2108; --blood-ink: #2a050c; --gold-rgb: 240, 195, 90; --blood-rgb: 255, 45, 70;
+  --ease-press: cubic-bezier(0.2, 0, 0, 1);
+  container: lvx / inline-size;
+  pointer-events: auto; position: relative; width: min(1040px, 100%); height: min(720px, 100%); min-height: 0;
+  display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  background: var(--void); color: var(--paper); font-size: 14px; line-height: 1.45;
+  box-shadow: inset 0 0 0 1px var(--line-2), 0 30px 80px rgba(0, 0, 0, 0.7);
+}
+.oso .lvx :focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.oso .lvx .lvx-rail, .oso .lvx .lvx-focus { scrollbar-width: thin; scrollbar-color: var(--line-3) transparent; }
+.oso .lvx .ic { width: 16px; height: 16px; }
+/* шапка как у окна: название и крестик */
+.oso .lvx .lvx-title { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 4px 0 20px; background: var(--black); border-bottom: 2px solid var(--accent); }
+.oso .lvx .lvx-title > span { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: 9px; font: 600 13px/1 var(--f-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--paper); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oso .lvx .lvx-title .ic { color: var(--accent-text); }
+/* строки списка: у характеристик вместо картинки плашка с сокращением */
+.oso .lvx .lvx-row-tile { grid-row: span 2; width: 38px; height: 38px; display: grid; place-items: center; clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--ink-600); font: 600 12px/1 var(--f-display); letter-spacing: 0.06em; color: var(--paper-dim); }
+.oso .lvx .lvx-row[aria-current="true"] .lvx-row-tile { background: var(--accent); color: var(--accent-ink); }
+.oso .lvx .lvx-row[aria-disabled="true"] { cursor: default; }
+.oso .lvx .lvx-row[aria-disabled="true"]:not([aria-current="true"]):hover::before { background: transparent; }
+.oso .lvx .lvx-row.is-max { color: var(--mute); }
+.oso .lvx .lvx-flag-here { font: 600 10px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 6px 2px; color: #06140e; background: var(--mint); }
+.oso .lvx .lvx-circle-num .ic { width: 15px; height: 15px; transform: skewX(12deg); }
+.oso .lvx .lvx-circle-num > span { display: grid; place-items: center; }
+.oso .lvx .lvx-head-tile { grid-row: span 2; width: 64px; height: 64px; display: grid; place-items: center; clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--accent); color: var(--accent-ink); font: 700 19px/1 var(--f-display); letter-spacing: 0.06em; }
+.oso .lvx .lvx-name { text-transform: none; }
+/* лестница характеристики: пять значений вокруг текущего, все шаги одной ширины */
+.oso .lvx .lvx-ladder.is-char .lvx-step:first-child { flex: 1 1 0; }
+.oso .lvx .lvx-ladder.is-char .lvx-step:first-child .lvx-step-line { display: none; }
+.oso .lvx .lvx-ladder.is-char .lvx-step:first-child .lvx-step-tag { margin-right: -23px; text-align: center; }
+.oso .lvx .lvx-ladder .lvx-node { font-size: 16px; }
+.oso .lvx .lvx-param-text { font: 600 16px/32px var(--f-display); letter-spacing: 0.04em; white-space: nowrap; }
+.oso .lvx .lvx-step-input output { min-width: 54px; border-inline: 0; }
+.oso .lvx select.lvx-select { font-size: 14px; }
+.oso .lvx select.lvx-select:disabled { opacity: 0.75; cursor: default; }
+.oso .lvx .lvx-go { cursor: pointer; }
+.oso .lvx .lvx-go:disabled { cursor: not-allowed; }
+.oso .lvx .lvx-conds { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.oso .lvx .lvx-conds-none { font-size: 12.5px; color: var(--mute); }
+.oso .lvx .lvx-tray { padding-bottom: 20px; }
+.oso .lvx .lvx-hint { align-items: center; }
+/* панель тренировки занимает место полосы хода: у неё свои кнопки, а высота нужна лестнице, шкале и лотку с кубиками */
+.oso .so-train:has(.lvx) { top: 58px; bottom: calc(var(--hot-h) + 10px); }
+#order-social:has(.so-train .lvx) > .so-turn { visibility: hidden; }
+/* узкая панель: кнопка броска и подпись в одну строку, чтобы лоток с кубиками был ближе */
+@container lvx (max-width: 900px) {
+  .oso .lvx .lvx-train { grid-template-columns: auto minmax(0, 1fr); }
+  .oso .lvx .lvx-train-params, .oso .lvx .lvx-conds, .oso .lvx .lvx-tray, .oso .lvx .lvx-result { grid-column: 1 / -1; }
+  .oso .lvx .lvx-go { grid-column: 1; justify-self: start; min-width: 190px; }
+  .oso .lvx .lvx-go-sub { grid-column: 2; margin-top: 0; text-align: left; }
+}
+.oso .lvx .lvx-empty { font-size: 14px; line-height: 1.5; }
+@media (max-height: 760px) {
+  .oso .lvx .lvx-focus { padding-top: 14px; padding-bottom: 18px; }
+  .oso .lvx .lvx-ladder-wrap { margin-top: 10px; }
+  .oso .lvx .lvx-train { margin-top: 12px; padding: 12px 16px; gap: 10px 16px; }
+  .oso .lvx .lvx-tray { min-height: 58px; }
+}
+.oso.is-calm .lvx * { transition: none !important; animation: none !important; }
+
+/* кубики в пульте и в чате */
+.osc-dice { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.osc-die { padding: 2px 6px; background: #221f28; color: #c9c1c6; font: 500 11.5px/1.3 "OSX Tektur", "OSX Oswald", sans-serif; }
+.osc-die.ok { color: #5ef2b0; }
+.osc-die.crit { color: #f0c35a; }
+.osc-die.fumble { color: #ff6577; }
+
+/* карточка режима в чате */
+.order-social-card { border-top: 2px solid var(--mc, #e3172f); background: #0f0e13; color: #c9c1c6; padding: 8px 10px 9px; font: 13px/1.4 "OSX Hauss", "Segoe UI", sans-serif; }
+.order-social-card h4 { margin: 0; padding: 0; border: 0; font: 500 13px/1.2 "OSX Oswald", "Arial Narrow", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #f4eff1; }
+.order-social-card p { margin: 5px 0 0; }
+.order-social-card b { color: #f4eff1; }

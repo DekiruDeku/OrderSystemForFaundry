@@ -1,0 +1,121 @@
+{
+ "id": "andreas",
+ "kind": "npc",
+ "mode": "pop",
+ "canvas": [
+  2062,
+  2803
+ ],
+ "frame": [
+  104,
+  104,
+  1958,
+  2726
+ ],
+ "px": [
+  1237,
+  1682
+ ],
+ "accent": "#E0B83C",
+ "layers": [
+  {
+   "id": "bg",
+   "src": "bg.webp",
+   "box": [
+    108,
+    104,
+    1958,
+    2726
+   ]
+  },
+  {
+   "id": "frame",
+   "src": "frame.webp",
+   "box": [
+    104,
+    104,
+    1958,
+    2726
+   ]
+  },
+  {
+   "id": "lights",
+   "src": "lights.webp",
+   "box": [
+    42,
+    83,
+    2021,
+    2747
+   ]
+  },
+  {
+   "id": "char",
+   "src": "char.webp",
+   "box": [
+    150,
+    9,
+    1955,
+    2697
+   ]
+  },
+  {
+   "id": "name",
+   "src": "name.webp",
+   "box": [
+    178,
+    2422,
+    1885,
+    2676
+   ]
+  },
+  {
+   "id": "role",
+   "src": "role.webp",
+   "box": [
+    188,
+    163,
+    1202,
+    331
+   ]
+  },
+  {
+   "id": "socket",
+   "src": "socket.webp",
+   "box": [
+    1002,
+    149,
+    1208,
+    355
+   ]
+  },
+  {
+   "id": "medal",
+   "src": "medal.webp",
+   "box": [
+    1450,
+    151,
+    1898,
+    599
+   ]
+  },
+  {
+   "id": "mlights",
+   "src": "mlights.webp",
+   "box": [
+    1473,
+    174,
+    1875,
+    576
+   ]
+  }
+ ],
+ "data": {
+  "name": "Андреас Ловенго",
+  "role": "Зам. главы отдела",
+  "faction": "alpha",
+  "rank": "20",
+  "title": null,
+  "hinge": 2700
+ },
+ "terms": []
+}

@@ -1,0 +1,281 @@
+
+/* =========================================================================
+   Панель тренировки в стиле окна «Прокачка» системы.
+   Правила ниже — копия styles/order-leveling.css системы Order (вкладки, список по кругам,
+   шапка способности, лестница уровней, шкала О.О., блок тренировки, кубики, кнопки, подсказки):
+   префикс .app.window-app.os-leveling заменён на .oso .lvx. Чтобы обновить копию после правок
+   окна в системе, перенеси изменённые правила сюда. Свои дополнения режима — в tail.css.
+   ========================================================================= */
+/* ---------- верхняя полоса: вкладки и тренировки за день ---------- */
+.oso .lvx .lvx-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 10px 16px 10px 20px; background: var(--ink-900); border-bottom: 1px solid var(--line);
+}
+.oso .lvx .lvx-tabs { display: flex; gap: 6px; }
+.oso .lvx .lvx-tab {
+  position: relative; padding: 8px 20px 7px; isolation: isolate;
+  font: 600 14px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--paper-dim);
+}
+.oso .lvx .lvx-tab::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk));
+  background: var(--ink-700); transition: background var(--dur-s) var(--ease-out), transform var(--dur-m) var(--ease-snap);
+}
+.oso .lvx .lvx-tab:hover::before { background: var(--ink-600); }
+.oso .lvx .lvx-tab[aria-selected="true"] { color: var(--accent-ink); }
+.oso .lvx .lvx-tab[aria-selected="true"]::before { background: var(--accent); transform: skewX(var(--sk)) scaleY(1.08); }
+.oso .lvx .lvx-tab .n { font-family: var(--f-num); font-weight: 500; margin-left: 6px; opacity: 0.8; }
+
+.oso .lvx .lvx-day { display: flex; align-items: center; gap: 10px; color: var(--paper-dim); font-size: 13px; }
+.oso .lvx .lvx-day-pips { display: flex; gap: 4px; }
+.oso .lvx .lvx-day-pip { width: 18px; height: 8px; transform: skewX(var(--sk)); background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-2); }
+.oso .lvx .lvx-day-pip.is-used { background: var(--paper-dim); box-shadow: none; }
+.oso .lvx .lvx-day-pip.is-over { background: var(--gold); }
+.oso .lvx .lvx-day b { font: 500 13px/1 var(--f-num); color: var(--paper); }
+.oso .lvx .lvx-mini-btn {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px;
+  font-size: 12px; color: var(--paper-dim); border: 1px solid var(--line-2);
+}
+.oso .lvx .lvx-mini-btn:hover { color: var(--paper); border-color: var(--line-3); }
+.oso .lvx .lvx-mini-btn .ic { width: 13px; height: 13px; }
+
+/* ---------- тело: список и фокус ---------- */
+.oso .lvx .lvx-body { position: relative; display: grid; grid-template-columns: 296px minmax(0, 1fr); min-height: 0; }
+@container lvx (max-width: 760px) {
+  .oso .lvx .lvx-body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .oso .lvx .lvx-rail { max-height: 240px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .oso .lvx .lvx-picker { inset: 0 !important; }
+}
+
+.oso .lvx .lvx-rail { overflow-y: auto; background: var(--ink-900); border-right: 1px solid var(--line); padding: 6px 0 16px; }
+.oso .lvx .lvx-circle { padding: 10px 0 2px; }
+.oso .lvx .lvx-circle-head { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 10px; padding: 0 16px 8px 18px; }
+.oso .lvx .lvx-circle-num {
+  grid-row: span 2; width: 30px; height: 30px; display: grid; place-items: center;
+  font: 700 17px/1 var(--f-num); color: var(--paper);
+  background: var(--ink-600); transform: skewX(var(--sk));
+}
+.oso .lvx .lvx-circle-num > span { transform: skewX(12deg); }
+.oso .lvx .lvx-circle-name { font: 600 14px/1.1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper); }
+.oso .lvx .lvx-circle-gate { font-size: 12px; color: var(--mute); display: flex; align-items: center; gap: 8px; min-width: 0; }
+.oso .lvx .lvx-circle-gate b { font: 500 12px/1 var(--f-num); color: var(--paper-dim); }
+.oso .lvx .lvx-circle-gate.is-open { color: var(--mint); }
+.oso .lvx .lvx-circle-gate.is-open b { color: var(--mint); }
+.oso .lvx .lvx-gate-bar { flex: 1; min-width: 40px; max-width: 90px; height: 3px; background: var(--line-2); position: relative; overflow: hidden; }
+.oso .lvx .lvx-gate-bar i { position: absolute; inset: 0; background: currentColor; transform-origin: left; transform: scaleX(var(--p, 0)); }
+
+.oso .lvx .lvx-list { list-style: none; margin: 0; padding: 0; }
+.oso .lvx .lvx-row {
+  position: relative; isolation: isolate; width: 100%;
+  display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 4px 10px;
+  padding: 7px 14px 7px 18px; text-align: left; color: var(--paper-dim);
+}
+.oso .lvx .lvx-row::before {
+  content: ""; position: absolute; inset: 2px 8px 2px 10px; z-index: -1; transform: skewX(var(--sk));
+  background: transparent; transition: background var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
+}
+.oso .lvx .lvx-row:hover::before { background: var(--ink-700); }
+.oso .lvx .lvx-row[aria-current="true"] { color: var(--paper); }
+.oso .lvx .lvx-row[aria-current="true"]::before { background: rgba(var(--accent-rgb), 0.16); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.7); }
+.oso .lvx .lvx-row img { width: 38px; height: 38px; object-fit: cover; grid-row: span 2; clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--ink-600); }
+.oso .lvx .lvx-row-name { font-size: 14px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oso .lvx .lvx-row-lvl { font: 500 13px/1 var(--f-num); color: var(--paper-dim); white-space: nowrap; }
+.oso .lvx .lvx-row-lvl b { color: var(--paper); font-weight: 600; }
+.oso .lvx .lvx-row-bar { grid-column: 2 / 4; height: 3px; background: var(--line-2); position: relative; overflow: hidden; }
+.oso .lvx .lvx-row-bar i { position: absolute; inset: 0; background: var(--paper-dim); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform var(--dur-l) var(--ease-out); }
+.oso .lvx .lvx-row[aria-current="true"] .lvx-row-bar i { background: var(--accent); }
+.oso .lvx .lvx-row.is-max .lvx-row-bar i { background: var(--gold); }
+.oso .lvx .lvx-row-flags { display: inline-flex; gap: 6px; align-items: center; margin-left: 6px; vertical-align: 1px; }
+.oso .lvx .lvx-flag-pending {
+  font: 600 10px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase;
+  padding: 3px 6px 2px; color: var(--accent-ink); background: var(--accent);
+}
+.oso .lvx .lvx-flag-evo { width: 9px; height: 9px; transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--gold); }
+.oso .lvx .lvx-flag-evo.is-filled { background: var(--gold); }
+.oso .lvx .lvx-variant { padding-left: 34px; }
+.oso .lvx .lvx-variant .ic { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); width: 14px; height: 14px; color: var(--gold); }
+.oso .lvx .lvx-empty { padding: 28px 20px; color: var(--mute); }
+.oso .lvx .lvx-empty strong { display: block; color: var(--paper); font: 600 16px/1.3 var(--f-display); letter-spacing: 0.04em; margin-bottom: 6px; }
+
+/* ---------- фокус: выбранная способность ---------- */
+.oso .lvx .lvx-focus { position: relative; overflow-y: auto; overflow-x: hidden; padding: 18px 26px 26px 28px; isolation: isolate; }
+.oso .lvx .lvx-ghost {
+  position: absolute; right: -20px; top: -70px; z-index: -1; pointer-events: none;
+  font: 900 380px/1 var(--f-num); color: rgba(255, 240, 244, 0.035); transform: skewX(var(--sk));
+}
+.oso .lvx .lvx-head { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; }
+.oso .lvx .lvx-head-img { width: 64px; height: 64px; grid-row: span 2; object-fit: cover; clip-path: polygon(14% 0, 100% 0, 86% 100%, 0 100%); background: var(--ink-600); }
+.oso .lvx .lvx-name {
+  margin: 0; min-width: 0; font: 600 32px/1.05 var(--f-display); letter-spacing: 0.01em; color: var(--paper);
+  overflow-wrap: anywhere; text-wrap: balance;
+}
+.oso .lvx .lvx-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--paper-dim); font-size: 13px; }
+.oso .lvx .lvx-meta .is-variant { color: var(--gold); display: inline-flex; gap: 6px; align-items: center; }
+.oso .lvx .lvx-lvl { grid-row: span 2; text-align: right; line-height: 1; }
+.oso .lvx .lvx-lvl-num { font: 700 54px/0.9 var(--f-num); color: var(--paper); }
+.oso .lvx .lvx-lvl-max { font: 500 20px/1 var(--f-num); color: var(--mute); }
+.oso .lvx .lvx-lvl-cap { display: block; margin-top: 6px; font-size: 12px; color: var(--mute); }
+/* лестница уровней */
+.oso .lvx .lvx-ladder-wrap { margin-top: 16px; }
+.oso .lvx .lvx-ladder { list-style: none; margin: 0; padding: 14px 24px 0 0; display: flex; align-items: flex-start; }
+/* узел стоит у правого края шага, линия тянется от предыдущего узла */
+.oso .lvx .lvx-step { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-end; }
+.oso .lvx .lvx-step:first-child { flex: 0 0 46px; }
+.oso .lvx .lvx-step-line {
+  position: absolute; top: 19px; left: 3px; right: 49px; height: 2px; background: var(--line-2);
+}
+.oso .lvx .lvx-step:first-child .lvx-step-line { display: none; }
+.oso .lvx .lvx-step-line > i { position: absolute; inset: 0; background: var(--red); transform-origin: left; transform: scaleX(var(--p, 0)); }
+.oso .lvx .lvx-step.is-target .lvx-step-line { height: 8px; top: 16px; background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-2); }
+.oso .lvx .lvx-step.is-target .lvx-step-line > i { background: var(--accent); transition: transform var(--dur-l) var(--ease-out); }
+.oso .lvx .lvx-node {
+  position: relative; z-index: 1; width: 46px; height: 40px; display: grid; place-items: center;
+  font: 700 17px/1 var(--f-num); color: var(--mute);
+}
+.oso .lvx .lvx-node::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk));
+  background: var(--void); box-shadow: inset 0 0 0 1px var(--line-3);
+}
+.oso .lvx .lvx-step.is-done .lvx-node { color: var(--paper); }
+.oso .lvx .lvx-step.is-done .lvx-node::before { background: var(--red-deep); box-shadow: none; }
+.oso .lvx .lvx-step.is-current .lvx-node { color: var(--accent-text); }
+.oso .lvx .lvx-step.is-current .lvx-node::before { background: var(--ink-700); box-shadow: inset 0 0 0 2px var(--accent), 0 6px 18px rgba(var(--accent-rgb), 0.35); }
+.oso .lvx .lvx-step.is-target .lvx-node { color: var(--paper-dim); }
+.oso .lvx .lvx-step.is-target .lvx-node::before { box-shadow: inset 0 0 0 1px var(--paper-dim); }
+.oso .lvx .lvx-step.is-pending .lvx-node { color: var(--accent-ink); }
+.oso .lvx .lvx-step.is-pending .lvx-node::before { background: var(--accent); box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.4); }
+.oso .lvx .lvx-evo-mark {
+  position: absolute; top: -13px; left: 50%; width: 10px; height: 10px; margin-left: -5px;
+  transform: rotate(45deg); box-shadow: inset 0 0 0 1.5px var(--gold); background: var(--void);
+}
+.oso .lvx .lvx-step.is-done .lvx-evo-mark { background: var(--gold); }
+.oso .lvx .lvx-step-tag {
+  margin: 7px -23px 0 0; width: 92px; max-width: calc(100% + 23px); min-height: 28px; text-align: center;
+  font-size: 11px; line-height: 1.25; color: var(--paper-dim);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.oso .lvx .lvx-step:first-child .lvx-step-tag { margin-right: -46px; text-align: left; max-width: none; }
+.oso .lvx .lvx-step-tag.is-pending { color: var(--accent-text); font-weight: 700; }
+.oso .lvx .lvx-step-tag.is-evo { color: var(--gold); }
+.oso .lvx .lvx-ladder-legend { display: flex; gap: 16px; margin-top: 4px; font-size: 12px; color: var(--mute); }
+.oso .lvx .lvx-ladder-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.oso .lvx .lvx-ladder-legend .lvx-flag-evo { display: inline-block; }
+
+/* шкала процесса обучения */
+.oso .lvx .lvx-progress { margin-top: 16px; }
+.oso .lvx .lvx-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.oso .lvx .lvx-progress-head h3 { margin: 0; font: 600 15px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; }
+.oso .lvx .lvx-progress-val { font: 600 20px/1 var(--f-num); font-variant-numeric: tabular-nums; }
+.oso .lvx .lvx-progress-val small { font-size: 14px; color: var(--mute); }
+.oso .lvx .lvx-progress-val .unit { font: 400 13px/1 var(--f-body); color: var(--mute); margin-left: 4px; }
+.oso .lvx .lvx-bar {
+  position: relative; height: 16px; overflow: hidden; background: var(--ink-700);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.oso .lvx .lvx-bar > i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--p, 0)); }
+.oso .lvx .lvx-bar-ghost { background: rgba(var(--accent-rgb), 0.35); transition: transform var(--dur-m) var(--ease-out); }
+.oso .lvx .lvx-bar-fill { background: var(--accent); transition: transform var(--dur-s) var(--ease-out); }
+.oso .lvx .lvx-bar.is-max .lvx-bar-fill { background: var(--gold); }
+.oso .lvx .lvx-bar-ticks { position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--n) - 2px), var(--void) calc(100% / var(--n) - 2px) calc(100% / var(--n))); }
+.oso .lvx .lvx-bar.is-dense .lvx-bar-ticks { background: repeating-linear-gradient(90deg, transparent 0 calc(500% / var(--n) - 2px), var(--void) calc(500% / var(--n) - 2px) calc(500% / var(--n))); }
+.oso .lvx .lvx-bar.is-hot { animation: lvx-bar-hot 0.5s var(--ease-out); }
+@keyframes lvx-bar-hot { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+.oso .lvx .lvx-progress-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--mute); }
+
+/* тренировка */
+.oso .lvx .lvx-train {
+  margin-top: 16px; padding: 16px 18px 16px; background: var(--ink-800); box-shadow: inset 0 0 0 1px var(--line);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 18px; align-items: center;
+}
+@container lvx (max-width: 900px) { .oso .lvx .lvx-train { grid-template-columns: 1fr; } }
+.oso .lvx .lvx-train-params { display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-end; }
+.oso .lvx .lvx-param { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.oso .lvx .lvx-param > span { font-size: 12px; color: var(--mute); }
+.oso .lvx .lvx-param b { font: 600 22px/1 var(--f-num); }
+.oso .lvx select.lvx-select {
+  appearance: none; height: 32px; padding: 0 30px 0 10px; max-width: 220px;
+  background: var(--ink-700) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c9c1c6' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center / 14px;
+  border: 1px solid var(--line-2); border-radius: 0; color: var(--paper);
+}
+.oso .lvx select.lvx-select:hover { border-color: var(--line-3); }
+.oso .lvx select.lvx-select option { background: var(--ink-800); }
+.oso .lvx .lvx-step-input { display: inline-flex; align-items: stretch; height: 32px; border: 1px solid var(--line-2); }
+.oso .lvx .lvx-step-input button { width: 28px; display: grid; place-items: center; color: var(--paper-dim); }
+.oso .lvx .lvx-step-input button:hover { color: var(--paper); background: var(--ink-600); }
+.oso .lvx .lvx-step-input output { min-width: 38px; display: grid; place-items: center; font: 600 15px/1 var(--f-num); border-inline: 1px solid var(--line-2); }
+
+.oso .lvx .lvx-go {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 10px;
+  padding: 14px 26px 13px 22px; min-width: 210px; justify-content: center;
+  font: 700 17px/1 var(--f-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--on-red);
+  transition: transform var(--dur-xs) var(--ease-press);
+}
+.oso .lvx .lvx-go::before {
+  content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk));
+  background: var(--red); box-shadow: 0 8px 20px rgba(var(--red-rgb), 0.35);
+  transition: background var(--dur-s) var(--ease-out), box-shadow var(--dur-s) var(--ease-out);
+}
+.oso .lvx .lvx-go:hover:not(:disabled)::before { background: var(--red-hot); box-shadow: 0 10px 26px rgba(var(--red-rgb), 0.5); }
+.oso .lvx .lvx-go:active:not(:disabled) { transform: scale(0.96); }
+.oso .lvx .lvx-go:disabled { color: var(--mute); }
+.oso .lvx .lvx-go:disabled::before { background: var(--ink-600); box-shadow: none; }
+.oso .lvx .lvx-go .ic { width: 20px; height: 20px; }
+.oso .lvx .lvx-go.is-over::before { background: var(--gold-ink); box-shadow: inset 0 0 0 1px var(--gold); }
+.oso .lvx .lvx-go.is-over { color: var(--gold); }
+.oso .lvx .lvx-go-sub { grid-column: 2; font-size: 12px; color: var(--mute); text-align: center; margin-top: -6px; }
+@container lvx (max-width: 900px) { .oso .lvx .lvx-go-sub { grid-column: 1; text-align: left; } .oso .lvx .lvx-go { justify-self: start; } }
+
+.oso .lvx .lvx-tray { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 14px; align-items: center; min-height: 64px; padding-bottom: 14px; }
+.oso .lvx .lvx-tray:empty::before { content: attr(data-empty); color: var(--mute); font-size: 13px; }
+.oso .lvx .lvx-die {
+  position: relative; width: 64px; height: 64px; display: grid; place-items: center; isolation: isolate;
+  font: 700 26px/1 var(--f-num); color: var(--paper);
+}
+.oso .lvx .lvx-die::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk)); background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-3); }
+.oso .lvx .lvx-die small { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font: 500 12px/1 var(--f-num); color: var(--mute); white-space: nowrap; }
+.oso .lvx .lvx-die.is-ok::before { background: rgba(var(--accent-rgb), 0.22); box-shadow: inset 0 0 0 2px var(--accent); }
+.oso .lvx .lvx-die.is-ok { color: var(--paper); }
+.oso .lvx .lvx-die.is-crit::before { background: var(--gold); box-shadow: 0 0 0 2px var(--gold-ink), 0 8px 24px rgba(var(--gold-rgb), 0.45); }
+.oso .lvx .lvx-die.is-crit { color: var(--gold-ink); }
+.oso .lvx .lvx-die.is-fail::before { background: var(--blood-ink); box-shadow: inset 0 0 0 2px var(--blood); }
+.oso .lvx .lvx-die.is-fail { color: var(--blood); }
+.oso .lvx .lvx-die.is-miss { color: var(--mute); }
+.oso .lvx .lvx-die-pts {
+  position: absolute; top: -10px; right: -10px; padding: 3px 6px 2px; font: 700 13px/1 var(--f-num);
+  background: var(--accent); color: var(--accent-ink);
+}
+.oso .lvx .lvx-die.is-crit .lvx-die-pts { background: var(--paper); color: var(--void); }
+.oso .lvx .lvx-die.is-fail .lvx-die-pts { background: var(--blood); color: #fff; }
+.oso .lvx .lvx-result { grid-column: 1 / -1; margin: 6px 0 0; min-height: 20px; color: var(--paper-dim); }
+.oso .lvx .lvx-result b { color: var(--paper); font-family: var(--f-num); font-weight: 600; }
+
+.oso .lvx .lvx-btn {
+  position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 8px;
+  padding: 9px 16px 8px; font: 600 13px/1 var(--f-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--paper);
+  transition: transform var(--dur-xs) var(--ease-press);
+}
+.oso .lvx .lvx-btn::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(var(--sk)); background: var(--ink-600); box-shadow: inset 0 0 0 1px var(--line-2); transition: background var(--dur-s) var(--ease-out); }
+.oso .lvx .lvx-btn:hover:not(:disabled)::before { background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--line-3); }
+.oso .lvx .lvx-btn:active:not(:disabled) { transform: scale(0.96); }
+.oso .lvx .lvx-btn:disabled { color: var(--mute); }
+.oso .lvx .lvx-btn .ic { width: 15px; height: 15px; }
+.oso .lvx .lvx-btn--accent { color: var(--accent-ink); }
+.oso .lvx .lvx-btn--accent::before { background: var(--accent); box-shadow: none; }
+.oso .lvx .lvx-btn--accent:hover:not(:disabled)::before { background: var(--accent); filter: brightness(1.12); box-shadow: 0 6px 18px rgba(var(--accent-rgb), 0.4); }
+.oso .lvx .lvx-btn--accent:disabled { color: var(--mute); }
+.oso .lvx .lvx-btn--accent:disabled::before { background: var(--ink-600); }
+.oso .lvx .lvx-btn--danger::before { background: var(--blood-ink); box-shadow: inset 0 0 0 1px var(--blood); }
+.oso .lvx .lvx-btn--danger:hover:not(:disabled)::before { background: rgba(var(--blood-rgb), 0.25); }
+.oso .lvx .lvx-btn--ghost::before { background: transparent; }
+.oso .lvx .lvx-btn--gold { color: var(--gold); }
+.oso .lvx .lvx-btn--gold::before { background: var(--gold-ink); box-shadow: inset 0 0 0 1px var(--gold); }
+
+/* ---------- подсказки ---------- */
+.oso .lvx .lvx-hint {
+  display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 20px; min-height: 34px;
+  background: #000; border-top: 1px solid var(--line); font-size: 12px; color: var(--mute);
+}
+.oso .lvx .lvx-hint kbd {
+  display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 4px; text-align: center;
+  font: 500 11px/1.4 var(--f-num); color: var(--paper-dim); box-shadow: inset 0 0 0 1px var(--line-3);
+}
