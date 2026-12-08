@@ -14,7 +14,7 @@ import * as SYS from "../system.js";
 import { zoneRects } from "./viewer.js";
 
 let root = null;
-const M = { tab: "cards", cardId: null, zoneId: null, draft: null, factKey: null, fdraft: null, fnew: { type: "note", value: "" }, search: "", confirm: null, draw: null, back: null };
+const M = { tab: "cards", cardId: null, zoneId: null, draft: null, factKey: null, fdraft: null, fnew: { type: "note", value: "" }, search: "", confirm: null, draw: null, back: null, status: "" };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const $ = (sel) => root?.querySelector(sel);
@@ -107,6 +107,7 @@ function cardsTab(list) {
         <button type="button" class="ocm-btn" data-act="addImage">Добавить картинку</button>
         <button type="button" class="ocm-btn" data-act="addPack">Добавить папку со слоями</button>
         <button type="button" class="ocm-btn ocm-btn--ghost" data-act="scan">Найти новые карты</button>
+        <p class="ocm-status" role="status">${esc(M.status)}</p>
       </div>
       <ul class="ocm-list">${items || `<li class="ocm-empty">Карт пока нет. Добавьте картинку готовой карты или папку со слоями.</li>`}</ul>
     </aside>
@@ -270,14 +271,22 @@ const ACTS = {
   tab(el) { M.tab = el.dataset.v; M.confirm = null; render(); },
   card(el) { M.cardId = el.dataset.v; M.zoneId = null; M.draft = null; M.confirm = null; render(); },
   zone(el) { M.zoneId = M.zoneId === el.dataset.v ? null : el.dataset.v; M.draft = null; render(); },
-  addImage() { pick("image", async (path) => { try { const c = await C.addImage(path); M.cardId = c.id; M.zoneId = null; M.draft = null; render(); } catch (e) { note(e.message, true); } }); },
-  addPack() { pick("folder", async (path) => { try { const c = await C.addPack(path); M.cardId = c.id; M.zoneId = null; M.draft = null; render(); } catch (e) { note(e.message, true); } }); },
+  addImage() { pick("image", async (path) => { try { const c = await C.addImage(path); M.cardId = c.id; M.zoneId = null; M.draft = null; M.status = `Добавлена карта «${c.title}».`; render(); } catch (e) { M.status = e.message; render(); } }); },
+  addPack() { pick("folder", async (path) => { try { const c = await C.addPack(path); M.cardId = c.id; M.zoneId = null; M.draft = null; M.status = `Добавлена карта «${c.title}».`; render(); } catch (e) { M.status = e.message; render(); } }); },
+  /* ответ пишется прямо под кнопками: что проверено, сколько добавлено, какой папки нет */
   async scan() {
+    M.status = "Ищу карты…"; render();
     try {
       const r = await C.scan();
-      note(r.added ? `Добавлено карт: ${r.added}.` : "Новых карт нет.");
-      if (r.problems.length) note(r.problems[0], true);
-    } catch (e) { note(e.message, true); }
+      const missing = r.checked.filter((x) => !x.found && !x.root.startsWith("modules/")).map((x) => x.root);
+      M.status = [
+        r.added ? `Добавлено карт: ${r.added}.` : "Новых карт нет.",
+        `Проверено: ${r.checked.map((x) => (x.found ? `${x.root} (папок: ${x.dirs})` : `${x.root} (нет такой папки)`)).join(", ")}.`,
+        missing.length ? `Создайте папку ${missing.join(", ")} в данных Foundry и положите в неё папки карт.` : "",
+        r.problems.length ? r.problems.join(" ") : ""
+      ].filter(Boolean).join(" ");
+    } catch (e) { M.status = e.message; }
+    render();
   },
   preview(el) { const c = cur(); if (c) C.open(c, { zones: true, from: $("#ocm-canvas")?.getBoundingClientRect(), hint: "Так карту увидят игроки. Зоны со сведениями обведены." }); },
   show() { const c = cur(); if (c) { C.showToAll(c.id); note(`Карта «${c.title}» показана игрокам.`); } },
@@ -371,6 +380,9 @@ async function onChange(ev) {
 /* Esc закрывает окно, где бы ни стоял фокус. Пока поверх открыта карта, Esc относится к ней. */
 function onDocKey(ev) {
   if (ev.key !== "Escape" || !root || C.isOpen()) return;
+  /* фокус в окне Foundry поверх (выбор файла): Esc относится к нему */
+  const a = document.activeElement;
+  if (a && a !== document.body && !root.contains(a)) return;
   ev.preventDefault(); ev.stopImmediatePropagation();
   close();
 }

@@ -18,7 +18,9 @@
 .ocm {
   --ink: #0a0f1e; --panel: #0d1422; --navy: #16223c; --line: #25375a; --rim: #2a5f9a;
   --ice: #e3f9fc; --soft: #c2d2e3; --mute: #8b99a9; --go: #41c8ff; --ok: #5ee0a0;
-  position: fixed; inset: 0; z-index: 8000; display: grid; place-items: center;
+  /* Слой 90: выше интерфейса Foundry (60), но ниже его окон (от 100). Иначе окно выбора файла,
+     открытое из «Карточек», оказывается позади и кнопки выглядят нерабочими. */
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
   background: rgba(5, 8, 18, .74);
   font-family: "Tektur", "Segoe UI", system-ui, sans-serif; font-size: 14px; line-height: 1.4; color: var(--ice);
   outline: none;
@@ -54,6 +56,8 @@
 .ocm-add { display: grid; gap: 8px; padding: 14px; border-bottom: 1.5px solid var(--line); }
 .ocm-list { overflow: auto; min-height: 0; padding: 8px; display: grid; gap: 4px; align-content: start; }
 .ocm-empty { padding: 14px 10px; color: var(--mute); }
+.ocm-status { font-size: 12.5px; line-height: 1.4; color: var(--soft); }
+.ocm-status:empty { display: none; }
 .ocm .ocm-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 7px 8px; border: 1.5px solid transparent; }
 .ocm-item img { display: block; width: 44px; height: 60px; object-fit: contain; flex: none; }
 .ocm-item span { display: block; min-width: 0; flex: 1; }

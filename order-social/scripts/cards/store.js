@@ -199,17 +199,24 @@ export async function scan() {
   if (!FP?.browse) throw new Error("Не удалось открыть список файлов Foundry.");
   const roots = [BUNDLED, String(read("cardsRoot", "order-cards") || "").replace(/^\/+|\/+$/g, "")].filter(Boolean);
   let added = 0;
-  const problems = [];
+  const problems = [], checked = [];
   for (const root of roots) {
-    let dirs = [];
-    try { dirs = (await FP.browse("data", root))?.dirs ?? []; } catch { continue; }   // папки может не быть: это не ошибка
+    let dirs = null;
+    try {
+      const res = await FP.browse("data", root);
+      /* на несуществующую папку ядро может ответить списком корня: такой ответ папкой не считаем */
+      const got = String(res?.target ?? root).replace(/^\/+|\/+$/g, "");
+      if (got === root) dirs = res?.dirs ?? [];
+    } catch { dirs = null; }                                                      // папки может не быть: это не ошибка
+    checked.push({ root, found: dirs !== null, dirs: dirs?.length ?? 0 });
+    if (!dirs) continue;
     for (const dir of dirs) {
       const base = decodeURIComponent(String(dir)).replace(/\/+$/, "");
       if (cardList().some((c) => c.base === base)) continue;
       try { await addPack(base); added++; } catch (e) { problems.push(e.message); }
     }
   }
-  return { added, problems };
+  return { added, problems, checked };
 }
 
 /* ---------- связь с актёром ---------- */
